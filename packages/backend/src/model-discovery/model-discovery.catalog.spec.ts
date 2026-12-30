@@ -1,5 +1,7 @@
 import { ModelDiscoveryService } from './model-discovery.service';
 import type { ModelCatalogService } from '../model-catalog/model-catalog.service';
+import { catalogModel } from '../model-catalog/model-catalog.testing';
+import type { TenantProvider } from '../entities/tenant-provider.entity';
 import type { CatalogModelEntry } from '../model-catalog/model-catalog.types';
 import { offeredModels, type DiscoveredModel } from './model-fetcher';
 
@@ -49,8 +51,11 @@ describe('ModelDiscoveryService — Manifest model catalog', () => {
     models_fetched_at: '2026-12-01T00:00:00.000Z',
   };
 
+  const update = jest.fn().mockResolvedValue(undefined);
+  beforeEach(() => update.mockClear());
+
   function build(catalog: Partial<ModelCatalogService> | null) {
-    const providerRepo = { find: jest.fn().mockResolvedValue([connection]) };
+    const providerRepo = { find: jest.fn().mockResolvedValue([connection]), update };
     const customProviderRepo = { find: jest.fn().mockResolvedValue([]) };
     return new ModelDiscoveryService(
       providerRepo as never,
@@ -139,5 +144,50 @@ describe('ModelDiscoveryService — Manifest model catalog', () => {
       ['gpt-7', undefined],
     ]);
     expect(offeredModels(models).map((m) => m.id)).toEqual(['gpt-7']);
+  });
+
+  describe('a provider this gateway has no code for', () => {
+    const acme = (cached_models: DiscoveredModel[] | null = null) =>
+      ({
+        ...connection,
+        provider: 'acme',
+        auth_type: 'api_key',
+        region: 'openai:https://api.acme.ai/v1',
+        cached_models,
+      }) as unknown as TenantProvider;
+
+    it('stores the list the catalog gives, without calling the provider', async () => {
+      const service = build({
+        modelsFor: () => [
+          catalogModel({ id: 'zai/glm-4.5', name: 'GLM 4.5', capabilities: ['tools', 'stream'] }),
+          catalogModel({ id: 'older', status: 'deprecated' }),
+          catalogModel({ id: 'gone', status: 'retired' }),
+          catalogModel({ id: 'glm:batch' }),
+          catalogModel({ id: 'painter', outputModalities: ['image'] }),
+        ],
+      });
+      const row = acme();
+      const models = await service.discoverModels(row);
+      expect(models.map((m) => m.id)).toEqual(['zai/glm-4.5', 'older']);
+      expect(models[0]).toMatchObject({
+        displayName: 'GLM 4.5',
+        provider: 'acme',
+        authType: 'api_key',
+        inputPricePerToken: 0.000001,
+        capabilities: ['tools', 'stream'],
+      });
+      expect(models[1]!.capabilities).toEqual(['stream']);
+      expect(models[0]).not.toHaveProperty('fromCatalog');
+      expect(update).toHaveBeenCalledWith('tp-1', {
+        cached_models: models,
+        models_fetched_at: row.models_fetched_at,
+      });
+    });
+
+    it('keeps the list it has when the catalog cannot say', async () => {
+      const row = acme([cached('acme-1')]);
+      expect(await build(null).discoverModels(row)).toEqual([cached('acme-1')]);
+      expect(update).not.toHaveBeenCalled();
+    });
   });
 });

@@ -299,4 +299,30 @@ describe('ModelCatalogService', () => {
     expect(svc.providers()!.map((p) => p.id)).toEqual(['openai']);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('listener bug'));
   });
+
+  it('knows where to reach a provider without gateway code, with or without a catalog', async () => {
+    const svc = service();
+    expect(svc.provider('Vercel')?.name).toBe('Vercel AI Gateway');
+    expect(svc.compatibleEndpoint('vercel')).toEqual({
+      kind: 'openai',
+      baseUrl: 'https://ai-gateway.vercel.sh/v1',
+    });
+    expect(svc.compatibleEndpoint('openai')).toBeNull();
+    expect(svc.compatibleEndpoint('nobody')).toBeNull();
+
+    const acme = { id: 'acme', name: 'Acme AI', aliases: [] };
+    const connection = { auth_type: 'api_key', builtin: false, base_url: 'https://api.acme.ai' };
+    const connections = [
+      { ...connection, api_surfaces: ['gemini'] },
+      { ...connection, api_surfaces: ['anthropic-messages'] },
+    ];
+    const next = { ...doc(3), providers: [{ ...acme, connections }], models: [] };
+    fetchMock.mockResolvedValueOnce(respond(200, next));
+    await svc.refresh();
+    expect(svc.provider('vercel')).toBeNull();
+    expect(svc.compatibleEndpoint('acme')).toEqual({
+      kind: 'anthropic',
+      baseUrl: 'https://api.acme.ai',
+    });
+  });
 });

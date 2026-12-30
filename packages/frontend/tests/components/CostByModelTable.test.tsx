@@ -93,7 +93,7 @@ describe('CostByModelTable', () => {
     const letterBadge = container.querySelector('.provider-card__logo-letter');
     expect(letterBadge).not.toBeNull();
     expect(letterBadge?.textContent).toBe('M');
-    expect(letterBadge?.closest('[title]')?.getAttribute('title')).toBe('My Provider');
+    expect(letterBadge?.getAttribute('title')).toBe('My Provider');
     // Just the raw model — no `custom:` prefix, no provider-name echo.
     expect(container.textContent).toContain('gpt-custom');
     expect(container.textContent).not.toContain('custom:');

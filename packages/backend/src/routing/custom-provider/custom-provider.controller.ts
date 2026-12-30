@@ -76,7 +76,6 @@ export class CustomProviderController {
         api_kind: cp.api_kind,
         has_api_key: !!up?.api_key_encrypted,
         models: cp.models,
-        catalog_provider_id: cp.catalog_provider_id ?? null,
         created_at: cp.created_at,
       };
     });

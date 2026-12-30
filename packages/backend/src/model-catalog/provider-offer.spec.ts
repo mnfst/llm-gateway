@@ -95,6 +95,8 @@ describe('offeredProviders', () => {
           conn({ authType: 'subscription', builtin: false, baseUrl: 'https://p.example/v1' }),
         ]),
         prov('ghost', [conn()]),
+        // This gateway has code for Ollama: a generic API never replaces it.
+        prov('ollama', [conn({ builtin: false, baseUrl: 'https://o.example/v1' })]),
       ],
       hasModels,
     );

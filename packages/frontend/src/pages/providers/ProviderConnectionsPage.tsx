@@ -34,10 +34,8 @@ import {
   offeredProviderDefs,
   providerCatalog,
   providerCatalogFailed,
-  savedCatalogProvider,
 } from '../../services/provider-catalog-store.js';
-import CatalogProviderConnect from '../../components/CatalogProviderConnect.jsx';
-import { providerDisplayName } from '../../services/provider-utils.js';
+import { getProvider, providerDisplayName } from '../../services/provider-utils.js';
 import { formatCost, formatNumber, formatTimeAgo } from '../../services/formatters.js';
 import InfoTooltip from '../../components/InfoTooltip.jsx';
 import { toast } from '../../services/toast-store.js';
@@ -139,7 +137,7 @@ const providerListForKind = (
 ): ProviderDef[] => offeredProviderDefs(kind, hasConnection);
 
 const standardProviderName = (providerId: string): string | null =>
-  PROVIDERS.find((provider) => provider.id === providerId)?.name ?? null;
+  getProvider(providerId)?.name ?? null;
 
 /** Shimmer placeholder shown in usage cells while the usage fetch is in flight. */
 const UsageShimmer: Component<{ width?: number }> = (props) => (
@@ -407,16 +405,10 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
     return rows;
   };
 
-  // A provider connected through the catalog is stored as a custom provider
-  // linked to it: count it on that provider's tile.
-  const catalogTileId = (summary: TenantProviderSummary) =>
-    (customProviders() ?? []).find((cp) => `custom:${cp.id}` === summary.provider)
-      ?.catalog_provider_id;
-
   const activeConnectionsByProvider = createMemo(() => {
     const counts = new Map<string, number>();
     for (const summary of connectedSummaries()) {
-      const providerId = localServerTileId(summary) ?? catalogTileId(summary) ?? summary.provider;
+      const providerId = localServerTileId(summary) ?? summary.provider;
       const count = summary.connections.filter((connection) => connection.is_active).length;
       counts.set(providerId, (counts.get(providerId) ?? 0) + count);
     }
@@ -430,10 +422,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
     providerListForKind(props.kind, (providerId) => activeConnectionCount(providerId) > 0);
 
   const catalogActionLabel = (provider: ProviderDef) =>
-    activeLocalServers().has(provider.id) ||
-    (provider.catalogCompatible && activeConnectionCount(provider.id) > 0)
-      ? 'Edit'
-      : copy().addLabel;
+    activeLocalServers().has(provider.id) ? 'Edit' : copy().addLabel;
 
   const totalApiCost = createMemo(() =>
     connectedSummaries().reduce((sum, summary) => sum + summary.consumption_cost, 0),
@@ -504,13 +493,6 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
   };
 
   const openCatalogProvider = (providerId: string) => {
-    const offered = catalogProviders().find((provider) => provider.id === providerId);
-    if (offered?.catalogCompatible) {
-      const connected = savedCatalogProvider(providerId, customProviders() ?? []);
-      if (connected) openModal(`custom:${connected.id}`);
-      else setCompatibleProvider(offered);
-      return;
-    }
     const matches = activeLocalServers().get(providerId) ?? [];
     const canonicalName = standardProviderName(providerId)?.toLowerCase();
     const saved =
@@ -536,14 +518,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
     setShowCustomModal(true);
   };
 
-  const [compatibleProvider, setCompatibleProvider] = createSignal<ProviderDef | null>(null);
   onMount(() => void loadProviderCatalog());
-
-  const handleCompatibleClose = () => {
-    setCompatibleProvider(null);
-    void refetchGlobalProviders();
-    void refetchCustomProviders();
-  };
 
   const handleCustomModalClose = () => {
     setShowCustomModal(false);
@@ -725,9 +700,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                             <Show
                               when={
                                 !localServerTileId(row.summary) &&
-                                row.summary.provider.startsWith('custom:') &&
-                                !customProviders.loading &&
-                                !catalogTileId(row.summary)
+                                row.summary.provider.startsWith('custom:')
                               }
                             >
                               <span style="display: inline-flex; padding: 1px 6px; border-radius: var(--radius-sm); border: 1px solid hsl(var(--border)); font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
@@ -1011,11 +984,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                     <tr>
                       <td>
                         <span style="display: flex; align-items: center; gap: 10px;">
-                          <ProviderMark
-                            providerId={provider.id}
-                            name={provider.name}
-                            logo={provider.catalogLogo}
-                          />
+                          <ProviderMark providerId={provider.id} name={provider.name} />
                           <span style="font-weight: 500;">{provider.name}</span>
                         </span>
                       </td>
@@ -1058,12 +1027,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                 >
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                     <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-                      <ProviderMark
-                        providerId={provider.id}
-                        name={provider.name}
-                        logo={provider.catalogLogo}
-                        size={24}
-                      />
+                      <ProviderMark providerId={provider.id} name={provider.name} size={24} />
                       <span style="font-weight: 600; font-size: var(--font-size-sm); color: hsl(var(--foreground)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                         {provider.name}
                       </span>
@@ -1102,16 +1066,6 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
           onUpdate={handleModalUpdate}
           onClose={handleModalClose}
         />
-      </Show>
-
-      <Show when={compatibleProvider()}>
-        {(provider) => (
-          <CatalogProviderConnect
-            provider={provider()}
-            onConnected={handleCompatibleClose}
-            onClose={() => setCompatibleProvider(null)}
-          />
-        )}
       </Show>
 
       <Show when={showCustomModal() && firstAgentName()}>

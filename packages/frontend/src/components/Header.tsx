@@ -22,7 +22,7 @@ import {
   connectionBreadcrumbBackLink,
   connectionBreadcrumbBackLabel,
 } from '../services/connection-breadcrumb-store.js';
-import ProviderMark from './ProviderMark.jsx';
+import { providerIcon } from './ProviderIcon.jsx';
 import DuplicateAgentModal from './DuplicateAgentModal.jsx';
 
 const GITHUB_REPO = 'mnfst/manifest';
@@ -255,11 +255,7 @@ const Header: Component<HeaderProps> = (props) => {
           <span class="header__breadcrumb-current">
             <Show when={connectionBreadcrumbProviderId()}>
               <span class="header__breadcrumb-provider-icon">
-                <ProviderMark
-                  providerId={connectionBreadcrumbProviderId()!}
-                  name={connectionBreadcrumbName() ?? undefined}
-                  size={14}
-                />
+                {providerIcon(connectionBreadcrumbProviderId()!, 14)}
               </span>
             </Show>
             <span>{connectionBreadcrumbName()}</span>

@@ -17,6 +17,7 @@ import UsageLimitBanner from './components/UsageLimitBanner.jsx';
 import SubscriptionRequiredModal from './components/SubscriptionRequiredModal.jsx';
 import { authClient } from './services/auth-client.js';
 import { connectSse } from './services/sse.js';
+import { loadProviderCatalog } from './services/provider-catalog-store.js';
 import { RightSidebarProvider, useRightSidebar } from './services/right-sidebar.jsx';
 
 // Dev-only gateway tester. Gating the dynamic import behind the compile-time
@@ -48,6 +49,8 @@ const AppInner: ParentComponent = (props) => {
   // immediately and needs no nav chrome.
   const showSidebar = () => location.pathname !== '/';
   const { content: rightSidebar } = useRightSidebar();
+  // Every page names and draws the providers only the catalog knows.
+  void loadProviderCatalog();
 
   createEffect<string | undefined>((previousPath) => {
     const currentPath = location.pathname;

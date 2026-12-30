@@ -21,11 +21,11 @@ import {
   type TierAssignment,
 } from '../services/api.js';
 import { PROVIDERS, STAGES, SPECIFICITY_STAGES, DEFAULT_STAGE } from '../services/providers.js';
-import { formatPerRequestCost } from '../services/formatters.js';
+import { getProvider } from '../services/provider-utils.js';
+import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import { inferProviderFromModel, pricePerM, resolveProviderId } from '../services/routing-utils.js';
 import { effectiveTierRoute } from '../services/effective-tier-route.js';
-import CustomProviderMark from './CustomProviderMark.jsx';
-import { providerIcon } from './ProviderIcon.js';
+import { providerIcon, customProviderLogo } from './ProviderIcon.js';
 import { CloseIcon } from './icons.jsx';
 import { toast } from '../services/toast-store.js';
 import { modelNameTitle } from '../services/model-name-title.js';
@@ -322,16 +322,16 @@ const ModelPickerModal: Component<Props> = (props) => {
       // Groq (and use Groq's pricing) regardless of the model-id prefix.
       // Mirrors the precedence rule in RoutingTierCard.providerIdForModel.
       const provId =
-        dbProvId && dbProvId !== 'openrouter' && PROVIDERS.find((p) => p.id === dbProvId)
+        dbProvId && dbProvId !== 'openrouter' && getProvider(dbProvId)
           ? dbProvId
-          : prefixProvId && PROVIDERS.find((p) => p.id === prefixProvId)
+          : prefixProvId && getProvider(prefixProvId)
             ? prefixProvId
             : (dbProvId ?? prefixProvId);
       if (!provId) continue;
       if (allowedProviders && !allowedProviders.has(provId)) continue;
       if (!groupMap.has(provId)) {
         const isCustom = provId.startsWith('custom:');
-        const provDef = PROVIDERS.find((p) => p.id === provId);
+        const provDef = getProvider(provId);
         const name = isCustom
           ? (m.provider_display_name ?? cpNames.get(provId) ?? m.provider)
           : (provDef?.name ?? m.provider);
@@ -700,11 +700,29 @@ const ModelPickerModal: Component<Props> = (props) => {
               item.kind === 'header' ? (
                 <div class="routing-modal__group-header">
                   <span class="routing-modal__group-icon">
-                    {item.provId.startsWith('custom:') ? (
-                      <CustomProviderMark provider={item.provId} name={item.name} />
-                    ) : (
-                      providerIcon(item.provId, 16)
-                    )}
+                    {item.provId.startsWith('custom:')
+                      ? (() => {
+                          const cp = (props.customProviders ?? []).find(
+                            (c) => `custom:${c.id}` === item.provId,
+                          );
+                          return (
+                            customProviderLogo(item.name, 16, cp?.base_url) ?? (
+                              <span
+                                class="provider-card__logo-letter"
+                                style={{
+                                  background: customProviderColor(item.name),
+                                  width: '16px',
+                                  height: '16px',
+                                  'font-size': '9px',
+                                  'border-radius': '50%',
+                                }}
+                              >
+                                {item.name.charAt(0).toUpperCase()}
+                              </span>
+                            )
+                          );
+                        })()
+                      : providerIcon(item.provId, 16)}
                   </span>
                   <span class="routing-modal__group-name">{item.name}</span>
                   <Show

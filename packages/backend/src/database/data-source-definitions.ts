@@ -71,7 +71,6 @@ import { WidenLimitAmounts1803800000000 } from './migrations/1803800000000-Widen
 import { CreateListViews1803900000000 } from './migrations/1803900000000-CreateListViews';
 import { CreatePageLayouts1804000000000 } from './migrations/1804000000000-CreatePageLayouts';
 import { AddAlertEmailRetry1804100000000 } from './migrations/1804100000000-AddAlertEmailRetry';
-import { AddCustomProviderCatalogLink1804500000000 } from './migrations/1804500000000-AddCustomProviderCatalogLink';
 import { CreateModelCatalogSnapshots1804600000000 } from './migrations/1804600000000-CreateModelCatalogSnapshots';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
@@ -382,6 +381,5 @@ export const migrations = [
   CreateListViews1803900000000,
   CreatePageLayouts1804000000000,
   AddAlertEmailRetry1804100000000,
-  AddCustomProviderCatalogLink1804500000000,
   CreateModelCatalogSnapshots1804600000000,
 ];

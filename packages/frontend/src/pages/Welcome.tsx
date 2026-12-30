@@ -31,16 +31,13 @@ import {
   type OnboardingMessageSummary,
 } from './welcome-helpers.js';
 import { createRoutingActions } from './RoutingActions.js';
-import type { ProviderDef } from '../services/providers.js';
 import {
   loadProviderCatalog,
   offeredProviderDefs,
   providerCatalog,
   providerCatalogFailed,
-  savedCatalogProvider,
 } from '../services/provider-catalog-store.js';
 import ProviderMark from '../components/ProviderMark.jsx';
-import CatalogProviderConnect from '../components/CatalogProviderConnect.jsx';
 import { createSafeResource } from '../services/safe-resource.js';
 import { authClient } from '../services/auth-client.js';
 import {
@@ -233,7 +230,6 @@ const Welcome: Component = () => {
   // Manifest's catalog decides which providers are offered (provider-catalog-store).
   void loadProviderCatalog();
   const providerListLoading = () => !providerCatalog() && !providerCatalogFailed();
-  const [compatibleTarget, setCompatibleTarget] = createSignal<ProviderDef | null>(null);
   const allTabProviders = () => {
     if (tab() === 'subscription')
       return offeredProviderDefs('subscriptions', (id) => isConnected(id, 'subscription'));
@@ -248,15 +244,7 @@ const Welcome: Component = () => {
     return [...popular, ...all.filter((p) => !POPULAR.includes(p.id))];
   };
 
-  const openTabProvider = (p: ProviderDef) => {
-    if (!p.catalogCompatible) return setConnectTarget(p.id);
-    const connected = savedCatalogProvider(p.id, customProviders() ?? []);
-    if (connected) setConnectTarget(`custom:${connected.id}`);
-    else setCompatibleTarget(p);
-  };
-
   const isConnected = (id: string, authType: 'subscription' | 'api_key' | 'local') =>
-    (authType === 'api_key' && !!savedCatalogProvider(id, customProviders() ?? [])) ||
     (authType === 'local' &&
       isLocalServerConnected(id, customProviders() ?? [], providers() ?? [])) ||
     (providers() ?? []).some(
@@ -956,15 +944,10 @@ const Welcome: Component = () => {
                         <button
                           type="button"
                           class="provider-toggle"
-                          onClick={() => openTabProvider(p)}
+                          onClick={() => setConnectTarget(p.id)}
                         >
                           <span class="provider-toggle__icon">
-                            <ProviderMark
-                              providerId={p.id}
-                              name={p.name}
-                              logo={p.catalogLogo}
-                              size={22}
-                            />
+                            <ProviderMark providerId={p.id} name={p.name} size={22} />
                           </span>
                           <span class="provider-toggle__info">
                             <span class="provider-toggle__name">{p.name}</span>
@@ -1481,19 +1464,6 @@ const Welcome: Component = () => {
           onUpdate={handleProvidersUpdate}
           onPollProviders={handleProvidersUpdate}
         />
-      </Show>
-
-      <Show when={step() === 'providers' && compatibleTarget()}>
-        {(provider) => (
-          <CatalogProviderConnect
-            provider={provider()}
-            onConnected={() => {
-              setCompatibleTarget(null);
-              void handleProvidersUpdate();
-            }}
-            onClose={() => setCompatibleTarget(null)}
-          />
-        )}
       </Show>
 
       {/* Model / fallback picker modals for the routing card — same as Routing.tsx */}

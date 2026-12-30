@@ -1,9 +1,8 @@
 import { createSignal, Show, type Component } from 'solid-js';
 import { DEFAULT_STAGE, PROVIDERS } from '../services/providers.js';
 import type { StageDef } from '../services/providers.js';
-import { getModelLabel } from '../services/provider-utils.js';
-import CustomProviderMark from '../components/CustomProviderMark.jsx';
-import { providerIcon } from '../components/ProviderIcon.js';
+import { getProvider, getModelLabel } from '../services/provider-utils.js';
+import { providerIcon, customProviderLogo } from '../components/ProviderIcon.js';
 import { authBadgeFor } from '../components/AuthBadge.js';
 import {
   pricePerM,
@@ -12,7 +11,7 @@ import {
   usedKeyLabelsForModelInTier,
 } from '../services/routing-utils.js';
 import { effectiveTierRoute } from '../services/effective-tier-route.js';
-import { formatPerRequestCost } from '../services/formatters.js';
+import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import FallbackList from '../components/FallbackList.js';
 import RoutingNoDefaultModel from '../components/RoutingNoDefaultModel.jsx';
 import ModelParamsAffordance from '../components/ModelParamsAffordance.jsx';
@@ -46,15 +45,15 @@ export function providerIdForModel(model: string, apiModels: AvailableModel[]): 
     // first-party provider the stored `m.provider` is the truth — Groq's
     // `qwen/qwen3-32b` is being served BY Groq, so it must show the Groq
     // logo (and use Groq's pricing) regardless of the model-id prefix.
-    if (dbId && dbId !== 'openrouter' && PROVIDERS.find((p) => p.id === dbId)) {
+    if (dbId && dbId !== 'openrouter' && getProvider(dbId)) {
       return dbId;
     }
     const prefixId = inferProviderFromModel(m.model_name);
-    if (prefixId && PROVIDERS.find((p) => p.id === prefixId)) return prefixId;
+    if (prefixId && getProvider(prefixId)) return prefixId;
     return dbId ?? prefixId;
   }
   const prefix = inferProviderFromModel(model);
-  if (prefix && PROVIDERS.find((p) => p.id === prefix)) return prefix;
+  if (prefix && getProvider(prefix)) return prefix;
   for (const prov of PROVIDERS) {
     if (
       prov.models.some(
@@ -338,9 +337,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
       }
       const prefixId = inferProviderFromModel(modelName);
       const provId =
-        prefixId && PROVIDERS.find((p) => p.id === prefixId)
-          ? prefixId
-          : resolveProviderId(info.provider);
+        prefixId && getProvider(prefixId) ? prefixId : resolveProviderId(info.provider);
       if (provId) return getModelLabel(provId, modelName);
     }
     return modelName;
@@ -496,15 +493,33 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                                   props
                                     .customProviders()
                                     ?.find((c) => `custom:${c.id}` === provId());
+                                const logo = () => {
+                                  const c = cp();
+                                  return c
+                                    ? customProviderLogo(c.name, 14, c.base_url, modelName())
+                                    : null;
+                                };
                                 return (
                                   <span class="routing-card__override-icon">
-                                    <CustomProviderMark
-                                      provider={provId()}
-                                      name={cp()?.name ?? 'Custom'}
-                                      baseUrl={cp()?.base_url}
-                                      model={modelName()}
-                                      size={14}
-                                    />
+                                    <Show
+                                      when={logo()}
+                                      fallback={
+                                        <span
+                                          class="provider-card__logo-letter"
+                                          style={{
+                                            background: customProviderColor(cp()?.name ?? 'C'),
+                                            width: '14px',
+                                            height: '14px',
+                                            'font-size': '8px',
+                                            'border-radius': '50%',
+                                          }}
+                                        >
+                                          {(cp()?.name ?? 'C').charAt(0).toUpperCase()}
+                                        </span>
+                                      }
+                                    >
+                                      {logo()}
+                                    </Show>
                                   </span>
                                 );
                               })()}

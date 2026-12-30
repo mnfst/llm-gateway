@@ -5,8 +5,8 @@
  *   never rewrites the stored list;
  * - it names models stored without a name, and describes their parameters;
  * - the provider grids offer exactly what the catalog lists;
- * - a compatible provider connects as a custom provider whose models follow
- *   the catalog.
+ * - a provider without gateway code connects like any other, under its own id,
+ *   and its stored model list follows the catalog.
  * The catalog is loaded through the service with a stubbed, signed fetch, so
  * no network call leaves the test.
  */
@@ -206,31 +206,59 @@ describe('Model catalog', () => {
     });
   });
 
-  it('connects a compatible provider as a custom provider whose models follow the catalog', async () => {
-    const res = await auth(api().post('/api/v1/provider-catalog/acme/connect'))
-      .send({ apiKey: 'acme-secret-123456' })
-      .expect(201);
-    expect(res.body).toMatchObject({ name: 'Acme AI', alias: 'acme' });
-    const [cp] = await ds.query(
-      `SELECT base_url, api_kind, catalog_provider_id, models FROM custom_providers WHERE id = $1`,
-      [res.body.id],
+  it('connects a provider only the catalog knows like any other, with several keys', async () => {
+    const connect = (body: object) =>
+      auth(api().post(`/api/v1/routing/${AGENT_NAME}/providers`)).send(body);
+    const first = await connect({ provider: 'acme', apiKey: 'acme-secret-123456' }).expect(201);
+    expect(first.body).toMatchObject({ provider: 'acme', auth_type: 'api_key', region: null });
+    await connect({ provider: 'acme', apiKey: 'acme-secret-654321', label: 'Work' }).expect(201);
+    await connect({ provider: 'nobody', apiKey: 'nobody-secret-1' }).expect(400);
+    await connect({ provider: 'acme', apiKey: 'k', region: 'openai:https://evil.test' }).expect(
+      400,
     );
-    expect(cp).toMatchObject({
-      base_url: 'https://api.acme.ai/v1',
-      api_kind: 'openai',
-      catalog_provider_id: 'acme',
-    });
-    expect(JSON.parse(cp.models as string)[0]).toMatchObject({
-      model_name: 'acme-large',
-      input_price_per_million_tokens: 1,
-    });
-    await auth(api().post('/api/v1/provider-catalog/openai/connect'))
-      .send({ apiKey: 'sk-12345678' })
-      .expect(404);
-    // A second connection would list every model twice.
-    await auth(api().post('/api/v1/provider-catalog/acme/connect'))
-      .send({ apiKey: 'acme-secret-654321' })
-      .expect(409);
+
+    const rows = await ds.query(
+      `SELECT label, region, cached_models FROM tenant_providers WHERE provider = 'acme' ORDER BY priority`,
+    );
+    expect(rows.map((r: { label: string; region: string }) => [r.label, r.region])).toEqual([
+      ['Default', 'openai:https://api.acme.ai/v1'],
+      ['Work', 'openai:https://api.acme.ai/v1'],
+    ]);
+    expect(JSON.parse(rows[0].cached_models as string)).toMatchObject([
+      { id: 'acme-large', displayName: 'Acme Large', inputPricePerToken: 0.000001 },
+    ]);
+    expect((await availableModels()).filter((m) => m.model_name === 'acme-large')).toHaveLength(1);
+  });
+
+  it('keeps the stored list of such a connection equal to the catalog', async () => {
+    const added = { ...CATALOG.models[3], id: 'acme-small', name: 'Acme Small' };
+    const next = {
+      ...CATALOG,
+      generated_at: '2026-12-15T12:00:00.000Z',
+      models: [...CATALOG.models, added],
+    };
+    const originalFetch = global.fetch;
+    process.env['MODEL_CATALOG_URL'] = CATALOG_URL;
+    global.fetch = (async () => signer.response(next)) as typeof fetch;
+    try {
+      expect(await catalog.refresh()).toBe(true);
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env['MODEL_CATALOG_URL'];
+    }
+    const stored = async () => {
+      const rows = await ds.query(
+        `SELECT cached_models FROM tenant_providers WHERE provider = 'acme'`,
+      );
+      return rows.map(
+        (r: { cached_models: string }) => (JSON.parse(r.cached_models) as unknown[]).length,
+      );
+    };
+    // The catalog tells its listeners without waiting for them.
+    for (let i = 0; i < 50 && (await stored()).includes(1); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(await stored()).toEqual([2, 2]);
   });
 
   it('checks for a new version on demand, on a self-hosted install only', async () => {

@@ -20,8 +20,7 @@ import {
   type AutofixStatus,
 } from 'manifest-shared';
 import { formatParamValue } from './MessageDetailsSections.jsx';
-import { knownCustomProvider } from '../services/custom-provider-index.js';
-import ProviderMark from './ProviderMark.jsx';
+import { providerIcon } from './ProviderIcon.jsx';
 import { AutofixIcon, FallbackIcon } from './message-table-cells.jsx';
 import { authBadgeFor } from './AuthBadge.js';
 import RequestMessages, { type RecordingView } from './RequestMessages.jsx';
@@ -342,7 +341,7 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                       style="display: inline-flex; align-items: center; gap: 4px;"
                     >
                       <span style="display: inline-flex; position: relative; flex-shrink: 0; width: 14px; height: 14px;">
-                        <ProviderMark providerId={headerProvider()!} size={14} />
+                        {providerIcon(headerProvider(), 14)}
                         {authBadgeFor(headerAuthType(), 8)}
                       </span>
                       {headerModel()}
@@ -492,14 +491,8 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                                 <div class="drawer-kv">
                                   <span class="drawer-kv__key">Provider</span>
                                   <span style="display: inline-flex; align-items: center; gap: 6px;">
-                                    <Show when={att().provider} fallback="-">
-                                      {(id) => (
-                                        <>
-                                          <ProviderMark providerId={id()} size={14} />
-                                          {knownCustomProvider(id())?.name ?? id()}
-                                        </>
-                                      )}
-                                    </Show>
+                                    {providerIcon(att().provider, 14)}
+                                    {att().provider ?? '-'}
                                   </span>
                                 </div>
                                 <Show when={att().auth_type}>

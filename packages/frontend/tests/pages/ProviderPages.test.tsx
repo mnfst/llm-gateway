@@ -58,7 +58,6 @@ vi.mock('../../src/components/ProviderIcon.jsx', () => ({
     providerId === 'openai' || providerId === 'llamacpp' ? (
       <span data-testid="provider-icon" data-provider-icon={providerId} />
     ) : null,
-  customProviderLogo: () => null,
 }));
 
 vi.mock('../../src/services/providers.js', async (importOriginal) => ({
@@ -443,114 +442,17 @@ describe('provider pages', () => {
     });
   });
 
-  it('offers a compatible provider from the catalog and connects it with a key', async () => {
-    const { getProviderCatalog, connectCatalogProvider } =
-      await import('../../src/services/api/provider-catalog.js');
-    vi.mocked(getProviderCatalog).mockResolvedValueOnce({
-      source: 'catalog',
-      version: 3,
-      providers: [
-        {
-          id: 'acme',
-          name: 'Acme AI',
-          description: 'Open models at cost',
-          logo: 'data:image/png;base64,iVBORw0KGgo=',
-          color: null,
-          sortOrder: 1,
-          connections: [
-            {
-              authType: 'api_key',
-              label: null,
-              note: null,
-              closed: false,
-              keyPrefix: 'ak-',
-              keyUrl: null,
-              connect: 'compatible',
-              apiSurface: 'openai-chat',
-              modelsFromCatalog: true,
-            },
-          ],
-        },
-      ],
-    });
-    render(() => <Byok />);
-    await waitFor(() => expect(screen.getByText('Acme AI')).toBeDefined());
-    expect(screen.queryByText('Groq')).toBeNull();
-    const tile = screen.getByText('Acme AI').closest('.panel') as HTMLElement;
-    expect(tile.querySelector('img')?.getAttribute('src')).toBe(
-      'data:image/png;base64,iVBORw0KGgo=',
-    );
-    await waitFor(() =>
-      expect((within(tile).getByText('Connect') as HTMLButtonElement).disabled).toBe(false),
-    );
-    fireEvent.click(within(tile).getByText('Connect'));
-    const dialog = await screen.findByRole('dialog', { name: 'Connect Acme AI' });
-    expect(mockProviderSelectModal).not.toHaveBeenCalled();
-    fireEvent.input(within(dialog).getByLabelText('API key'), {
-      target: { value: 'ak-123456789' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
-    await waitFor(() =>
-      expect(connectCatalogProvider).toHaveBeenCalledWith('acme', 'ak-123456789'),
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Connect Acme AI' })).toBeNull(),
-    );
-
-    fireEvent.click(within(tile).getByText('Connect'));
-    const again = await screen.findByRole('dialog', { name: 'Connect Acme AI' });
-    fireEvent.click(within(again).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Connect Acme AI' })).toBeNull(),
-    );
-  });
-
-  it('counts a catalog-connected custom provider on its compatible tile', async () => {
+  it('offers a provider only the catalog lists like any other, with several keys', async () => {
     const { getProviderCatalog } = await import('../../src/services/api/provider-catalog.js');
-    vi.mocked(getProviderCatalog).mockResolvedValueOnce({
-      source: 'catalog',
-      version: 3,
-      providers: [
-        {
-          id: 'acme',
-          name: 'Acme AI',
-          description: null,
-          logo: null,
-          color: null,
-          sortOrder: 1,
-          connections: [
-            {
-              authType: 'api_key',
-              label: null,
-              note: null,
-              closed: false,
-              keyPrefix: null,
-              keyUrl: null,
-              connect: 'compatible',
-              apiSurface: 'openai-chat',
-              modelsFromCatalog: true,
-            },
-          ],
-        },
-      ],
-    });
-    mockGetCustomProviders.mockResolvedValue([
-      {
-        id: 'cp-acme',
-        name: 'Acme AI',
-        alias: 'acme-renamed',
-        catalog_provider_id: 'acme',
-        base_url: 'https://api.acme.ai/v1',
-        models: [],
-      },
-    ]);
+    const { compatibleCatalog } = await import('../helpers/provider-catalog');
+    vi.mocked(getProviderCatalog).mockResolvedValueOnce(compatibleCatalog());
     mockGetGlobalProviders.mockResolvedValue({
       providers: [
         {
-          provider: 'custom:cp-acme',
+          provider: 'acme',
           auth_type: 'api_key',
-          connection_count: 1,
-          connections: [connection('key-acme', 'Default')],
+          connection_count: 2,
+          connections: [connection('key-a', 'Default'), connection('key-b', 'Second')],
           total_models: 1,
           consumption_tokens: 0,
           consumption_messages: 0,
@@ -561,15 +463,19 @@ describe('provider pages', () => {
       ],
     });
     render(() => <Byok />);
-    await screen.findAllByText('Acme AI');
-    await waitFor(() => expect(screen.queryByText('Custom')).toBeNull());
-    // Only a grid tile shows the active-connection count.
-    const count = await screen.findByText(/1 active key/);
-    fireEvent.click(within(count.closest('.panel') as HTMLElement).getByText('Edit'));
+    // Two connection rows and one tile, all under the catalog's name.
+    await waitFor(() => expect(screen.getAllByText('Acme AI')).toHaveLength(3));
+    expect(screen.queryByText('Groq')).toBeNull();
+    expect(screen.queryByText('Custom')).toBeNull();
+    const tile = (await screen.findByText(/2 active keys/)).closest('.panel') as HTMLElement;
+    await waitFor(() =>
+      expect((within(tile).getByText('Connect') as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(within(tile).getByText('Connect'));
     await waitFor(() =>
       expect(mockProviderSelectModal).toHaveBeenCalledWith(
         expect.objectContaining({
-          providerDeepLink: { providerId: 'custom:cp-acme', authType: 'api_key' },
+          providerDeepLink: { providerId: 'acme', authType: 'api_key' },
         }),
       ),
     );

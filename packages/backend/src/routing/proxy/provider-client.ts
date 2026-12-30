@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
+import { PROVIDER_BY_ID_OR_ALIAS } from '../../common/constants/providers';
 import { OPENAI_RESPONSES_ONLY_RE, stripVendorPrefix } from '../../common/constants/openai-models';
 import { XAI_RESPONSES_ONLY_RE } from '../../common/constants/xai-models';
 import {
@@ -607,7 +608,7 @@ export class ProviderClient {
     if (customEndpoint) {
       if (
         apiMode === 'responses' &&
-        provider.startsWith('custom:') &&
+        !PROVIDER_BY_ID_OR_ALIAS.has(provider.toLowerCase()) &&
         customEndpoint.format === 'openai'
       ) {
         const route = hostedToolRoute(body);

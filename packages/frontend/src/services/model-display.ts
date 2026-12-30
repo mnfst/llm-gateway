@@ -54,9 +54,7 @@ export function getModelDisplayName(slug: string): string {
       if (gatewayCached) return gatewayCached;
     }
   }
-  const bareCustom = stripCustomPrefix(slug);
-  if (bareCustom !== slug) return bareCustom;
   const provId = inferProviderFromModel(slug);
   if (provId) return getModelLabel(provId, slug);
-  return slug;
+  return stripCustomPrefix(slug);
 }

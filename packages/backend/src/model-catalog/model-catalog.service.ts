@@ -8,6 +8,9 @@ import { isSelfHosted } from '../common/utils/detect-self-hosted';
 import { readCappedText } from '../model-deprecations/read-capped-text';
 import { buildTelemetryConfig, readManifestVersion } from '../telemetry/telemetry.config';
 import { SINGLETON_ID } from '../telemetry/install-id.service';
+import type { CompatibleEndpoint } from '../common/utils/compatible-endpoint';
+import { bundledProviders } from './bundled-providers';
+import { compatibleEndpointOf } from './provider-offer';
 import { catalogKey, parseModelCatalog } from './model-catalog.parser';
 import { assertSignedBy, trustedKeys } from './model-catalog-signature';
 import { ModelCatalogStore, type SignedCatalog } from './model-catalog.store';
@@ -163,6 +166,20 @@ export class ModelCatalogService implements OnModuleInit {
   /** The catalog's providers, or null when no catalog is loaded. */
   providers(): readonly CatalogProviderEntry[] | null {
     return this.catalog ? [...this.catalog.providers.values()] : null;
+  }
+
+  /**
+   * One provider by id, read from the copy shipped with this release while no
+   * catalog is loaded. Null for an id the catalog does not list.
+   */
+  provider(id: string): CatalogProviderEntry | null {
+    return (this.catalog?.providers ?? bundledProviders()).get(id.trim().toLowerCase()) ?? null;
+  }
+
+  /** Where to reach a provider this gateway has no code for; null for any other id. */
+  compatibleEndpoint(id: string): CompatibleEndpoint | null {
+    const provider = this.provider(id);
+    return provider && compatibleEndpointOf(provider);
   }
 
   private async requestHeaders(): Promise<Record<string, string>> {

@@ -1289,23 +1289,6 @@ describe('ConnectionDetail (analytics)', () => {
     expect(apiMocks.getCustomProviders).toHaveBeenCalledWith('');
   });
 
-  it('shows a provider connected from the catalog under its own name, not as custom', async () => {
-    routerState.params = { connectionId: 'conn-custom' };
-    apiMocks.getConnectionDetail.mockResolvedValue({
-      ...connectionDetail,
-      connection: { ...connectionDetail.connection, id: 'conn-custom', provider: 'custom:cp-1' },
-    });
-    apiMocks.getCustomProviders.mockResolvedValueOnce([
-      { id: 'cp-1', name: 'Acme AI', catalog_provider_id: 'acme', models: [] },
-    ]);
-    render(() => <ConnectionDetail />);
-
-    await screen.findByText('Acme AI', { selector: 'h1' });
-    expect(screen.queryByText('Custom')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
-    expect(await screen.findByRole('dialog', { name: 'Edit Acme AI' })).toBeDefined();
-  });
-
   it('opens the active replacement when visiting an old llama.cpp connection', async () => {
     routerState.params = { connectionId: 'conn-old-llama' };
     apiMocks.getConnectionDetail.mockResolvedValue({

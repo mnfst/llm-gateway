@@ -6,8 +6,8 @@ import {
   type Accessor,
   type Setter,
 } from 'solid-js';
-import { PROVIDERS } from '../services/providers.js';
-import { modelsFromCatalog } from '../services/provider-catalog-store.js';
+import { getProvider } from '../services/provider-utils.js';
+import { modelsFromCatalog, unlistedProviderDef } from '../services/provider-catalog-store.js';
 import { providerIcon } from './ProviderIcon.js';
 import {
   connectProvider,
@@ -45,7 +45,7 @@ export interface ProviderDetailViewProps {
 }
 
 const ProviderDetailView: Component<ProviderDetailViewProps> = (props) => {
-  const provDef = PROVIDERS.find((p) => p.id === props.provId)!;
+  const provDef = getProvider(props.provId) ?? unlistedProviderDef(props.provId);
 
   const getProviderByAuth = (authType: AuthType) =>
     props.providers.find((p) => p.provider === props.provId && p.auth_type === authType);

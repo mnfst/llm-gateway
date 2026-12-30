@@ -1,4 +1,6 @@
 import {
+  Inject,
+  Optional,
   BadRequestException,
   ConflictException,
   Injectable,
@@ -50,6 +52,12 @@ import {
   isMinimaxRegion,
 } from '../oauth/minimax/minimax-oauth-helpers';
 import { isUniqueViolationOn } from '../../common/utils/unique-violation.util';
+import {
+  formatCompatibleEndpoint,
+  parseCompatibleEndpoint,
+} from '../../common/utils/compatible-endpoint';
+import { PROVIDER_BY_ID_OR_ALIAS } from '../../common/constants/providers';
+import { ModelCatalogService } from '../../model-catalog/model-catalog.service';
 import { filterProvidersForDeployment } from '../../common/utils/provider-availability';
 import { getManagedFreeProviderConfig } from '../../common/constants/managed-free-providers';
 
@@ -101,6 +109,9 @@ export class ProviderService {
     private readonly routingCache: RoutingCacheService,
     @InjectRepository(AgentEnabledProvider)
     private readonly enabledProviderRepo: Repository<AgentEnabledProvider> | null = null,
+    @Optional()
+    @Inject(ModelCatalogService)
+    private readonly modelCatalog: ModelCatalogService | null = null,
   ) {}
 
   /**
@@ -734,7 +745,8 @@ export class ProviderService {
     }
 
     const isQwenProvider = lower === 'qwen' || lower === 'alibaba';
-    if (!isQwenProvider || authType !== 'api_key') return null;
+    if (!isQwenProvider) return this.resolveCatalogEndpoint(lower, authType, apiKey, existing);
+    if (authType !== 'api_key') return null;
 
     if (requestedRegion === undefined) {
       if (apiKey) {
@@ -757,6 +769,26 @@ export class ProviderService {
     }
 
     return this.detectQwenRegionOrThrow(keyToProbe);
+  }
+
+  /**
+   * Where a provider this gateway has no code for is reached, from the model
+   * catalog (see compatible-endpoint.ts). A new key goes to the catalog's
+   * current address; a saved one keeps the address it was given for.
+   */
+  private resolveCatalogEndpoint(
+    provider: string,
+    authType: AuthType,
+    apiKey: string | undefined,
+    existing: TenantProvider | null,
+  ): string | null {
+    if (provider.startsWith('custom:') || PROVIDER_BY_ID_OR_ALIAS.has(provider)) return null;
+    const saved = parseCompatibleEndpoint(existing?.region) ? existing!.region : null;
+    if (saved && !apiKey) return saved;
+    const endpoint = this.modelCatalog?.compatibleEndpoint(provider);
+    if (endpoint && authType === 'api_key') return formatCompatibleEndpoint(endpoint);
+    if (saved) return saved;
+    throw new BadRequestException(`Unknown provider: ${provider}`);
   }
 
   private resolveSubscriptionEndpointRegion(

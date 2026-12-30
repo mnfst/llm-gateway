@@ -129,11 +129,11 @@ describe('provider catalog', () => {
     expect(store.offeredProviderDefs('subscriptions', () => false)).toEqual([]);
     expect(store.offeredProviderDefs('byok', () => false)[1]).toMatchObject({
       id: 'acme',
-      catalogCompatible: true,
-      catalogLogo: 'data:image/png;base64,iVBORw0KGgo=',
       color: '#123456',
       initial: 'A',
       keyPlaceholder: 'ak-...',
+      // A hint only: a key with another prefix is not refused.
+      keyPrefix: '',
     });
     const withOpenai = store.offeredProviderDefs('subscriptions', (id) => id === 'openai');
     expect(withOpenai[0]).toMatchObject({
@@ -143,12 +143,23 @@ describe('provider catalog', () => {
     expect(store.offeredProviderDefs('local', () => true)).toEqual([]);
   });
 
-  it('finds the saved connection of a catalog provider by its link, not its name', async () => {
+  it('names, resolves and draws a provider only the catalog knows', async () => {
+    fetchMock.mockImplementation(() => respond(COMPATIBLE));
     const store = await import('../../src/services/provider-catalog-store');
-    const linked = { id: 'cp-1', alias: 'renamed', catalog_provider_id: 'acme' };
-    const byHand = { id: 'cp-2', alias: 'acme', catalog_provider_id: null };
-    expect(store.savedCatalogProvider('acme', [byHand, linked] as never)?.id).toBe('cp-1');
-    expect(store.savedCatalogProvider('acme', [byHand] as never)).toBeUndefined();
+    const { getProvider } = await import('../../src/services/provider-utils');
+    const { resolveProviderId } = await import('../../src/services/routing-utils');
+    expect(getProvider('acme')).toBeUndefined();
+    expect(store.catalogLogo('acme')).toBeNull();
+    await store.loadProviderCatalog();
+    expect(getProvider('acme')?.name).toBe('Acme AI');
+    expect(resolveProviderId('acme')).toBe('acme');
+    expect(resolveProviderId('Acme AI')).toBe('acme');
+    expect(store.catalogLogo('acme')).toBe('data:image/png;base64,iVBORw0KGgo=');
+    // One the dashboard has code for keeps its own definition.
+    expect(getProvider('openai')?.name).toBe('OpenAI');
+    expect(getProvider('retired-in-code')).toBeUndefined();
+    expect(getProvider(null)).toBeUndefined();
+    expect(resolveProviderId('retired-in-code')).toBeUndefined();
   });
 
   it('flags a failed or malformed load and retries on demand', async () => {
@@ -161,25 +172,6 @@ describe('provider catalog', () => {
     fetchMock.mockImplementationOnce(() => respond(COMPATIBLE));
     await store.loadProviderCatalog(true);
     expect(store.providerCatalogFailed()).toBe(false);
-  });
-
-  it('connects a compatible provider and surfaces the server message on failure', async () => {
-    const api = await import('../../src/services/api/provider-catalog');
-    fetchMock.mockImplementationOnce(() =>
-      respond({ id: 'cp-1', name: 'Acme AI', provider: 'custom:cp-1' }),
-    );
-    await expect(api.connectCatalogProvider('acme', 'ak-123456789')).resolves.toEqual({
-      id: 'cp-1',
-      name: 'Acme AI',
-      provider: 'custom:cp-1',
-    });
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(String(url)).toBe('/api/v1/provider-catalog/acme/connect');
-    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
-      apiKey: 'ak-123456789',
-    });
-    fetchMock.mockImplementationOnce(() => respond({ message: 'Enter the API key' }, 400));
-    await expect(api.connectCatalogProvider('acme', 'x')).rejects.toThrow('Enter the API key');
   });
 
   it('checks the catalog for a new version and drops cached lists when one applies', async () => {

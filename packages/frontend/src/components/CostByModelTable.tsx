@@ -1,8 +1,7 @@
 import { createMemo, For, type Component } from 'solid-js';
 import { authBadgeFor, authLabel } from './AuthBadge.js';
-import CustomProviderMark from './CustomProviderMark.jsx';
-import { providerIcon } from './ProviderIcon.jsx';
-import { formatCost, formatNumber } from '../services/formatters.js';
+import { providerIcon, customProviderLogo } from './ProviderIcon.jsx';
+import { customProviderColor, formatCost, formatNumber } from '../services/formatters.js';
 import { getModelDisplayName } from '../services/model-display.js';
 import {
   inferProviderFromModel,
@@ -10,7 +9,7 @@ import {
   resolveProviderId,
   stripCustomPrefix,
 } from '../services/routing-utils.js';
-import { PROVIDERS } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import InfoTooltip from './InfoTooltip.jsx';
 import {
   attemptSuccessRate,
@@ -51,9 +50,7 @@ function resolveRowProvider(row: CostByModelRow): string | undefined {
 function resolveRowProviderName(row: CostByModelRow): string | undefined {
   const id = resolveRowProvider(row);
   if (!id) return undefined;
-  return (
-    PROVIDERS.find((p) => p.id === id)?.name ?? (row.model ? inferProviderName(row.model) : id)
-  );
+  return getProvider(id)?.name ?? (row.model ? inferProviderName(row.model) : id);
 }
 
 const CostByModelTable: Component<CostByModelTableProps> = (props) => {
@@ -101,12 +98,32 @@ const CostByModelTable: Component<CostByModelTableProps> = (props) => {
                       const isCustom =
                         provId === 'custom' || provId?.startsWith('custom:') === true;
                       if (row.model && isCustom) {
+                        const provName = row.custom_provider_name ?? undefined;
+                        const logo = customProviderLogo(
+                          provName ?? '',
+                          16,
+                          undefined,
+                          row.model ?? undefined,
+                        );
+                        if (logo) return logo;
+                        const letter = (provName ?? stripCustomPrefix(row.model))
+                          .charAt(0)
+                          .toUpperCase();
                         return (
-                          <CustomProviderMark
-                            provider={provId === 'custom' ? row.model : provId}
-                            name={row.custom_provider_name}
-                            model={row.model}
-                          />
+                          <span
+                            class="provider-card__logo-letter"
+                            title={provName}
+                            style={{
+                              background: customProviderColor(provName ?? ''),
+                              width: '16px',
+                              height: '16px',
+                              'font-size': '9px',
+                              'flex-shrink': '0',
+                              'border-radius': '50%',
+                            }}
+                          >
+                            {letter}
+                          </span>
                         );
                       }
                       if (provId) {

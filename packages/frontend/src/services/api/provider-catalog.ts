@@ -38,25 +38,6 @@ export function getProviderCatalog(): Promise<ProviderCatalogResponse> {
   return fetchJson<ProviderCatalogResponse>('/provider-catalog', undefined, { cache: false });
 }
 
-/** Connects a compatible provider (no dedicated setup) with an API key. */
-export async function connectCatalogProvider(
-  providerId: string,
-  apiKey: string,
-): Promise<{ id: string; name: string; provider: string }> {
-  const response = await fetch(
-    `${BASE_URL}/provider-catalog/${encodeURIComponent(providerId)}/connect`,
-    {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ apiKey }),
-    },
-  );
-  if (!response.ok) throw new Error(await parseErrorMessage(response));
-  invalidateAll();
-  return (await response.json()) as { id: string; name: string; provider: string };
-}
-
 export interface ModelCatalogStatus {
   enabled: boolean;
   loaded: boolean;

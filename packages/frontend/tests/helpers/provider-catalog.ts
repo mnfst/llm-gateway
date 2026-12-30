@@ -1,5 +1,6 @@
 import type {
   OfferedConnection,
+  OfferedProvider,
   ProviderCatalogResponse,
 } from '../../src/services/api/provider-catalog';
 import { PROVIDERS } from '../../src/services/providers';
@@ -12,8 +13,8 @@ function builtin(authType: OfferedConnection['authType'], extra: Partial<Offered
     closed: false,
     keyPrefix: null,
     keyUrl: null,
-    connect: 'builtin' as const,
-    apiSurface: null,
+    connect: 'builtin' as OfferedConnection['connect'],
+    apiSurface: null as OfferedConnection['apiSurface'],
     modelsFromCatalog: false,
     ...extra,
   };
@@ -48,5 +49,33 @@ export function defaultProviderCatalog(): ProviderCatalogResponse {
           : []),
       ],
     })),
+  };
+}
+
+/** A catalog with one provider the dashboard has no code for: `acme`, connected with a key. */
+export function compatibleCatalog(extra: Partial<OfferedProvider> = {}): ProviderCatalogResponse {
+  return {
+    source: 'catalog',
+    version: 3,
+    providers: [
+      {
+        id: 'acme',
+        name: 'Acme AI',
+        description: null,
+        logo: null,
+        color: null,
+        sortOrder: 1,
+        connections: [
+          builtin('api_key', {
+            connect: 'compatible',
+            apiSurface: 'openai-chat',
+            modelsFromCatalog: true,
+            keyPrefix: 'ak-',
+            keyUrl: 'https://acme.example/keys',
+          }),
+        ],
+        ...extra,
+      },
+    ],
   };
 }

@@ -31,6 +31,7 @@ import {
 import { normalizeProviderName } from 'manifest-shared';
 import { keyIcon } from '../../services/key-icon.js';
 import { PROVIDERS } from '../../services/providers.js';
+import { getProvider } from '../../services/provider-utils.js';
 import ErrorState from '../../components/ErrorState.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
@@ -182,16 +183,13 @@ const ConnectionDetail: Component = () => {
     },
   );
 
-  /** Connected from Manifest's catalog: stored as a custom provider, not one to the user. */
-  const fromCatalog = () => !!customProviderData()?.catalog_provider_id;
-
   const localProviderDef = () => {
     const custom = customProviderData();
     if (!custom || conn()?.auth_type !== 'local') return undefined;
     const name = normalizeProviderName(custom.name);
     return PROVIDERS.find((p) => p.defaultLocalPort && normalizeProviderName(p.name) === name);
   };
-  const provDef = () => PROVIDERS.find((p) => p.id === conn()?.provider) ?? localProviderDef();
+  const provDef = () => getProvider(conn()?.provider) ?? localProviderDef();
   const providerDisplayName = () => {
     if (provDef()) return provDef()!.name;
     const cp = customProviderData();
@@ -773,14 +771,7 @@ const ConnectionDetail: Component = () => {
                       </h1>
                     </div>
                     <div class="connection-detail__badges">
-                      <Show
-                        when={
-                          isCustomProvider() &&
-                          !localProviderDef() &&
-                          !customProviderData.loading &&
-                          !fromCatalog()
-                        }
-                      >
+                      <Show when={isCustomProvider() && !localProviderDef()}>
                         <span
                           class="connection-detail__badge"
                           style="padding: 2px 8px; border: 1px solid hsl(var(--border)); color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs); font-weight: 500;"
@@ -1113,11 +1104,7 @@ const ConnectionDetail: Component = () => {
                                   {msg.model ? (
                                     <>
                                       <span style="display: inline-flex; flex-shrink: 0; position: relative; width: 14px; height: 14px;">
-                                        <ProviderMark
-                                          providerId={msg.provider ?? connection().provider}
-                                          name={providerDisplayName()}
-                                          size={14}
-                                        />
+                                        {providerIcon(msg.provider ?? connection().provider, 14)}
                                       </span>
                                       {getModelDisplayName(msg.model)}
                                     </>
@@ -1166,7 +1153,7 @@ const ConnectionDetail: Component = () => {
                           {(m) => (
                             <tr>
                               <td style="font-weight: 500; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                {getModelDisplayName(m.model)}
+                                {m.model}
                               </td>
                               <td>{formatNumber(m.tokens)}</td>
                               <td>
@@ -1528,9 +1515,7 @@ const ConnectionDetail: Component = () => {
                       class="modal-card routing-modal"
                       role="dialog"
                       aria-modal="true"
-                      aria-label={
-                        fromCatalog() ? `Edit ${providerDisplayName()}` : 'Edit custom provider'
-                      }
+                      aria-label="Edit custom provider"
                       ref={setManageDialog}
                       style="max-width: 600px; max-height: 85vh; overflow-y: auto;"
                     >

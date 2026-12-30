@@ -62,6 +62,26 @@ export function catalogAdditions(
 }
 
 /**
+ * The whole list of a provider this gateway has no code for: every chat model
+ * the catalog says it serves, deprecated ones included.
+ */
+export function catalogModelList(
+  entries: readonly CatalogModelEntry[],
+  provider: string,
+  authType: AuthType,
+): DiscoveredModel[] {
+  return entries
+    .filter((entry) => entry.status !== 'retired' && !isBatch(entry.id) && answersInText(entry))
+    .map((entry) => {
+      const conn = { provider, authType, listedIds: [] };
+      const { fromCatalog: _, ...model } = toDiscoveredModel(entry, catalogIds(entry)[0], conn);
+      // The gateway streams every compatible API.
+      const capabilities = [...new Set([...(model.capabilities ?? []), 'stream' as const])];
+      return { ...model, capabilities };
+    });
+}
+
+/**
  * The catalog's name for each model a connection lists under its bare id.
  * Providers often give no name, plans almost never. A name the provider gave stays.
  */
@@ -86,9 +106,13 @@ function offerable(entry: CatalogModelEntry, id: string, conn: ConnectionView): 
   if (entry.status === 'retired' || entry.status === 'deprecated') return false;
   if (conn.blocked?.has(id) || conn.blocked?.has(entry.id)) return false;
   if (conn.authType === 'subscription' && isRegionRestricted(conn.provider, id)) return false;
-  // Batch variants answer through an asynchronous API only.
-  if (id.endsWith(':batch')) return false;
+  if (isBatch(id)) return false;
   return newerThanList(entry, conn) && answersInText(entry);
+}
+
+/** Batch variants answer through an asynchronous API only. */
+function isBatch(id: string): boolean {
+  return id.endsWith(':batch');
 }
 
 function newerThanList(entry: CatalogModelEntry, conn: ConnectionView): boolean {
@@ -112,7 +136,7 @@ function isListed(listed: readonly string[], ids: readonly string[], conn: Conne
 }
 
 /** False for a model that only takes, or also answers with, images or sound. */
-export function answersInText({ inputModalities, outputModalities }: CatalogModelEntry): boolean {
+function answersInText({ inputModalities, outputModalities }: CatalogModelEntry): boolean {
   if (inputModalities && !inputModalities.includes('text')) return false;
   return !outputModalities || outputModalities.every((m) => m === 'text');
 }

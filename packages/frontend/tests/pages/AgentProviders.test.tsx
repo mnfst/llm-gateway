@@ -39,7 +39,6 @@ vi.mock('../../src/services/api.js', () => ({
 vi.mock('../../src/components/ProviderIcon.jsx', () => ({
   providerIcon: (providerId: string) =>
     providerId === 'openai' ? <span data-testid="provider-icon" /> : null,
-  customProviderLogo: () => null,
 }));
 
 vi.mock('../../src/services/providers.js', () => ({

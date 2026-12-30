@@ -15,10 +15,15 @@ import {
 import { ProviderModelRegistryService } from './provider-model-registry.service';
 import { DiscoveredModel, DEFAULT_CONTEXT_WINDOW, ownModelsFirst } from './model-fetcher';
 import { decryptWithAny, getDecryptionSecrets } from '../common/utils/crypto.util';
+import { connectionEndpoint } from '../common/utils/compatible-endpoint';
 import { computeQualityScore } from '../database/quality-score.util';
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelCatalogService } from '../model-catalog/model-catalog.service';
-import { catalogAdditions, withCatalogNames } from '../model-catalog/catalog-model-additions';
+import {
+  catalogAdditions,
+  catalogModelList,
+  withCatalogNames,
+} from '../model-catalog/catalog-model-additions';
 import { retiredFromPlan, stillServed } from '../model-catalog/catalog-connection';
 import {
   ModelsDevSyncService,
@@ -165,6 +170,11 @@ export class ModelDiscoveryService {
     options: DiscoverModelsOptions = {},
   ): Promise<DiscoveredModel[]> {
     if (!isProviderAvailableForDeployment(provider.provider)) return [];
+    if (connectionEndpoint(provider.provider, provider.region)) {
+      const { provider: id, auth_type } = provider;
+      const entries = this.modelCatalog?.modelsFor(id, auth_type) ?? [];
+      return this.storeModels(provider, catalogModelList(entries, id, auth_type), options);
+    }
     let apiKey = '';
     let endpointOverride: string | undefined;
     const lowerProvider = provider.provider.toLowerCase();
@@ -402,7 +412,16 @@ export class ModelDiscoveryService {
       (model) => carriesText(model.inputModalities) && carriesText(model.outputModalities),
     );
 
-    if (filtered.length === 0 && options.requireFreshModels) {
+    return this.storeModels(provider, filtered, options);
+  }
+
+  /** Save a connection's model list. An empty one never replaces a list it already has. */
+  private async storeModels(
+    provider: TenantProvider,
+    models: DiscoveredModel[],
+    options: DiscoverModelsOptions,
+  ): Promise<DiscoveredModel[]> {
+    if (models.length === 0 && options.requireFreshModels) {
       throw new Error('Discovery returned no usable models');
     }
 
@@ -410,14 +429,14 @@ export class ModelDiscoveryService {
       ? provider.cached_models.length
       : 0;
 
-    if (filtered.length === 0 && previousCachedCount > 0) {
+    if (models.length === 0 && previousCachedCount > 0) {
       this.logger.warn(
         `Discovery returned 0 models for ${provider.provider} (tenant ${provider.tenant_id}); kept ${previousCachedCount} cached models`,
       );
       return provider.cached_models ?? [];
     }
 
-    provider.cached_models = filtered;
+    provider.cached_models = models;
     provider.models_fetched_at = new Date().toISOString();
     // Only these columns: the credential may have been refreshed, or the
     // connection disconnected, since this row was read.
@@ -428,9 +447,9 @@ export class ModelDiscoveryService {
     await this.invalidateProviderAccess(provider);
 
     this.logger.log(
-      `Discovered ${filtered.length} models for provider ${provider.provider} (tenant ${provider.tenant_id})`,
+      `Discovered ${models.length} models for provider ${provider.provider} (tenant ${provider.tenant_id})`,
     );
-    return filtered;
+    return models;
   }
 
   async discoverAllForAgent(tenantId: string, options: DiscoverModelsOptions = {}): Promise<void> {

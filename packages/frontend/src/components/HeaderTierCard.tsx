@@ -13,8 +13,7 @@ import {
   setHeaderTierFallbacks,
   clearHeaderTierFallbacks,
 } from '../services/api/header-tiers.js';
-import CustomProviderMark from './CustomProviderMark.jsx';
-import { providerIcon } from './ProviderIcon.js';
+import { providerIcon, customProviderLogo } from './ProviderIcon.js';
 import { authBadgeFor } from './AuthBadge.js';
 import {
   pricePerM,
@@ -22,7 +21,7 @@ import {
   activeRouteKeys,
   routeKeySelectionForModel,
 } from '../services/routing-utils.js';
-import { formatPerRequestCost } from '../services/formatters.js';
+import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import { providerDisplayName } from '../services/provider-utils.js';
 import FallbackList from './FallbackList.js';
 import ModelParamsAffordance from './ModelParamsAffordance.jsx';
@@ -355,15 +354,32 @@ const HeaderTierCard: Component<Props> = (props) => {
                       </Show>
                     }
                   >
-                    <span class="routing-card__override-icon">
-                      <CustomProviderMark
-                        provider={providerId()}
-                        name={customProviderForId(providerId())?.name ?? 'Custom'}
-                        baseUrl={customProviderForId(providerId())?.base_url}
-                        model={modelName()}
-                        size={14}
-                      />
-                    </span>
+                    {(() => {
+                      const cp = customProviderForId(providerId());
+                      const color = customProviderColor(providerId()!.slice('custom:'.length));
+                      return (
+                        <span
+                          class="routing-card__override-icon"
+                          style={{
+                            'background-color': color,
+                            color: 'white',
+                            display: 'inline-flex',
+                            'align-items': 'center',
+                            'justify-content': 'center',
+                            width: '18px',
+                            height: '18px',
+                            'border-radius': '50%',
+                            'font-size': '10px',
+                            'font-weight': '600',
+                          }}
+                        >
+                          {(() => {
+                            const logo = cp ? customProviderLogo(cp.name, 14) : null;
+                            return logo ?? (cp?.name ?? 'C').charAt(0).toUpperCase();
+                          })()}
+                        </span>
+                      );
+                    })()}
                   </Show>
                   <span
                     class="routing-card__main"

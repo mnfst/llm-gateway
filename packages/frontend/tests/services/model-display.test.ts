@@ -11,7 +11,6 @@ vi.mock("../../src/services/provider-utils.js", () => ({
 
 vi.mock("../../src/services/routing-utils.js", () => ({
   inferProviderFromModel: (m: string) => {
-    if (m.startsWith("custom:")) return "custom";
     if (m.startsWith("gpt-")) return "openai";
     if (m.startsWith("claude-")) return "anthropic";
     return undefined;
@@ -73,14 +72,6 @@ describe("model-display", () => {
 
     // No inferred provider for "unknown-model" → returns slug as-is
     expect(getModelDisplayName("unknown-model")).toBe("unknown-model");
-  });
-
-  it("never shows the internal id of a custom provider", async () => {
-    mockGetModelPrices.mockResolvedValue({ models: [] });
-
-    const { getModelDisplayName } = await import("../../src/services/model-display.js");
-
-    expect(getModelDisplayName("custom:2fcf0170/zai/glm-4.5")).toBe("zai/glm-4.5");
   });
 
   it("handles getModelPrices failure gracefully", async () => {

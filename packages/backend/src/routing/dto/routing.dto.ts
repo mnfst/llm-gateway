@@ -16,9 +16,13 @@ import {
 import { Transform, Type } from 'class-transformer';
 
 import { AUTH_TYPES, RESPONSE_MODES, type ResponseMode } from 'manifest-shared';
-import { PROVIDER_BY_ID_OR_ALIAS } from '../../common/constants/providers';
 
-const KNOWN_PROVIDER_IDS: readonly string[] = Array.from(PROVIDER_BY_ID_OR_ALIAS.keys());
+/**
+ * The shape of a provider id or alias. Whether the provider exists is checked
+ * on connect (`ProviderService`), since the model catalog adds providers this
+ * release does not know.
+ */
+const PROVIDER_ID = /^[a-z0-9][a-z0-9 ._-]{0,63}$/;
 
 export const MAX_PROVIDER_KEY_LABEL_LENGTH = 50;
 
@@ -66,10 +70,8 @@ export class ConnectProviderDto {
     name: 'isConnectableProvider',
     validator: {
       validate: (value: unknown) =>
-        typeof value === 'string' &&
-        (KNOWN_PROVIDER_IDS.includes(value) || CUSTOM_PROVIDER_KEY.test(value)),
-      defaultMessage: () =>
-        `provider must be one of: ${KNOWN_PROVIDER_IDS.join(', ')}, or custom:<id>`,
+        typeof value === 'string' && (PROVIDER_ID.test(value) || CUSTOM_PROVIDER_KEY.test(value)),
+      defaultMessage: () => 'provider must be a provider id, or custom:<id>',
     },
   })
   provider!: string;

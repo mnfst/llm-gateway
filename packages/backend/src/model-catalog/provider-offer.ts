@@ -1,5 +1,6 @@
 import { SUBSCRIPTION_PROVIDER_CONFIGS, type AuthType } from 'manifest-shared';
-import { PROVIDER_BY_ID } from '../common/constants/providers';
+import { PROVIDER_BY_ID, PROVIDER_BY_ID_OR_ALIAS } from '../common/constants/providers';
+import type { CompatibleEndpoint } from '../common/utils/compatible-endpoint';
 import { isProviderAvailableForDeployment } from '../common/utils/provider-availability';
 import { listsByRegion } from './catalog-connection';
 import type { CatalogConnectionEntry, CatalogProviderEntry } from './model-catalog.types';
@@ -74,7 +75,9 @@ function offerConnection(
   hasCatalogModels: (providerId: string, authType: AuthType) => boolean,
 ): OfferedConnection | null {
   // Without the catalog's models, a compatible connection would list nothing.
-  const surface = hasCatalogModels(providerId, c.authType) ? compatibleSurface(c) : null;
+  const surface = hasCatalogModels(providerId, c.authType)
+    ? compatibleSurface(providerId, c)
+    : null;
   const connect: ConnectKind | null = gatewayConnects(providerId, c.authType)
     ? 'builtin'
     : surface
@@ -106,8 +109,25 @@ export function gatewayConnects(providerId: string, authType: AuthType): boolean
   return authType === 'local' ? local : !local;
 }
 
+/** The endpoint of a provider this gateway has no code for; null when it cannot be reached. */
+export function compatibleEndpointOf(provider: CatalogProviderEntry): CompatibleEndpoint | null {
+  for (const c of provider.connections) {
+    const surface = compatibleSurface(provider.id, c);
+    if (!surface) continue;
+    return {
+      kind: surface === 'anthropic-messages' ? 'anthropic' : 'openai',
+      baseUrl: c.baseUrl!,
+    };
+  }
+  return null;
+}
+
 /** The API a pay-per-token connection without gateway code can be reached through. */
-function compatibleSurface(c: CatalogConnectionEntry): CompatibleSurface | null {
+function compatibleSurface(
+  providerId: string,
+  c: CatalogConnectionEntry,
+): CompatibleSurface | null {
+  if (PROVIDER_BY_ID_OR_ALIAS.has(providerId)) return null;
   if (c.builtin || !c.baseUrl || c.authType !== 'api_key') return null;
   return COMPATIBLE_SURFACES.find((s) => c.apiSurfaces.includes(s)) ?? null;
 }

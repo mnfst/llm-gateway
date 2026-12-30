@@ -8,7 +8,6 @@ import type {
 } from 'manifest-shared';
 import { BASE_URL, fetchJson, fetchMutate, parseErrorMessage, routingPath } from './core.js';
 import { onInvalidateAll } from './cache.js';
-import { rememberCustomProviders } from '../custom-provider-index.js';
 
 export type { AuthType, ModelCapability, ModelModality, ModelRoute, ResponseMode, OutputModality };
 
@@ -463,8 +462,6 @@ export interface CustomProviderData {
   api_kind: CustomProviderApiKind;
   has_api_key: boolean;
   models: CustomProviderModel[];
-  /** Set when it was connected from Manifest's catalog, which keeps its models current. */
-  catalog_provider_id?: string | null;
   created_at: string;
 }
 
@@ -498,15 +495,10 @@ export function getCustomProviders(agentName: string): Promise<CustomProviderDat
   // stale SWR entry mask the invalidations this function manages.
   const promise = fetchJson<CustomProviderData[]>(customProvidersPath(agentName), undefined, {
     cache: false,
-  })
-    .then((list) => {
-      if (Array.isArray(list)) rememberCustomProviders(list);
-      return list;
-    })
-    .catch((err) => {
-      customProvidersCache.delete(agentName);
-      throw err;
-    });
+  }).catch((err) => {
+    customProvidersCache.delete(agentName);
+    throw err;
+  });
   customProvidersCache.set(agentName, promise);
   return promise;
 }

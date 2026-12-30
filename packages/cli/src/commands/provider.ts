@@ -13,25 +13,53 @@ import { subscriptionConnectForAllAgents } from './subscription-all-agents';
  */
 export const CONNECTION_ALIAS = { label: 'connection' } as const;
 
+interface CatalogOnlyProvider {
+  id: string;
+  displayName: string;
+  authTypes: string[];
+}
+
 /**
- * Lists what the CLI can connect — no auth, no network. Aliases stay internal
+ * Providers the install's model catalog adds to the ones this CLI knows; they
+ * connect with an API key. Empty when signed out or when the install cannot say.
+ */
+async function catalogOnlyProviders(
+  io: CliIo,
+  args: ReturnType<typeof parseArgs>,
+): Promise<CatalogOnlyProvider[]> {
+  try {
+    const { client } = clientFromFlags(io, args);
+    const { providers } = (await client.request('GET', '/provider-catalog')) as {
+      providers: Array<{ id: string; name: string; connections: Array<{ connect: string }> }>;
+    };
+    return providers
+      .filter((p) => p.connections.some((c) => c.connect === 'compatible'))
+      .map((p) => ({ id: p.id, displayName: p.name, authTypes: ['api_key'] }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Lists what the CLI can connect. Works signed out; signed in, it adds the
+ * providers only the install's model catalog knows. Aliases stay internal
  * (they feed resolveProviderId); the output is id + displayName + authTypes.
  * Subscription is only advertised when the CLI can actually drive that
  * provider's sign-in, so the catalog never promises a mode `connect` rejects.
  */
 export async function providerCatalog(io: CliIo, argv: string[]): Promise<void> {
-  parseArgs(argv, { maxPositionals: 0 });
+  const args = parseArgs(argv, { strings: ['url'], maxPositionals: 0 });
   const providers = PROVIDER_CATALOG.map(({ id, displayName, authTypes }) => ({
     id,
     displayName,
     authTypes: authTypes.filter((t) => t !== 'subscription' || supportsSubscription(id)),
   })).filter((p) => p.authTypes.length > 0);
-  printJson(io, { providers });
+  printJson(io, { providers: [...providers, ...(await catalogOnlyProviders(io, args))] });
 }
 
 /**
  * Resolve a --provider value to its canonical id, accepting aliases
- * ("google" → gemini). Unknown values fail before any network call.
+ * ("google" → gemini). Knows only the providers built into this CLI.
  */
 export function resolveProviderId(input: string): string {
   const needle = input.trim().toLowerCase();
@@ -44,6 +72,22 @@ export function resolveProviderId(input: string): string {
     );
   }
   return hit.id;
+}
+
+/** Same, and asks the install about an id this CLI does not know. */
+export async function resolveOfferedProviderId(
+  io: CliIo,
+  args: ReturnType<typeof parseArgs>,
+  input: string,
+): Promise<string> {
+  try {
+    return resolveProviderId(input);
+  } catch (error) {
+    const needle = input.trim().toLowerCase();
+    const hit = (await catalogOnlyProviders(io, args)).find((p) => p.id === needle);
+    if (!hit) throw error;
+    return hit.id;
+  }
 }
 
 export async function providerList(io: CliIo, argv: string[]): Promise<void> {
@@ -117,7 +161,7 @@ function stripProviderNoise(result: unknown, enabledSet?: Set<string>): unknown 
  * Take the provider as a positional (`provider connect xai`), tolerating the
  * legacy --provider flag; giving both (or neither) is an error.
  */
-function providerFromArgs(args: ReturnType<typeof parseArgs>): string {
+async function providerFromArgs(io: CliIo, args: ReturnType<typeof parseArgs>): Promise<string> {
   const positional = args.positionals[0];
   const flagged = args.strings['provider'];
   if (positional && flagged) {
@@ -134,7 +178,7 @@ function providerFromArgs(args: ReturnType<typeof parseArgs>): string {
       'Run mnfst provider catalog to list connectable providers',
     );
   }
-  return resolveProviderId(input);
+  return resolveOfferedProviderId(io, args, input);
 }
 
 /**
@@ -327,7 +371,7 @@ export async function providerConnect(io: CliIo, argv: string[]): Promise<void> 
     maxPositionals: 1,
   });
   warnRenamedFlags(io, args);
-  const provider = providerFromArgs(args);
+  const provider = await providerFromArgs(io, args);
   // Without --agent the connect is tenant-level: enable the connection on
   // every agent. With --agent, only that agent gets it.
   if (args.strings['agent'] !== undefined && !args.strings['agent'].trim()) {
@@ -427,7 +471,7 @@ export async function providerRefresh(io: CliIo, argv: string[]): Promise<void> 
       'Run mnfst provider refresh <provider> --connection <name>',
     );
   }
-  const provider = input !== undefined ? resolveProviderId(input) : null;
+  const provider = input !== undefined ? await resolveOfferedProviderId(io, args, input) : null;
   const agent = await resolveDiscoveryAgent(io, args);
   const { client } = clientFromFlags(io, args);
 
@@ -470,7 +514,7 @@ export async function providerDisconnect(io: CliIo, argv: string[]): Promise<voi
     maxPositionals: 1,
   });
   warnRenamedFlags(io, args);
-  const provider = providerFromArgs(args);
+  const provider = await providerFromArgs(io, args);
   const agent = await resolveDiscoveryAgent(io, args);
   requireYes(args, `disconnect provider "${provider}" (tenant-wide)`);
   const { client } = clientFromFlags(io, args);

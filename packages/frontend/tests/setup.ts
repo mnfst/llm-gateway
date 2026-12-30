@@ -3,12 +3,11 @@ import { invalidateAll } from '../src/services/api/cache';
 
 // The dashboard asks the backend which providers to offer. By default tests
 // get the catalog the bundled copy would give: every provider with setup code.
-vi.mock('../src/services/api/provider-catalog', async () => {
-  const { defaultProviderCatalog } = await import('./helpers/provider-catalog');
+// Read on the first call, so the catalog sees a test's own mock of the providers.
+vi.mock('../src/services/api/provider-catalog', () => {
   return {
-    getProviderCatalog: vi.fn(() => Promise.resolve(defaultProviderCatalog())),
-    connectCatalogProvider: vi.fn(() =>
-      Promise.resolve({ id: 'cp-1', name: 'Acme', provider: 'custom:cp-1' }),
+    getProviderCatalog: vi.fn(async () =>
+      (await import('./helpers/provider-catalog')).defaultProviderCatalog(),
     ),
     refreshModelCatalog: vi.fn(() =>
       Promise.resolve({
@@ -27,7 +26,10 @@ vi.mock('../src/services/api/provider-catalog', async () => {
 // persists across tests in the same file. Reset it before every test so a cached
 // payload from one test never satisfies a GET in another (test isolation), the
 // same way fetch mocks are reset between tests.
-beforeEach(() => {
+beforeEach(async () => {
+  // Loaded ahead, so the first read of the provider catalog in a test is quick.
+  // A test whose mocks cannot build it does not need it.
+  await import('./helpers/provider-catalog').catch(() => undefined);
   // Also marks the provider catalog stale (provider-catalog-store listens), so
   // each test's first load fetches through that test's mocks.
   invalidateAll();

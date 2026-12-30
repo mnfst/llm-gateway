@@ -1,6 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render } from '@solidjs/testing-library';
 import { providerIcon, customProviderLogo } from '../../src/components/ProviderIcon';
+import CatalogLogo from '../../src/components/CatalogLogo';
+import {
+  loadProviderCatalog,
+  resetProviderCatalog,
+} from '../../src/services/provider-catalog-store';
+import { getProviderCatalog } from '../../src/services/api/provider-catalog';
+import { compatibleCatalog } from '../helpers/provider-catalog';
 
 const KNOWN_PROVIDERS = [
   'openai',
@@ -163,13 +170,10 @@ describe('customProviderLogo', () => {
     'lm-studio',
     'Ollama',
     'Gemini',
-  ])(
-    'resolves %s to the branded inline icon via the shared registry',
-    (name: string) => {
-      const { container } = render(() => <div>{customProviderLogo(name)}</div>);
-      expect(container.querySelector('svg')).not.toBeNull();
-    },
-  );
+  ])('resolves %s to the branded inline icon via the shared registry', (name: string) => {
+    const { container } = render(() => <div>{customProviderLogo(name)}</div>);
+    expect(container.querySelector('svg')).not.toBeNull();
+  });
 
   it('falls back to the Vertex logo image for an unregistered Vertex name', () => {
     const { container } = render(() => <div>{customProviderLogo('Google Vertex AI')}</div>);
@@ -275,5 +279,34 @@ describe('customProviderLogo', () => {
     const img = container.querySelector('img');
     expect(img).not.toBeNull();
     expect(img!.getAttribute('src')).toBe('/icons/kilocode.svg');
+  });
+});
+
+describe('a provider only the catalog knows', () => {
+  it('takes its logo from the catalog, as soon as it is loaded', async () => {
+    resetProviderCatalog();
+    vi.mocked(getProviderCatalog).mockResolvedValueOnce(
+      compatibleCatalog({ logo: 'data:image/png;base64,iVBORw0KGgo=' }),
+    );
+    const { container } = render(() => <div>{providerIcon('acme', 18)}</div>);
+    expect(container.querySelector('img')).toBeNull();
+    await loadProviderCatalog();
+    const img = container.querySelector('img');
+    expect(img?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(img?.getAttribute('width')).toBe('18');
+  });
+});
+
+describe('a one-colour catalog logo', () => {
+  it('is painted in the text colour, and a broken one is shown as it is', () => {
+    const svg = (body: string) => `data:image/svg+xml;base64,${btoa(body)}`;
+    const oneColour = render(() => (
+      <CatalogLogo src={svg('<svg fill="currentColor"/>')} size={20} />
+    ));
+    expect(oneColour.container.querySelector('.catalog-logo--text-color')).not.toBeNull();
+    const fixed = render(() => <CatalogLogo src={svg('<svg fill="#f00"/>')} size={20} />);
+    expect(fixed.container.querySelector('img')).not.toBeNull();
+    const broken = render(() => <CatalogLogo src="data:image/svg+xml;base64,%%%" size={20} />);
+    expect(broken.container.querySelector('img')).not.toBeNull();
   });
 });

@@ -7,8 +7,6 @@ import {
   type OfferedProvider,
   type ProviderCatalogResponse,
 } from './api/provider-catalog.js';
-import { getCustomProviders, type CustomProviderData } from './api/routing.js';
-import { customProviderId, knownCustomProvider } from './custom-provider-index.js';
 import { PROVIDERS, type ProviderDef } from './providers.js';
 
 /**
@@ -39,7 +37,6 @@ export const providerCatalogFailed = failed;
 export function resetProviderCatalog(): void {
   setCatalog(null);
   setFailed(false);
-  lookedUp.clear();
   inflight = null;
   stale = false;
 }
@@ -90,36 +87,38 @@ export function offeredProviderDefs(
   return out;
 }
 
-/** The saved connection of a provider that connects through the catalog, if any. */
-export function savedCatalogProvider(
-  providerId: string,
-  customProviders: readonly CustomProviderData[],
-): CustomProviderData | undefined {
-  return customProviders.find((cp) => cp.catalog_provider_id === providerId);
+/**
+ * A provider the catalog offers and this dashboard has no code for, by id or by
+ * name. Reactive: undefined until the catalog is loaded (App loads it).
+ */
+export function catalogOnlyProvider(idOrName: string): ProviderDef | undefined {
+  const key = idOrName.toLowerCase();
+  const provider = catalog()?.providers.find((p) => p.id === key || p.name.toLowerCase() === key);
+  const conn = provider?.connections.find((c) => c.connect === 'compatible');
+  return provider && conn ? (toProviderDef(provider, conn) ?? undefined) : undefined;
 }
 
-/** The catalog entry a `custom:<id>` provider was connected from, while the catalog offers it. */
-export function linkedCatalogProvider(ref: string | null | undefined): OfferedProvider | undefined {
-  const id = knownCustomProvider(ref)?.catalog_provider_id;
-  return id ? catalog()?.providers.find((p) => p.id === id) : undefined;
+/** A provider's logo in the catalog. Reactive. */
+export function catalogLogo(providerId: string): string | null {
+  return catalog()?.providers.find((p) => p.id === providerId)?.logo ?? null;
 }
 
-/** Custom provider ids already looked up, so a deleted one is not asked for on every row. */
-const lookedUp = new Set<string>();
-
-/** Reads what is needed to name and draw a `custom:<id>` provider. Never rejects. */
-export async function loadLinkedCatalogProvider(ref: string | null | undefined): Promise<void> {
-  const id = customProviderId(ref);
-  if (!id) return;
-  if (!knownCustomProvider(ref) && !lookedUp.has(id)) {
-    lookedUp.add(id);
-    try {
-      await getCustomProviders('');
-    } catch {
-      lookedUp.delete(id);
-    }
-  }
-  if (knownCustomProvider(ref)?.catalog_provider_id) await loadProviderCatalog();
+/**
+ * What is needed to manage a saved connection whose provider the catalog no
+ * longer lists (or while the catalog cannot be reached).
+ */
+export function unlistedProviderDef(id: string): ProviderDef {
+  return {
+    id,
+    name: id,
+    color: '#6b7280',
+    initial: id.charAt(0).toUpperCase(),
+    subtitle: '',
+    models: [],
+    keyPrefix: '',
+    minKeyLength: 8,
+    keyPlaceholder: 'Paste your API key',
+  };
 }
 
 /** The catalog's view of one connection, when the provider is offered. */
@@ -141,7 +140,6 @@ function toProviderDef(provider: OfferedProvider, conn: OfferedConnection): Prov
   const overlay = {
     name: provider.name,
     ...(provider.description ? { subtitle: provider.description } : {}),
-    ...(provider.logo ? { catalogLogo: provider.logo } : {}),
     ...(conn.keyUrl ? { catalogKeyUrl: conn.keyUrl } : {}),
   };
   if (conn.connect === 'builtin') {
@@ -152,16 +150,12 @@ function toProviderDef(provider: OfferedProvider, conn: OfferedConnection): Prov
       : undefined;
     return { ...base, ...overlay, subscriptionClosedNote: closedNote };
   }
+  // The catalog's prefix is only a hint: a provider may have several key formats.
   return {
-    id: provider.id,
-    catalogCompatible: true,
-    color: provider.color ?? '#6b7280',
+    ...unlistedProviderDef(provider.id),
+    ...(provider.color ? { color: provider.color } : {}),
+    ...(conn.keyPrefix ? { keyPlaceholder: `${conn.keyPrefix}...` } : {}),
     initial: provider.name.charAt(0).toUpperCase(),
-    subtitle: provider.description ?? '',
-    models: [],
-    keyPrefix: conn.keyPrefix ?? '',
-    minKeyLength: 8,
-    keyPlaceholder: conn.keyPrefix ? `${conn.keyPrefix}...` : 'Paste your API key',
     ...overlay,
   };
 }

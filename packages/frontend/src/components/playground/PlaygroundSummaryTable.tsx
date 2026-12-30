@@ -8,8 +8,7 @@ import {
 } from '../../services/formatters.js';
 import { getProvider } from '../../services/provider-utils.js';
 import { resolveProviderId } from '../../services/routing-utils.js';
-import { knownCustomProvider } from '../../services/custom-provider-index.js';
-import ProviderMark from '../ProviderMark.jsx';
+import { providerIcon } from '../ProviderIcon.jsx';
 
 const WinnerBadge: Component = () => (
   <span class="playground-summary__winner-icon">
@@ -117,8 +116,7 @@ const PlaygroundSummaryTable: Component<Props> = (props) => {
                   w?.duration ?? null,
                 );
                 const provId = providerIdFor(col);
-                const providerName = () =>
-                  getProvider(provId)?.name ?? knownCustomProvider(provId)?.name ?? col.provider;
+                const providerName = getProvider(provId)?.name ?? col.provider;
                 const clickable = (): boolean => !!props.onMarkBest && col.columnDbId != null;
                 const pick = (): void => {
                   if (clickable()) props.onMarkBest?.(col);
@@ -145,9 +143,9 @@ const PlaygroundSummaryTable: Component<Props> = (props) => {
                   >
                     <td class="playground-summary__provider">
                       <span class="playground-summary__provider-icon">
-                        <ProviderMark providerId={provId} size={16} />
+                        {providerIcon(provId, 16)}
                       </span>
-                      <span class="playground-summary__provider-name">{providerName()}</span>
+                      <span class="playground-summary__provider-name">{providerName}</span>
                     </td>
                     <th scope="row">{col.displayName}</th>
                     <td>
