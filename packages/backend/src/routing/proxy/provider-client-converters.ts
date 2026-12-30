@@ -107,7 +107,8 @@ const PASSTHROUGH_PROVIDERS = new Set(['openai', 'openrouter']);
  * OpenAI-only fields other providers reject as "extra inputs not permitted".
  * Stripped before forwarding to non-OpenAI, non-OpenRouter providers: these are
  * not part of those wire protocols, so dropping them cannot remove a parameter
- * the target would have honoured.
+ * the target would have honoured. `reasoning_effort` is the exception: see
+ * `CHAT_REASONING_EFFORT_ENDPOINTS` and `acceptedReasoningEfforts`.
  */
 const OPENAI_ONLY_FIELDS = new Set([
   'store',
@@ -364,6 +365,11 @@ export interface SanitizeOpenAiBodyOptions {
    * override). Keep the caller's value; never inject one.
    */
   keepReasoningEffort?: boolean;
+  /**
+   * The effort levels this model takes, for a provider that takes the field on
+   * some models only (`ReasoningEffortSupport`). Any other level is dropped.
+   */
+  acceptedReasoningEfforts?: readonly string[];
 }
 
 /**
@@ -422,12 +428,13 @@ export function sanitizeOpenAiBody(
       continue;
     }
     // xAI, DeepSeek, Ollama Cloud and MiniMax implement `reasoning_effort`; keep it there.
-    // Every other non-passthrough provider gets the OpenAI-only field stripped
-    // below. Models that reject a level are left to Autofix.
+    // Models of theirs that reject a level are left to Autofix. Elsewhere it goes
+    // through only when the model is known to take the level, else it is stripped below.
     if (
       key === 'reasoning_effort' &&
       (acceptsChatReasoningEffort(endpointKey) ||
         options.keepReasoningEffort ||
+        options.acceptedReasoningEfforts?.includes(value as string) ||
         options.forwardReasoningEffort)
     ) {
       if (options.dropReasoningNone && value === 'none') continue;

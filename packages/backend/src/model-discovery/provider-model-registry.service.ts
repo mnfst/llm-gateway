@@ -7,10 +7,14 @@ import type { DiscoveredModel } from './model-fetcher';
 export interface ProviderModelRegistryEntry {
   id: string;
   supportedEndpoints?: readonly string[];
+  reasoningEfforts?: readonly string[];
 }
 
-type ProviderModelRegistration = string | Pick<DiscoveredModel, 'id' | 'supportedEndpoints'>;
-type CachedProviderModelRegistration = Pick<DiscoveredModel, 'id' | 'supportedEndpoints'>;
+type CachedProviderModelRegistration = Pick<
+  DiscoveredModel,
+  'id' | 'supportedEndpoints' | 'reasoningEfforts'
+>;
+type ProviderModelRegistration = string | CachedProviderModelRegistration;
 
 /**
  * Rows per keyset page. The full scan is ~9k rows / ~30 MB of JSON across all
@@ -78,6 +82,7 @@ export class ProviderModelRegistryService implements OnApplicationBootstrap {
         ...previous,
         ...entry,
         supportedEndpoints: entry.supportedEndpoints ?? previous?.supportedEndpoints,
+        reasoningEfforts: entry.reasoningEfforts ?? previous?.reasoningEfforts,
       });
     }
     if (existing.size > 0) target.set(key, existing);
@@ -195,10 +200,12 @@ export class ProviderModelRegistryService implements OnApplicationBootstrap {
             ),
           )
         : undefined;
+    const reasoningEfforts = typeof model === 'string' ? undefined : model.reasoningEfforts;
 
     return {
       id: id.toLowerCase(),
       ...(endpoints && endpoints.length > 0 ? { supportedEndpoints: endpoints } : {}),
+      ...(Array.isArray(reasoningEfforts) ? { reasoningEfforts } : {}),
     };
   }
 }

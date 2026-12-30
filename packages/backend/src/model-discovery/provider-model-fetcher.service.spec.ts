@@ -1227,6 +1227,27 @@ describe('ProviderModelFetcherService', () => {
   /* ── Mistral-specific filter ── */
 
   describe('parseMistralChatOnly (via mistral provider)', () => {
+    it('keeps the reasoning efforts Mistral lists for each model', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: [
+            { id: 'mistral-large-4', reasoning_efforts: ['low', 'medium', 'high'] },
+            { id: 'magistral-small', reasoning_efforts: [] },
+            { id: 'mistral-tiny', reasoning_efforts: null },
+          ],
+        }),
+      });
+
+      const result = await service.fetch('mistral', 'key');
+
+      expect(result.map((m) => [m.id, m.reasoningEfforts])).toEqual([
+        ['mistral-large-4', ['low', 'medium', 'high']],
+        ['magistral-small', []],
+        ['mistral-tiny', undefined],
+      ]);
+    });
+
     it('should filter out OCR models', async () => {
       fetchSpy.mockResolvedValue({
         ok: true,
