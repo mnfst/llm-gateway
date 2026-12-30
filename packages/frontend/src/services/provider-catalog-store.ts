@@ -7,7 +7,8 @@ import {
   type OfferedProvider,
   type ProviderCatalogResponse,
 } from './api/provider-catalog.js';
-import type { CustomProviderData } from './api/routing.js';
+import { getCustomProviders, type CustomProviderData } from './api/routing.js';
+import { customProviderId, knownCustomProvider } from './custom-provider-index.js';
 import { PROVIDERS, type ProviderDef } from './providers.js';
 
 /**
@@ -38,6 +39,7 @@ export const providerCatalogFailed = failed;
 export function resetProviderCatalog(): void {
   setCatalog(null);
   setFailed(false);
+  lookedUp.clear();
   inflight = null;
   stale = false;
 }
@@ -94,6 +96,30 @@ export function savedCatalogProvider(
   customProviders: readonly CustomProviderData[],
 ): CustomProviderData | undefined {
   return customProviders.find((cp) => cp.catalog_provider_id === providerId);
+}
+
+/** The catalog entry a `custom:<id>` provider was connected from, while the catalog offers it. */
+export function linkedCatalogProvider(ref: string | null | undefined): OfferedProvider | undefined {
+  const id = knownCustomProvider(ref)?.catalog_provider_id;
+  return id ? catalog()?.providers.find((p) => p.id === id) : undefined;
+}
+
+/** Custom provider ids already looked up, so a deleted one is not asked for on every row. */
+const lookedUp = new Set<string>();
+
+/** Reads what is needed to name and draw a `custom:<id>` provider. Never rejects. */
+export async function loadLinkedCatalogProvider(ref: string | null | undefined): Promise<void> {
+  const id = customProviderId(ref);
+  if (!id) return;
+  if (!knownCustomProvider(ref) && !lookedUp.has(id)) {
+    lookedUp.add(id);
+    try {
+      await getCustomProviders('');
+    } catch {
+      lookedUp.delete(id);
+    }
+  }
+  if (knownCustomProvider(ref)?.catalog_provider_id) await loadProviderCatalog();
 }
 
 /** The catalog's view of one connection, when the provider is offered. */

@@ -10,8 +10,7 @@ import {
 import { getProviders as getGlobalProviders } from '../services/api/providers.js';
 import { PROVIDERS } from '../services/providers.js';
 import { toast } from '../services/toast-store.js';
-import { customProviderColor } from '../services/formatters.js';
-import { providerIcon } from '../components/ProviderIcon.jsx';
+import ProviderMark from '../components/ProviderMark.jsx';
 import NoConnectionsPrompt from '../components/NoConnectionsPrompt.jsx';
 import '../styles/routing.css';
 
@@ -179,31 +178,7 @@ const AgentProviders: Component = () => {
                     <tr style={{ opacity: enabled() ? '1' : '0.55' }}>
                       <td>
                         <span style="display: flex; align-items: center; gap: 10px;">
-                          <Show
-                            when={providerIcon(connection.provider, 20)}
-                            fallback={
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  'align-items': 'center',
-                                  'justify-content': 'center',
-                                  width: '20px',
-                                  height: '20px',
-                                  'border-radius': '4px',
-                                  'font-size': '11px',
-                                  'font-weight': '600',
-                                  color: 'white',
-                                  background: customProviderColor(name()),
-                                }}
-                              >
-                                {name().charAt(0).toUpperCase()}
-                              </span>
-                            }
-                          >
-                            <span style="display: flex; align-items: center; width: 20px; height: 20px;">
-                              {providerIcon(connection.provider, 20)}
-                            </span>
-                          </Show>
+                          <ProviderMark providerId={connection.provider} name={name()} />
                           <span style="font-weight: 500;">{name()}</span>
                         </span>
                       </td>

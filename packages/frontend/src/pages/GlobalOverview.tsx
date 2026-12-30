@@ -25,8 +25,8 @@ import {
   getRecentRequests,
   mergeUsage,
 } from '../services/api.js';
-import { customProviderColor } from '../services/formatters.js';
-import { customProviderLogo } from '../components/ProviderIcon.jsx';
+import { isHandAddedProvider } from '../services/custom-provider-index.js';
+import CustomProviderMark from '../components/CustomProviderMark.jsx';
 import { stripCustomPrefix } from '../services/routing-utils.js';
 import {
   getOverview,
@@ -1217,31 +1217,12 @@ const GlobalOverview: Component = () => {
                                   {(() => {
                                     const isCustom = row.provider?.startsWith('custom:') === true;
                                     if (isCustom) {
-                                      const name = row.custom_provider_name ?? undefined;
                                       return (
-                                        customProviderLogo(
-                                          name ?? '',
-                                          16,
-                                          undefined,
-                                          row.model,
-                                        ) ?? (
-                                          <span
-                                            class="provider-card__logo-letter"
-                                            title={name}
-                                            style={{
-                                              background: customProviderColor(name ?? ''),
-                                              width: '16px',
-                                              height: '16px',
-                                              'font-size': '9px',
-                                              'flex-shrink': '0',
-                                              'border-radius': '50%',
-                                            }}
-                                          >
-                                            {(name ?? stripCustomPrefix(row.model))
-                                              .charAt(0)
-                                              .toUpperCase()}
-                                          </span>
-                                        )
+                                        <CustomProviderMark
+                                          provider={row.provider}
+                                          name={row.custom_provider_name}
+                                          model={row.model}
+                                        />
                                       );
                                     }
                                     return row.provider ? (
@@ -1387,37 +1368,20 @@ const GlobalOverview: Component = () => {
                                       return (
                                         <>
                                           <span style="flex-shrink: 0; display: flex; align-items: center;">
-                                            {providerIcon(group.provider, 20) ??
-                                              (isCustom
-                                                ? customProviderLogo(customName ?? '', 20)
-                                                : null) ??
-                                              (isCustom ? (
-                                                <span
-                                                  style={{
-                                                    display: 'inline-flex',
-                                                    'align-items': 'center',
-                                                    'justify-content': 'center',
-                                                    width: '20px',
-                                                    height: '20px',
-                                                    'border-radius': '4px',
-                                                    'font-size': '11px',
-                                                    'font-weight': '600',
-                                                    color: 'white',
-                                                    background: customProviderColor(
-                                                      customName ?? '',
-                                                    ),
-                                                  }}
-                                                >
-                                                  {(customName ?? displayName)
-                                                    .charAt(0)
-                                                    .toUpperCase()}
-                                                </span>
-                                              ) : null)}
+                                            {isCustom ? (
+                                              <CustomProviderMark
+                                                provider={group.provider}
+                                                name={customName}
+                                                size={20}
+                                              />
+                                            ) : (
+                                              providerIcon(group.provider, 20)
+                                            )}
                                           </span>
                                           <span style="font-weight: 500; color: hsl(var(--foreground));">
                                             {displayName}
                                           </span>
-                                          {isCustom && (
+                                          {isHandAddedProvider(group.provider) && (
                                             <span style="font-size: 10px; font-weight: 500; color: hsl(var(--muted-foreground)); background: hsl(var(--muted)); padding: 1px 6px; border-radius: var(--radius-sm);">
                                               custom
                                             </span>

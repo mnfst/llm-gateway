@@ -46,6 +46,21 @@ export function stillServed(
   );
 }
 
+/**
+ * True when the catalog says a plan shut `model` down. Only plans are judged:
+ * a pay-per-token provider answers with the models each key can use.
+ */
+export function retiredFromPlan(
+  entries: readonly CatalogModelEntry[],
+  authType: AuthType,
+  model: string,
+): boolean {
+  if (authType !== 'subscription') return false;
+  const wanted = model.toLowerCase();
+  const matches = entries.filter((e) => catalogIds(e).some((id) => id.toLowerCase() === wanted));
+  return matches.length > 0 && matches.every((e) => e.status === 'retired');
+}
+
 function gatewayId(provider: string, id: string): string {
   const lower = provider.toLowerCase();
   const prefix = `${lower}/`;

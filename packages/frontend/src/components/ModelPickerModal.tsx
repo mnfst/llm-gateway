@@ -21,10 +21,11 @@ import {
   type TierAssignment,
 } from '../services/api.js';
 import { PROVIDERS, STAGES, SPECIFICITY_STAGES, DEFAULT_STAGE } from '../services/providers.js';
-import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
+import { formatPerRequestCost } from '../services/formatters.js';
 import { inferProviderFromModel, pricePerM, resolveProviderId } from '../services/routing-utils.js';
 import { effectiveTierRoute } from '../services/effective-tier-route.js';
-import { providerIcon, customProviderLogo } from './ProviderIcon.js';
+import CustomProviderMark from './CustomProviderMark.jsx';
+import { providerIcon } from './ProviderIcon.js';
 import { CloseIcon } from './icons.jsx';
 import { toast } from '../services/toast-store.js';
 import { modelNameTitle } from '../services/model-name-title.js';
@@ -35,6 +36,7 @@ import ModelCapabilityBadges, {
 } from './ModelCapabilityBadges.js';
 import VirtualList from './VirtualList.js';
 import ModelDeprecationTag from './ModelDeprecationTag.jsx';
+import { getDeprecation } from '../services/model-deprecations-store.js';
 import { modelsFromCatalog } from '../services/provider-catalog-store.js';
 
 const PICKER_NARROW_QUERY = '(max-width: 640px)';
@@ -294,6 +296,9 @@ const ModelPickerModal: Component<Props> = (props) => {
       // same provider is connected with both auth types and they have
       // different model access levels).
       if (tabbed && m.auth_type && m.auth_type !== tab) continue;
+      // A model its provider shut down only fails: a route that uses it keeps
+      // it, flagged, but nobody can pick it anew.
+      if (m.retired || getDeprecation(m.provider, m.model_name)?.level === 'retired') continue;
       if (freeOnly && !isFreeModel(m)) continue;
       const required = requiredCapabilities();
       if (required.size > 0) {
@@ -695,29 +700,11 @@ const ModelPickerModal: Component<Props> = (props) => {
               item.kind === 'header' ? (
                 <div class="routing-modal__group-header">
                   <span class="routing-modal__group-icon">
-                    {item.provId.startsWith('custom:')
-                      ? (() => {
-                          const cp = (props.customProviders ?? []).find(
-                            (c) => `custom:${c.id}` === item.provId,
-                          );
-                          return (
-                            customProviderLogo(item.name, 16, cp?.base_url) ?? (
-                              <span
-                                class="provider-card__logo-letter"
-                                style={{
-                                  background: customProviderColor(item.name),
-                                  width: '16px',
-                                  height: '16px',
-                                  'font-size': '9px',
-                                  'border-radius': '50%',
-                                }}
-                              >
-                                {item.name.charAt(0).toUpperCase()}
-                              </span>
-                            )
-                          );
-                        })()
-                      : providerIcon(item.provId, 16)}
+                    {item.provId.startsWith('custom:') ? (
+                      <CustomProviderMark provider={item.provId} name={item.name} />
+                    ) : (
+                      providerIcon(item.provId, 16)
+                    )}
                   </span>
                   <span class="routing-modal__group-name">{item.name}</span>
                   <Show

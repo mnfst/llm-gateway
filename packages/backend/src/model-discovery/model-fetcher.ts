@@ -55,6 +55,16 @@ export interface DiscoveredModel {
   providerAlias?: string;
   /** Added from Manifest's model catalog; the connection's own list does not have it. */
   fromCatalog?: true;
+  /**
+   * Manifest's catalog says the plan no longer serves it. Kept so that routes
+   * using it stay valid, left out wherever models are offered.
+   */
+  retired?: true;
+}
+
+/** The models to offer: everything but the ones their provider shut down. */
+export function offeredModels(models: readonly DiscoveredModel[]): DiscoveredModel[] {
+  return models.filter((m) => !m.retired);
 }
 
 /**

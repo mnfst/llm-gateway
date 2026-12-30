@@ -27,6 +27,7 @@ import { ThoughtSignatureCache } from './thought-signature-cache';
 import { ThinkingBlockCache } from './thinking-block-cache';
 import { ReasoningContentCache } from './reasoning-content-cache';
 import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
+import { offeredModels } from '../../model-discovery/model-fetcher';
 import { ModelsDevSyncService } from '../../database/models-dev-sync.service';
 import { ProviderParamSpecService } from '../routing-core/provider-param-spec.service';
 import { resolveModelCapabilityMetadata } from '../../model-discovery/model-capabilities';
@@ -166,7 +167,7 @@ export class ProxyController {
       this.modelDiscovery.getModelsForAgent(tenantId, agentId),
       this.autoRouteCandidates.liveRoutes(agentId),
     ]);
-    const models = currentMinimaxModelChoices(discovered);
+    const models = currentMinimaxModelChoices(offeredModels(discovered));
     const contextWindowOf = memoizedContextWindow(this.modelsDevSync);
     // `auto` resolves to a different concrete model per request, so the only
     // true window is the floor: the smallest known one among its routes.

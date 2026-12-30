@@ -185,6 +185,7 @@ export class ModelController {
           input_modalities: inputModalities,
           output_modalities: ['text'],
           quality_score: m.qualityScore,
+          ...(m.retired && { retired: true }),
           display_name: isCustom
             ? CustomProviderService.rawModelName(m.id)
             : displayNameForModel(m.provider, m.id, m.displayName, modelsDevEntry?.name),

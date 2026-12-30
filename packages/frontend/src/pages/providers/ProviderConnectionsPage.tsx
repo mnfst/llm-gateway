@@ -580,7 +580,10 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
           <p class="page-header__subtitle">{copy().subtitle}</p>
         </div>
         <div class="page-header__actions">
-          <CatalogUpdateButton onUpdated={() => void handleModalUpdate()} />
+          {/* The catalog holds no local models: those are whatever the user installed. */}
+          <Show when={props.kind !== 'local'}>
+            <CatalogUpdateButton onUpdated={() => void handleModalUpdate()} />
+          </Show>
           <Show when={copy().customAddLabel}>
             <button
               class="btn btn--outline btn--sm"
@@ -722,7 +725,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                             <Show
                               when={
                                 !localServerTileId(row.summary) &&
-                                row.summary.provider.startsWith('custom:')
+                                row.summary.provider.startsWith('custom:') &&
+                                !customProviders.loading &&
+                                !catalogTileId(row.summary)
                               }
                             >
                               <span style="display: inline-flex; padding: 1px 6px; border-radius: var(--radius-sm); border: 1px solid hsl(var(--border)); font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">

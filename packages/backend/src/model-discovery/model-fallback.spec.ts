@@ -357,9 +357,11 @@ describe('buildSubscriptionFallbackModels', () => {
       'claude-fable-5',
       'claude-fable-5-1',
       'claude-fable-5-2',
-      'claude-opus-4',
-      'claude-sonnet-4',
-      'claude-haiku-4',
+      'claude-opus-4-6',
+      'claude-opus-4-7',
+      'claude-opus-4-8',
+      'claude-sonnet-4-6',
+      'claude-haiku-4-5',
       'claude-opus-5',
       'claude-opus-5-5',
       'claude-sonnet-5',
@@ -375,7 +377,7 @@ describe('buildSubscriptionFallbackModels', () => {
   it('applies subscription context windows to curated models', () => {
     const result = buildSubscriptionFallbackModels('anthropic');
 
-    expect(result.find((model) => model.id === 'claude-opus-4')?.contextWindow).toBe(200000);
+    expect(result.find((model) => model.id === 'claude-opus-4-6')?.contextWindow).toBe(200000);
     expect(result.find((model) => model.id === 'claude-opus-5')?.contextWindow).toBe(1000000);
     expect(result.find((model) => model.id === 'claude-opus-5-5')?.contextWindow).toBe(1000000);
     expect(result.find((model) => model.id === 'claude-sonnet-5')?.contextWindow).toBe(1000000);

@@ -2,7 +2,8 @@ import { createSignal, Show, type Component } from 'solid-js';
 import { DEFAULT_STAGE, PROVIDERS } from '../services/providers.js';
 import type { StageDef } from '../services/providers.js';
 import { getModelLabel } from '../services/provider-utils.js';
-import { providerIcon, customProviderLogo } from '../components/ProviderIcon.js';
+import CustomProviderMark from '../components/CustomProviderMark.jsx';
+import { providerIcon } from '../components/ProviderIcon.js';
 import { authBadgeFor } from '../components/AuthBadge.js';
 import {
   pricePerM,
@@ -11,7 +12,7 @@ import {
   usedKeyLabelsForModelInTier,
 } from '../services/routing-utils.js';
 import { effectiveTierRoute } from '../services/effective-tier-route.js';
-import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
+import { formatPerRequestCost } from '../services/formatters.js';
 import FallbackList from '../components/FallbackList.js';
 import RoutingNoDefaultModel from '../components/RoutingNoDefaultModel.jsx';
 import ModelParamsAffordance from '../components/ModelParamsAffordance.jsx';
@@ -495,33 +496,15 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                                   props
                                     .customProviders()
                                     ?.find((c) => `custom:${c.id}` === provId());
-                                const logo = () => {
-                                  const c = cp();
-                                  return c
-                                    ? customProviderLogo(c.name, 14, c.base_url, modelName())
-                                    : null;
-                                };
                                 return (
                                   <span class="routing-card__override-icon">
-                                    <Show
-                                      when={logo()}
-                                      fallback={
-                                        <span
-                                          class="provider-card__logo-letter"
-                                          style={{
-                                            background: customProviderColor(cp()?.name ?? 'C'),
-                                            width: '14px',
-                                            height: '14px',
-                                            'font-size': '8px',
-                                            'border-radius': '50%',
-                                          }}
-                                        >
-                                          {(cp()?.name ?? 'C').charAt(0).toUpperCase()}
-                                        </span>
-                                      }
-                                    >
-                                      {logo()}
-                                    </Show>
+                                    <CustomProviderMark
+                                      provider={provId()}
+                                      name={cp()?.name ?? 'Custom'}
+                                      baseUrl={cp()?.base_url}
+                                      model={modelName()}
+                                      size={14}
+                                    />
                                   </span>
                                 );
                               })()}

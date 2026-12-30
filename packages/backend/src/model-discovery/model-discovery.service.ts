@@ -19,7 +19,7 @@ import { computeQualityScore } from '../database/quality-score.util';
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelCatalogService } from '../model-catalog/model-catalog.service';
 import { catalogAdditions, withCatalogNames } from '../model-catalog/catalog-model-additions';
-import { stillServed } from '../model-catalog/catalog-connection';
+import { retiredFromPlan, stillServed } from '../model-catalog/catalog-connection';
 import {
   ModelsDevSyncService,
   type ModelsDevModelEntry,
@@ -662,7 +662,12 @@ export class ModelDiscoveryService {
         const dedupeKey = `${providerId}::${effectiveAuthType}::${m.id}`;
         if (!seen.has(dedupeKey)) {
           seen.set(dedupeKey, models.length);
-          models.push({ ...m, provider: p.provider, authType: effectiveAuthType });
+          models.push({
+            ...m,
+            provider: p.provider,
+            authType: effectiveAuthType,
+            ...(retiredFromPlan(entries, effectiveAuthType, m.id) && { retired: true as const }),
+          });
         }
       }
       for (const extra of filterNonChatModels(this.catalogAdditionsFor(p, cached), filterKey)) {

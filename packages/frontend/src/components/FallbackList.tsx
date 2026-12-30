@@ -10,7 +10,6 @@ import {
   type ResponseMode,
   type RoutingProvider,
 } from '../services/api.js';
-import { customProviderColor } from '../services/formatters.js';
 import { getModelLabel } from '../services/provider-utils.js';
 import { PROVIDERS } from '../services/providers.js';
 import {
@@ -22,7 +21,8 @@ import {
 import { toast } from '../services/toast-store.js';
 import { modelNameTitle } from '../services/model-name-title.js';
 import { authBadgeFor } from './AuthBadge.js';
-import { providerIcon, customProviderLogo } from './ProviderIcon.js';
+import CustomProviderMark from './CustomProviderMark.jsx';
+import { providerIcon } from './ProviderIcon.js';
 import ModelParamsAffordance from './ModelParamsAffordance.jsx';
 import RouteKeyChip from './RouteKeyChip.js';
 import ModelDeprecationTag from './ModelDeprecationTag.jsx';
@@ -475,36 +475,17 @@ const FallbackList: Component<FallbackListProps> = (props) => {
                       </Show>
                       <Show when={isCustom()}>
                         {(() => {
-                          const cp = props.customProviders.find(
-                            (c) => `custom:${c.id}` === provId(),
-                          );
-                          const logo = customProviderLogo(
-                            cp?.name ?? '',
-                            14,
-                            cp?.base_url,
-                            model(),
-                          );
-                          if (logo) {
-                            return (
-                              <span class="fallback-list__icon" title={cp?.name ?? 'Custom'}>
-                                {logo}
-                              </span>
-                            );
-                          }
-                          const letter = (cp?.name ?? 'C').charAt(0).toUpperCase();
+                          const cp = () =>
+                            props.customProviders.find((c) => `custom:${c.id}` === provId());
                           return (
-                            <span
-                              class="provider-card__logo-letter fallback-list__icon"
-                              title={cp?.name ?? 'Custom'}
-                              style={{
-                                background: customProviderColor(cp?.name ?? ''),
-                                width: '14px',
-                                height: '14px',
-                                'font-size': '8px',
-                                'border-radius': '50%',
-                              }}
-                            >
-                              {letter}
+                            <span class="fallback-list__icon" title={cp()?.name ?? 'Custom'}>
+                              <CustomProviderMark
+                                provider={provId()}
+                                name={cp()?.name}
+                                baseUrl={cp()?.base_url}
+                                model={model()}
+                                size={14}
+                              />
                             </span>
                           );
                         })()}

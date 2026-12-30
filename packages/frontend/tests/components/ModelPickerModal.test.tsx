@@ -1633,4 +1633,28 @@ describe('ModelPickerModal model deprecation tag', () => {
     expect(tags[0]?.closest('button')?.textContent).toContain('GPT-4o');
     resetModelDeprecationsStore();
   });
+
+  it('does not offer models their provider shut down', () => {
+    resetModelDeprecationsStore({
+      items: [deprecation({ provider: 'openai', model: 'gpt-4o', level: 'retired' })],
+      routed: [],
+    });
+    render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={[
+          ...baseModels.slice(0, 2),
+          { ...baseModels[0]!, model_name: 'gpt-plan', display_name: 'GPT Plan', retired: true },
+        ]}
+        tiers={[]}
+        connectedProviders={apiKeyOnly}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    ));
+    expect(screen.getByText('GPT-4o mini')).toBeDefined();
+    expect(screen.queryByText('GPT-4o')).toBeNull();
+    expect(screen.queryByText('GPT Plan')).toBeNull();
+    resetModelDeprecationsStore();
+  });
 });

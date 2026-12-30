@@ -90,6 +90,15 @@ describe('createPlaygroundStore', () => {
       expect(new Set(store.columns.map((c) => c.provider))).toEqual(new Set(['openai']));
     });
 
+    it('never picks a model its plan shut down', () => {
+      const store = createPlaygroundStore('demo');
+      store.pickDefaults(
+        [buildModel({ retired: true })],
+        [buildProvider({ provider: buildModel().provider })],
+      );
+      expect(store.columns).toHaveLength(0);
+    });
+
     it('picks nothing when no providers are connected', () => {
       const store = createPlaygroundStore('demo');
       store.pickDefaults([buildModel()], []);

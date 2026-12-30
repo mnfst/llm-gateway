@@ -434,6 +434,15 @@ describe('Header - connection breadcrumb', () => {
     expect(current?.querySelector('.header__breadcrumb-label')?.textContent).toBe('Default');
   });
 
+  it('shows the initial of a provider added by hand', () => {
+    mockAgentName = null;
+    setConnectionBreadcrumb('My Gateway', '/providers/usage-based', 'Usage-based', 'custom:cp-1');
+
+    const { container } = render(() => <Header />);
+
+    expect(container.querySelector('.header__breadcrumb-provider-icon')?.textContent).toBe('M');
+  });
+
   it('renders the connection breadcrumb name without an icon or label when those are omitted', () => {
     // providerId + label omitted → both the icon <Show> and label <Show>
     // fall through, but the name still renders.

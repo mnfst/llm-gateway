@@ -123,6 +123,18 @@ describe('ModelController', () => {
     expect(models).toHaveLength(4);
   });
 
+  it('marks the models a plan retired, so the dashboard stops offering them', async () => {
+    mockDiscoveryService.getModelsForAgent.mockResolvedValue([
+      makeDiscovered({ id: 'claude-opus-4', provider: 'anthropic', retired: true }),
+      makeDiscovered({ id: 'claude-opus-5', provider: 'anthropic' }),
+    ]);
+    const rows = await controller.getAvailableModels(mockCtx, mockAgentName);
+    expect(rows.map((row) => [row.model_name, row.retired])).toEqual([
+      ['claude-opus-4', true],
+      ['claude-opus-5', undefined],
+    ]);
+  });
+
   /* ── pricingHealth ── */
 
   describe('pricingHealth', () => {

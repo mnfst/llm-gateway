@@ -14,6 +14,7 @@ import {
 import { toast } from '../services/toast-store.js';
 import { checkIsSelfHosted } from '../services/setup-status.js';
 import { customProviderColor } from '../services/formatters.js';
+import { loadProviderCatalog, providerCatalog } from '../services/provider-catalog-store.js';
 import type { ProviderDef } from '../services/providers.js';
 import type { CustomProviderPrefill } from '../services/routing-params.js';
 import { useFocusTrap } from '../services/use-focus-trap.js';
@@ -47,6 +48,12 @@ const ESTIMATED_PRICE_TOOLTIP = 'Estimated price. This may not be accurate.';
 
 const CustomProviderForm: Component<Props> = (props) => {
   const isEdit = () => !!props.initialData;
+  // Manifest writes the models of a provider connected from its catalog, so
+  // there is nothing to type here, unless the catalog stopped offering it.
+  const catalogId = props.initialData?.catalog_provider_id;
+  if (catalogId) void loadProviderCatalog();
+  const followsCatalog = () =>
+    !!catalogId && !!providerCatalog()?.providers.some((p) => p.id === catalogId);
 
   const prefillRows = (): ModelRow[] => {
     if (!props.prefill?.models?.length) return [emptyRow()];
@@ -267,8 +274,7 @@ const CustomProviderForm: Component<Props> = (props) => {
     const data: Record<string, unknown> = {
       name: name().trim(),
       alias: normalizedAlias(),
-      base_url: baseUrl().trim(),
-      models: buildModels(),
+      ...(followsCatalog() ? {} : { base_url: baseUrl().trim(), models: buildModels() }),
     };
     if (editingKey()) {
       data.apiKey = apiKey().trim() || undefined;
@@ -330,10 +336,16 @@ const CustomProviderForm: Component<Props> = (props) => {
       <div class="routing-modal__header" style="border: none; padding: 0; margin-bottom: 20px;">
         <div>
           <div class="routing-modal__title">
-            {isEdit() ? 'Edit custom provider' : 'Add custom provider'}
+            {followsCatalog()
+              ? `Edit ${props.initialData!.name}`
+              : isEdit()
+                ? 'Edit custom provider'
+                : 'Add custom provider'}
           </div>
           <div class="routing-modal__subtitle">
-            Connect any OpenAI- or Anthropic-compatible endpoint
+            {followsCatalog()
+              ? 'Manifest keeps its models and prices up to date'
+              : 'Connect any OpenAI- or Anthropic-compatible endpoint'}
           </div>
         </div>
       </div>
@@ -385,100 +397,102 @@ const CustomProviderForm: Component<Props> = (props) => {
           </div>
         </div>
 
-        <fieldset
-          class="provider-detail__format"
-          aria-describedby="cp-format-help"
-          disabled={isEdit()}
-        >
-          <legend class="provider-detail__format-legend">API format</legend>
-          <div class="provider-detail__format-options" role="radiogroup">
-            <label
-              class={`provider-detail__format-option${
-                apiKind() === 'openai' ? ' provider-detail__format-option--active' : ''
-              }${isEdit() ? ' provider-detail__format-option--disabled' : ''}`}
-            >
-              <input
-                type="radio"
-                name="cp-api-format"
-                value="openai"
-                checked={apiKind() === 'openai'}
-                disabled={isEdit()}
-                onChange={() => setApiKind('openai')}
-              />
-              <span class="provider-detail__format-option-title">OpenAI</span>
-              <span class="provider-detail__format-option-path">/v1/chat/completions</span>
-            </label>
-            <label
-              class={`provider-detail__format-option${
-                apiKind() === 'anthropic' ? ' provider-detail__format-option--active' : ''
-              }${isEdit() ? ' provider-detail__format-option--disabled' : ''}`}
-            >
-              <input
-                type="radio"
-                name="cp-api-format"
-                value="anthropic"
-                checked={apiKind() === 'anthropic'}
-                disabled={isEdit()}
-                onChange={() => setApiKind('anthropic')}
-              />
-              <span class="provider-detail__format-option-title">Anthropic</span>
-              <span class="provider-detail__format-option-path">/v1/messages</span>
-            </label>
-          </div>
-          <p id="cp-format-help" class="provider-detail__format-help">
-            <Show when={isEdit()} fallback={<>Most providers use OpenAI format.</>}>
-              Format can't be changed after creation. Delete and recreate to switch.
-            </Show>
-          </p>
-        </fieldset>
+        <Show when={!followsCatalog()}>
+          <fieldset
+            class="provider-detail__format"
+            aria-describedby="cp-format-help"
+            disabled={isEdit()}
+          >
+            <legend class="provider-detail__format-legend">API format</legend>
+            <div class="provider-detail__format-options" role="radiogroup">
+              <label
+                class={`provider-detail__format-option${
+                  apiKind() === 'openai' ? ' provider-detail__format-option--active' : ''
+                }${isEdit() ? ' provider-detail__format-option--disabled' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="cp-api-format"
+                  value="openai"
+                  checked={apiKind() === 'openai'}
+                  disabled={isEdit()}
+                  onChange={() => setApiKind('openai')}
+                />
+                <span class="provider-detail__format-option-title">OpenAI</span>
+                <span class="provider-detail__format-option-path">/v1/chat/completions</span>
+              </label>
+              <label
+                class={`provider-detail__format-option${
+                  apiKind() === 'anthropic' ? ' provider-detail__format-option--active' : ''
+                }${isEdit() ? ' provider-detail__format-option--disabled' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="cp-api-format"
+                  value="anthropic"
+                  checked={apiKind() === 'anthropic'}
+                  disabled={isEdit()}
+                  onChange={() => setApiKind('anthropic')}
+                />
+                <span class="provider-detail__format-option-title">Anthropic</span>
+                <span class="provider-detail__format-option-path">/v1/messages</span>
+              </label>
+            </div>
+            <p id="cp-format-help" class="provider-detail__format-help">
+              <Show when={isEdit()} fallback={<>Most providers use OpenAI format.</>}>
+                Format can't be changed after creation. Delete and recreate to switch.
+              </Show>
+            </p>
+          </fieldset>
 
-        <div class="provider-detail__field">
-          <label class="provider-detail__label" for="cp-base-url">
-            Base URL
-          </label>
-          <div class="provider-detail__key-row">
-            <input
-              id="cp-base-url"
-              class="provider-detail__input"
-              type="url"
-              placeholder={BASE_URL_PLACEHOLDERS[apiKind()]}
-              value={baseUrl()}
-              onInput={(e) => {
-                setBaseUrl(e.currentTarget.value);
-                setError(null);
-                setProbeError(null);
-              }}
-            />
-            <button
-              type="button"
-              class="btn btn--outline btn--sm"
-              onClick={handleProbe}
-              disabled={probeBusy() || !baseUrl().trim()}
-              aria-label={
-                apiKind() === 'anthropic'
-                  ? "Fetch models from the server's /v1/models endpoint"
-                  : "Fetch models from the server's /models endpoint"
-              }
-            >
-              {probeBusy() ? <span class="spinner" /> : 'Fetch models'}
-            </button>
+          <div class="provider-detail__field">
+            <label class="provider-detail__label" for="cp-base-url">
+              Base URL
+            </label>
+            <div class="provider-detail__key-row">
+              <input
+                id="cp-base-url"
+                class="provider-detail__input"
+                type="url"
+                placeholder={BASE_URL_PLACEHOLDERS[apiKind()]}
+                value={baseUrl()}
+                onInput={(e) => {
+                  setBaseUrl(e.currentTarget.value);
+                  setError(null);
+                  setProbeError(null);
+                }}
+              />
+              <button
+                type="button"
+                class="btn btn--outline btn--sm"
+                onClick={handleProbe}
+                disabled={probeBusy() || !baseUrl().trim()}
+                aria-label={
+                  apiKind() === 'anthropic'
+                    ? "Fetch models from the server's /v1/models endpoint"
+                    : "Fetch models from the server's /models endpoint"
+                }
+              >
+                {probeBusy() ? <span class="spinner" /> : 'Fetch models'}
+              </button>
+            </div>
+            <Show when={isSelfHosted()}>
+              <div
+                class="provider-detail__hint"
+                style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground)); margin-top: 4px;"
+              >
+                For local servers use <code>http://host.docker.internal:&lt;port&gt;</code>{' '}
+                (Docker), <code>http://host.containers.internal:&lt;port&gt;</code> (Podman), or{' '}
+                <code>http://localhost:&lt;port&gt;</code> (native). HTTPS required for public URLs.
+              </div>
+            </Show>
+            <Show when={probeError()}>
+              <div class="provider-detail__error" role="alert" style="margin-top: 4px;">
+                {probeError()}
+              </div>
+            </Show>
           </div>
-          <Show when={isSelfHosted()}>
-            <div
-              class="provider-detail__hint"
-              style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground)); margin-top: 4px;"
-            >
-              For local servers use <code>http://host.docker.internal:&lt;port&gt;</code> (Docker),{' '}
-              <code>http://host.containers.internal:&lt;port&gt;</code> (Podman), or{' '}
-              <code>http://localhost:&lt;port&gt;</code> (native). HTTPS required for public URLs.
-            </div>
-          </Show>
-          <Show when={probeError()}>
-            <div class="provider-detail__error" role="alert" style="margin-top: 4px;">
-              {probeError()}
-            </div>
-          </Show>
-        </div>
+        </Show>
 
         <Show when={showKeyField()}>
           <div class="provider-detail__field">
@@ -524,51 +538,53 @@ const CustomProviderForm: Component<Props> = (props) => {
           </div>
         </Show>
 
-        <div class="provider-detail__field">
-          <div id="cp-models-label" class="provider-detail__label custom-provider-models__label">
-            Models
-            <Show when={hasEstimatedPrices()}>
-              <InfoTooltip text={ESTIMATED_PRICE_TOOLTIP} />
-            </Show>
-          </div>
-          <div class="custom-provider-models" aria-labelledby="cp-models-label">
-            <div class="custom-provider-models__columns" aria-hidden="true">
-              <span class="custom-provider-models__column custom-provider-models__column--name">
-                Model name
-              </span>
-              <span class="custom-provider-models__column custom-provider-models__column--price">
-                Input / 1M tokens
-              </span>
-              <span class="custom-provider-models__column custom-provider-models__column--price">
-                Output / 1M tokens
-              </span>
-              <span class="custom-provider-models__column custom-provider-models__column--price">
-                Context window (tokens)
-              </span>
-              <span class="custom-provider-models__column-spacer" />
+        <Show when={!followsCatalog()}>
+          <div class="provider-detail__field">
+            <div id="cp-models-label" class="provider-detail__label custom-provider-models__label">
+              Models
+              <Show when={hasEstimatedPrices()}>
+                <InfoTooltip text={ESTIMATED_PRICE_TOOLTIP} />
+              </Show>
             </div>
-            <Index each={rows()}>
-              {(row, i) => (
-                <CustomProviderModelRow
-                  row={row()}
-                  index={i}
-                  canRemove={rows().length > 1}
-                  onInput={(field, value) => updateRow(i, field, value)}
-                  onRemove={() => removeRow(i)}
-                />
-              )}
-            </Index>
-            <button
-              type="button"
-              class="btn btn--outline btn--sm"
-              onClick={addRow}
-              disabled={!rows().at(-1)?.model_name.trim()}
-              style="margin-top: 4px; align-self: flex-start;"
-            >
-              + Add model
-            </button>
+            <div class="custom-provider-models" aria-labelledby="cp-models-label">
+              <div class="custom-provider-models__columns" aria-hidden="true">
+                <span class="custom-provider-models__column custom-provider-models__column--name">
+                  Model name
+                </span>
+                <span class="custom-provider-models__column custom-provider-models__column--price">
+                  Input / 1M tokens
+                </span>
+                <span class="custom-provider-models__column custom-provider-models__column--price">
+                  Output / 1M tokens
+                </span>
+                <span class="custom-provider-models__column custom-provider-models__column--price">
+                  Context window (tokens)
+                </span>
+                <span class="custom-provider-models__column-spacer" />
+              </div>
+              <Index each={rows()}>
+                {(row, i) => (
+                  <CustomProviderModelRow
+                    row={row()}
+                    index={i}
+                    canRemove={rows().length > 1}
+                    onInput={(field, value) => updateRow(i, field, value)}
+                    onRemove={() => removeRow(i)}
+                  />
+                )}
+              </Index>
+              <button
+                type="button"
+                class="btn btn--outline btn--sm"
+                onClick={addRow}
+                disabled={!rows().at(-1)?.model_name.trim()}
+                style="margin-top: 4px; align-self: flex-start;"
+              >
+                + Add model
+              </button>
+            </div>
           </div>
-        </div>
+        </Show>
 
         {error() && (
           <div class="provider-detail__error" role="alert">

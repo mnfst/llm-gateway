@@ -1,5 +1,5 @@
 import { catalogAdditions, withCatalogNames, type ConnectionView } from './catalog-model-additions';
-import { stillServed } from './catalog-connection';
+import { retiredFromPlan, stillServed } from './catalog-connection';
 import type { CatalogModelEntry } from './model-catalog.types';
 
 function entry(extra: Partial<CatalogModelEntry> = {}): CatalogModelEntry {
@@ -167,6 +167,27 @@ describe('withCatalogNames', () => {
       'unnamed',
     ]);
     expect(names(models, [])).toEqual(models.map((m) => m.displayName));
+  });
+});
+
+describe('retiredFromPlan', () => {
+  const entries = [
+    entry({ id: 'gpt-old', status: 'retired' }),
+    entry({ id: 'gpt-back', status: 'retired' }),
+    entry({ id: 'gpt-back' }),
+    entry(),
+  ];
+
+  it('is true only for a plan model every catalog entry calls retired', () => {
+    const retired = (id: string) => retiredFromPlan(entries, 'subscription', id);
+    expect(retired('GPT-old')).toBe(true);
+    expect(retired('gpt-back')).toBe(false);
+    expect(retired('gpt-new')).toBe(false);
+    expect(retired('unknown')).toBe(false);
+  });
+
+  it('leaves pay-per-token lists to the provider', () => {
+    expect(retiredFromPlan(entries, 'api_key', 'gpt-old')).toBe(false);
   });
 });
 

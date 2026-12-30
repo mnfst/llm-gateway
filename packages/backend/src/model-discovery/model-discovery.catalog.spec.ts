@@ -1,7 +1,7 @@
 import { ModelDiscoveryService } from './model-discovery.service';
 import type { ModelCatalogService } from '../model-catalog/model-catalog.service';
 import type { CatalogModelEntry } from '../model-catalog/model-catalog.types';
-import type { DiscoveredModel } from './model-fetcher';
+import { offeredModels, type DiscoveredModel } from './model-fetcher';
 
 function cached(id: string): DiscoveredModel {
   return {
@@ -129,5 +129,15 @@ describe('ModelDiscoveryService — Manifest model catalog', () => {
   it('lists exactly the stored models when no catalog is loaded', async () => {
     const models = await build(null).getModelsForAgent('tenant-1');
     expect(models.map((m) => m.id)).toEqual(['gpt-6-sol']);
+  });
+
+  it('keeps a plan model the catalog retired for its routes, and stops offering it', async () => {
+    const modelsFor = () => [entry('gpt-6-sol', { status: 'retired' }), entry('gpt-7')];
+    const models = await build({ modelsFor }).getModelsForAgent('tenant-1');
+    expect(models.map((m) => [m.id, m.retired])).toEqual([
+      ['gpt-6-sol', true],
+      ['gpt-7', undefined],
+    ]);
+    expect(offeredModels(models).map((m) => m.id)).toEqual(['gpt-7']);
   });
 });

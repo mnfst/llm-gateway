@@ -8,6 +8,7 @@ import type {
 } from 'manifest-shared';
 import { BASE_URL, fetchJson, fetchMutate, parseErrorMessage, routingPath } from './core.js';
 import { onInvalidateAll } from './cache.js';
+import { rememberCustomProviders } from '../custom-provider-index.js';
 
 export type { AuthType, ModelCapability, ModelModality, ModelRoute, ResponseMode, OutputModality };
 
@@ -361,6 +362,8 @@ export interface AvailableModel {
   quality_score: number;
   display_name?: string | null;
   provider_display_name?: string | null;
+  /** The plan no longer serves it: valid on the routes that use it, not to be offered. */
+  retired?: true;
 }
 
 export function getAvailableModels(agentName: string) {
@@ -495,10 +498,15 @@ export function getCustomProviders(agentName: string): Promise<CustomProviderDat
   // stale SWR entry mask the invalidations this function manages.
   const promise = fetchJson<CustomProviderData[]>(customProvidersPath(agentName), undefined, {
     cache: false,
-  }).catch((err) => {
-    customProvidersCache.delete(agentName);
-    throw err;
-  });
+  })
+    .then((list) => {
+      if (Array.isArray(list)) rememberCustomProviders(list);
+      return list;
+    })
+    .catch((err) => {
+      customProvidersCache.delete(agentName);
+      throw err;
+    });
   customProvidersCache.set(agentName, promise);
   return promise;
 }

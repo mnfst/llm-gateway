@@ -58,6 +58,7 @@ vi.mock('../../src/components/ProviderIcon.jsx', () => ({
     providerId === 'openai' || providerId === 'llamacpp' ? (
       <span data-testid="provider-icon" data-provider-icon={providerId} />
     ) : null,
+  customProviderLogo: () => null,
 }));
 
 vi.mock('../../src/services/providers.js', async (importOriginal) => ({
@@ -561,6 +562,7 @@ describe('provider pages', () => {
     });
     render(() => <Byok />);
     await screen.findAllByText('Acme AI');
+    await waitFor(() => expect(screen.queryByText('Custom')).toBeNull());
     // Only a grid tile shows the active-connection count.
     const count = await screen.findByText(/1 active key/);
     fireEvent.click(within(count.closest('.panel') as HTMLElement).getByText('Edit'));
@@ -629,6 +631,8 @@ describe('provider pages', () => {
       expect(screen.getByText('My local connections')).toBeDefined();
       expect(screen.getAllByText('Ollama').length).toBeGreaterThan(0);
     });
+    // Local models are whatever the user installed: the catalog has none to check.
+    expect(screen.queryByRole('button', { name: 'Check for model updates' })).toBeNull();
   });
 
   it('redirects the local providers page to the usage-based page in cloud', async () => {

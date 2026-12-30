@@ -1,7 +1,7 @@
 import { For, Show, createMemo, type Component } from 'solid-js';
 import { PROVIDERS } from '../services/providers.js';
-import { providerIcon, customProviderLogo } from '../components/ProviderIcon.js';
-import { customProviderColor } from '../services/formatters.js';
+import CustomProviderMark from '../components/CustomProviderMark.jsx';
+import { providerIcon } from '../components/ProviderIcon.js';
 import { authBadgeFor, authLabel } from '../components/AuthBadge.js';
 import type { RoutingProvider, CustomProviderData } from '../services/api.js';
 
@@ -73,31 +73,13 @@ export const ActiveProviderIcons: Component<ActiveProviderIconsProps> = (props) 
               const cp = createMemo(() =>
                 props.customProviders()?.find((c) => `custom:${c.id}` === group.provider),
               );
-              const logo = createMemo(() => {
-                const c = cp();
-                return c ? customProviderLogo(c.name, 16, c.base_url) : null;
-              });
               return (
                 <span class="routing-providers-info__icon" title={cp()?.name ?? group.provider}>
-                  <Show
-                    when={logo()}
-                    fallback={
-                      <span
-                        class="provider-card__logo-letter"
-                        style={{
-                          background: customProviderColor(cp()?.name ?? 'C'),
-                          width: '16px',
-                          height: '16px',
-                          'font-size': '9px',
-                          'border-radius': '50%',
-                        }}
-                      >
-                        {(cp()?.name ?? 'C').charAt(0).toUpperCase()}
-                      </span>
-                    }
-                  >
-                    {logo()}
-                  </Show>
+                  <CustomProviderMark
+                    provider={group.provider}
+                    name={cp()?.name}
+                    baseUrl={cp()?.base_url}
+                  />
                 </span>
               );
             }

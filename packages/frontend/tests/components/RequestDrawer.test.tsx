@@ -9,6 +9,7 @@ vi.mock('../../src/services/api/messages.js', () => ({
 
 vi.mock('../../src/components/ProviderIcon.jsx', () => ({
   providerIcon: (provider: string) => <span data-provider={provider} />,
+  customProviderLogo: () => null,
 }));
 
 vi.mock('../../src/components/AuthBadge.js', () => ({
@@ -20,6 +21,7 @@ vi.mock('../../src/components/MessageDetailsSections.jsx', () => ({
 }));
 
 import RequestDrawer from '../../src/components/RequestDrawer';
+import { rememberCustomProviders } from '../../src/services/custom-provider-index';
 
 const fullMessage = {
   id: 'request-1234567890',
@@ -464,5 +466,22 @@ describe('RequestDrawer', () => {
       );
       expect(container.textContent).toContain('This request could not be loaded.');
     });
+  });
+
+  it('names a custom provider instead of showing its id', async () => {
+    rememberCustomProviders([
+      { id: 'cp-1', name: 'My Gateway', base_url: 'https://gw.test/v1', catalog_provider_id: null },
+    ]);
+    mockGetMessageDetails.mockResolvedValue({
+      message: {
+        ...fullMessage,
+        provider: 'custom:cp-1',
+        attempts: [{ ...fullMessage.attempts[0], provider: 'custom:cp-1' }],
+      },
+    });
+    render(() => <RequestDrawer messageId="request-custom" onClose={vi.fn()} />);
+    expect(await screen.findByText('My Gateway')).toBeDefined();
+    expect(screen.queryByText('custom:cp-1')).toBeNull();
+    rememberCustomProviders([]);
   });
 });

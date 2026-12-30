@@ -1,7 +1,7 @@
 import { createSignal, For, Show, type Component } from 'solid-js';
 import type { PlaygroundColumn as ColumnData } from '../../services/playground-store.js';
 import { formatCost, formatDuration, formatNumber } from '../../services/formatters.js';
-import { providerIcon } from '../ProviderIcon.jsx';
+import ProviderMark from '../ProviderMark.jsx';
 import { resolveProviderId } from '../../services/routing-utils.js';
 import MarkdownContent from './MarkdownContent.jsx';
 
@@ -52,7 +52,7 @@ const PlaygroundColumn: Component<Props> = (props) => {
             <div class="playground-column__title playground-column__title--readonly">
               <span class="playground-column__title-left">
                 <span class="playground-column__icon">
-                  {providerIcon(providerIdFor(props.column), 18)}
+                  <ProviderMark providerId={providerIdFor(props.column)} size={18} />
                 </span>
                 <span class="playground-column__name">{props.column.displayName}</span>
               </span>
@@ -67,7 +67,7 @@ const PlaygroundColumn: Component<Props> = (props) => {
           >
             <span class="playground-column__title-left">
               <span class="playground-column__icon">
-                {providerIcon(providerIdFor(props.column), 18)}
+                <ProviderMark providerId={providerIdFor(props.column)} size={18} />
               </span>
               <span class="playground-column__name">{props.column.displayName}</span>
             </span>

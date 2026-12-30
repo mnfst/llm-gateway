@@ -34,12 +34,7 @@ import { PROVIDERS } from '../../services/providers.js';
 import ErrorState from '../../components/ErrorState.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
-import {
-  formatNumber,
-  formatCost,
-  formatTimeAgo,
-  customProviderColor,
-} from '../../services/formatters.js';
+import { formatNumber, formatCost, formatTimeAgo } from '../../services/formatters.js';
 import {
   getAgents,
   getCustomProviders as fetchCustomProviders,
@@ -63,6 +58,7 @@ import '../../styles/charts.css';
 import '../../styles/analytics-overview.css';
 import '../../styles/connection-detail.css';
 import { getModelDisplayName } from '../../services/model-display.js';
+import ProviderMark from '../../components/ProviderMark.jsx';
 import CustomProviderForm from '../../components/CustomProviderForm.jsx';
 import '../../styles/routing.css';
 import { loadProviderCatalog, modelsFromCatalog } from '../../services/provider-catalog-store.js';
@@ -185,6 +181,9 @@ const ConnectionDetail: Component = () => {
       }
     },
   );
+
+  /** Connected from Manifest's catalog: stored as a custom provider, not one to the user. */
+  const fromCatalog = () => !!customProviderData()?.catalog_provider_id;
 
   const localProviderDef = () => {
     const custom = customProviderData();
@@ -760,24 +759,11 @@ const ConnectionDetail: Component = () => {
                   <div class="connection-detail__title-row">
                     <div class="connection-detail__title">
                       <span style="display: flex; align-items: center; flex-shrink: 0; width: 32px; height: 32px;">
-                        {providerIcon(provDef()?.id ?? connection().provider, 32) ?? (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              'align-items': 'center',
-                              'justify-content': 'center',
-                              width: '32px',
-                              height: '32px',
-                              'border-radius': '8px',
-                              'font-size': '16px',
-                              'font-weight': '700',
-                              color: 'white',
-                              background: customProviderColor(providerDisplayName()),
-                            }}
-                          >
-                            {providerDisplayName().charAt(0).toUpperCase()}
-                          </span>
-                        )}
+                        <ProviderMark
+                          providerId={provDef()?.id ?? connection().provider}
+                          name={providerDisplayName()}
+                          size={32}
+                        />
                       </span>
                       <h1 class="page-header__title">
                         {providerDisplayName()}
@@ -787,7 +773,14 @@ const ConnectionDetail: Component = () => {
                       </h1>
                     </div>
                     <div class="connection-detail__badges">
-                      <Show when={isCustomProvider() && !localProviderDef()}>
+                      <Show
+                        when={
+                          isCustomProvider() &&
+                          !localProviderDef() &&
+                          !customProviderData.loading &&
+                          !fromCatalog()
+                        }
+                      >
                         <span
                           class="connection-detail__badge"
                           style="padding: 2px 8px; border: 1px solid hsl(var(--border)); color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs); font-weight: 500;"
@@ -1120,7 +1113,11 @@ const ConnectionDetail: Component = () => {
                                   {msg.model ? (
                                     <>
                                       <span style="display: inline-flex; flex-shrink: 0; position: relative; width: 14px; height: 14px;">
-                                        {providerIcon(msg.provider ?? connection().provider, 14)}
+                                        <ProviderMark
+                                          providerId={msg.provider ?? connection().provider}
+                                          name={providerDisplayName()}
+                                          size={14}
+                                        />
                                       </span>
                                       {getModelDisplayName(msg.model)}
                                     </>
@@ -1169,7 +1166,7 @@ const ConnectionDetail: Component = () => {
                           {(m) => (
                             <tr>
                               <td style="font-weight: 500; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                {m.model}
+                                {getModelDisplayName(m.model)}
                               </td>
                               <td>{formatNumber(m.tokens)}</td>
                               <td>
@@ -1531,7 +1528,9 @@ const ConnectionDetail: Component = () => {
                       class="modal-card routing-modal"
                       role="dialog"
                       aria-modal="true"
-                      aria-label="Edit custom provider"
+                      aria-label={
+                        fromCatalog() ? `Edit ${providerDisplayName()}` : 'Edit custom provider'
+                      }
                       ref={setManageDialog}
                       style="max-width: 600px; max-height: 85vh; overflow-y: auto;"
                     >

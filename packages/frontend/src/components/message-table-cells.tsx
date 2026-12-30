@@ -7,13 +7,7 @@ import {
   type MessageColumnKey,
 } from './message-table-types.js';
 import InfoTooltip from './InfoTooltip.jsx';
-import {
-  formatCost,
-  formatNumber,
-  formatTime,
-  formatDuration,
-  customProviderColor,
-} from '../services/formatters.js';
+import { formatCost, formatNumber, formatTime, formatDuration } from '../services/formatters.js';
 import {
   inferProviderFromModel,
   inferProviderName,
@@ -22,7 +16,8 @@ import {
 } from '../services/routing-utils.js';
 import { PROVIDERS } from '../services/providers.js';
 import { getModelDisplayName } from '../services/model-display.js';
-import { providerIcon, customProviderLogo } from './ProviderIcon.jsx';
+import CustomProviderMark from './CustomProviderMark.jsx';
+import { providerIcon } from './ProviderIcon.jsx';
 import { authBadgeFor, authLabel } from './AuthBadge.js';
 import { isSuccessStatus } from 'manifest-shared';
 import { RETIRED_TIER_BUBBLE, isRetiredTier } from '../services/tier-filter-options.js';
@@ -220,33 +215,11 @@ export function ModelCell(item: MessageRow): JSX.Element {
     <td style={MONO_XS}>
       <span style="display: inline-flex; align-items: center; gap: 4px;">
         {item.model && isCustomProvider ? (
-          (() => {
-            const customName = item.custom_provider_name ?? undefined;
-            const logo = customProviderLogo(
-              customName ?? '',
-              16,
-              undefined,
-              item.model ?? undefined,
-            );
-            if (logo) return logo;
-            const letter = (customName ?? stripCustomPrefix(item.model!)).charAt(0).toUpperCase();
-            return (
-              <span
-                class="provider-card__logo-letter"
-                title={customName}
-                style={{
-                  background: customProviderColor(customName ?? ''),
-                  width: '16px',
-                  height: '16px',
-                  'font-size': '9px',
-                  'flex-shrink': '0',
-                  'border-radius': '50%',
-                }}
-              >
-                {letter}
-              </span>
-            );
-          })()
+          <CustomProviderMark
+            provider={provId === 'custom' ? item.model : provId}
+            name={item.custom_provider_name}
+            model={item.model}
+          />
         ) : provId ? (
           <span
             role="img"
