@@ -90,6 +90,7 @@ interface ModelParserConfig<T> {
   inputModalities?: PerEntry<T, readonly ModelModality[] | undefined>;
   outputModalities?: PerEntry<T, readonly ModelModality[] | undefined>;
   supportedEndpoints?: (entry: T) => readonly string[] | undefined;
+  reasoningEfforts?: (entry: T) => readonly string[] | undefined;
   qualityScore?: number;
 }
 
@@ -113,6 +114,7 @@ function createModelParser<T>(
         const ctxVal = config.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
         const contextWindowSource = config.contextWindowSource?.(entry);
         const supportedEndpoints = config.supportedEndpoints?.(entry);
+        const reasoningEfforts = config.reasoningEfforts?.(entry);
         const inputModalities = resolvePerEntry(config.inputModalities, entry);
         const outputModalities = resolvePerEntry(config.outputModalities, entry);
         return {
@@ -131,6 +133,7 @@ function createModelParser<T>(
           ...(inputModalities ? { inputModalities } : {}),
           ...(outputModalities ? { outputModalities } : {}),
           ...(supportedEndpoints && supportedEndpoints.length > 0 ? { supportedEndpoints } : {}),
+          ...(reasoningEfforts ? { reasoningEfforts } : {}),
           qualityScore: config.qualityScore ?? 3,
         };
       });
@@ -540,6 +543,8 @@ interface MistralModelEntry {
     completion_chat?: boolean;
   };
   deprecation?: string | null;
+  /** Null when unknown, empty when the model takes no `reasoning_effort`. */
+  reasoning_efforts?: unknown;
 }
 
 const parseMistral = createModelParser<MistralModelEntry>({
@@ -552,6 +557,8 @@ const parseMistral = createModelParser<MistralModelEntry>({
   },
   getId: (entry) => entry.id,
   getDisplayName: (_entry, id) => id,
+  reasoningEfforts: ({ reasoning_efforts: efforts }) =>
+    Array.isArray(efforts) ? (getStringArray(efforts) ?? []) : undefined,
 });
 
 const parseMistralVibeSubscription = (body: unknown, provider: string): DiscoveredModel[] => {

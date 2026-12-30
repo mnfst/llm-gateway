@@ -26,6 +26,7 @@ import { ThoughtSignatureCache } from './thought-signature-cache';
 import { ThinkingBlockCache } from './thinking-block-cache';
 import { ReasoningContentCache } from './reasoning-content-cache';
 import { ModelsDevReasoningCatalog } from './reasoning-model-catalog';
+import { ReasoningEffortSupport } from './reasoning-effort-support';
 import { CodexSessionAffinity } from './codex-session-affinity';
 import { AttemptRecordingService } from './attempt-recording.service';
 import { AutoRouteCandidatesService } from './auto-route-candidates.service';
@@ -58,6 +59,7 @@ import { AutoRouteCandidatesService } from './auto-route-candidates.service';
     ThinkingBlockCache,
     ReasoningContentCache,
     ModelsDevReasoningCatalog,
+    ReasoningEffortSupport,
     CodexSessionAffinity,
     AttemptRecordingService,
     AutoRouteCandidatesService,
