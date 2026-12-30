@@ -45,6 +45,19 @@ describe('WorkflowDecisionForm before the model', () => {
     expect(screen.queryByText('Options')).toBeNull();
   });
 
+  it('asks about the last message unless told to read the whole conversation', () => {
+    mount();
+    const group = screen.getByRole('radiogroup', { name: 'What the question is asked about' });
+    expect(group).toBeDefined();
+    expect(
+      screen
+        .getByRole('radio', { name: 'The last message and what follows it' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'The whole conversation' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ reads: 'conversation' });
+  });
+
   it('writes the question', () => {
     mount();
     fireEvent.input(field('wf-decision-question'), { target: { value: 'Is it risky?' } });
@@ -59,12 +72,19 @@ describe('WorkflowDecisionForm before the model', () => {
     expect(onChange).toHaveBeenLastCalledWith({ noBelow: 0.8 });
   });
 
-  it('turns the question into a choice, and drops the branches that go', () => {
+  it('turns the question into a choice that keeps its branches and their steps', () => {
     mount({ outputs: { yes: 'a', unsure: 'b', no: 'c' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Yes or no' }));
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('radio', { name: 'Choice' }));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ kind: 'choice', outputs: { unsure: 'b' } });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({
+      kind: 'choice',
+      choices: [
+        { value: 'yes', description: '' },
+        { value: 'no', description: '' },
+      ],
+      outputs: { yes: 'a', unsure: 'b', no: 'c' },
+    });
   });
 
   it('shows the options of a choice in place of the thresholds', () => {
@@ -82,6 +102,10 @@ describe('WorkflowDecisionForm after the model', () => {
   it('only asks yes or no, and says what each answer does to the answer of the model', () => {
     mount({}, 'response');
     expect(screen.queryByRole('radiogroup', { name: 'Type of answer' })).toBeNull();
+    // After the model the question is asked about the answer: nothing to choose.
+    expect(
+      screen.queryByRole('radiogroup', { name: 'What the question is asked about' }),
+    ).toBeNull();
     expect(field('wf-decision-question').getAttribute('placeholder')).toContain('this answer');
     expect(screen.getByText(/yes blocks the answer/)).toBeDefined();
     expect(sentence()).toBe('Blocked from 80%, let out under 30%, held for review in between.');

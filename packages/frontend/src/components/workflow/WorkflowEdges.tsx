@@ -6,8 +6,10 @@ import { IconPlus } from './icons.js';
 interface Props {
   layout: WorkflowLayout;
   traced: Set<string>;
-  /** Whether a step can be added on the branch an edge belongs to. */
+  /** Whether the branch an edge belongs to can take a step or be sent elsewhere. */
   canInsert: (at: PortRef) => boolean;
+  /** What the "+" of a branch does, said in full: "Add a step after Mask personal data". */
+  insertLabel: (at: PortRef) => string;
   /** Opens the "add a step" menu for the branch an edge belongs to. */
   onInsert: (at: PortRef, edge: LayoutEdge) => void;
 }
@@ -49,38 +51,45 @@ const EdgeExtras: Component<{
   edge: LayoutEdge;
   traced: boolean;
   insertable: boolean;
+  insertLabel: Props['insertLabel'];
   onInsert: Props['onInsert'];
-}> = (props) => (
-  <>
-    <Show when={props.edge.label}>
-      <span
-        class="wf-edge-label"
-        classList={{
-          'wf-edge-label--positive': POSITIVE_PORTS.has(props.edge.label!),
-          'wf-edge-label--traced': props.traced,
-        }}
-        style={{ left: `${props.edge.sx + 12}px`, top: `${props.edge.sy}px` }}
-      >
-        {props.edge.label}
-      </span>
-    </Show>
-    <Show when={props.insertable && props.edge.port}>
-      <button
-        type="button"
-        class="wf-edge-add"
-        style={{ left: `${props.edge.mid.x}px`, top: `${props.edge.mid.y}px` }}
-        aria-label="Add a step here"
-        title="Add a step here"
-        onClick={(event) => {
-          event.stopPropagation();
-          props.onInsert({ nodeId: props.edge.from, port: props.edge.port! }, props.edge);
-        }}
-      >
-        <IconPlus size={12} />
-      </button>
-    </Show>
-  </>
-);
+}> = (props) => {
+  const at = (): PortRef => ({ nodeId: props.edge.from, port: props.edge.port! });
+  return (
+    <>
+      <Show when={props.edge.label}>
+        {/* Read with the step it leaves: its name is in the label of the "+" and of the step. */}
+        <span
+          class="wf-edge-label"
+          classList={{
+            'wf-edge-label--positive': POSITIVE_PORTS.has(props.edge.label!),
+            'wf-edge-label--traced': props.traced,
+          }}
+          style={{ left: `${props.edge.sx + 12}px`, top: `${props.edge.sy}px` }}
+          aria-hidden="true"
+        >
+          {props.edge.label}
+        </span>
+      </Show>
+      <Show when={props.insertable && props.edge.port}>
+        <button
+          type="button"
+          class="wf-edge-add"
+          style={{ left: `${props.edge.mid.x}px`, top: `${props.edge.mid.y}px` }}
+          aria-label={props.insertLabel(at())}
+          aria-haspopup="menu"
+          title={props.insertLabel(at())}
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onInsert(at(), props.edge);
+          }}
+        >
+          <IconPlus size={12} />
+        </button>
+      </Show>
+    </>
+  );
+};
 
 /** Connectors between steps: curved lines, branch names and the "+" to insert a step. */
 const WorkflowEdges: Component<Props> = (props) => (
@@ -96,6 +105,7 @@ const WorkflowEdges: Component<Props> = (props) => (
             edge.port !== null &&
             props.canInsert({ nodeId: edge.from, port: edge.port })
           }
+          insertLabel={props.insertLabel}
           onInsert={props.onInsert}
         />
       )}

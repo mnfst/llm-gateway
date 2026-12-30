@@ -12,7 +12,8 @@
   background-size: 22px 22px;
   cursor: grab;
   user-select: none;
-  touch-action: none;
+  /* A finger scrolls the page up and down, and moves the flow sideways. */
+  touch-action: pan-y;
 }
 
 .dark .wf-canvas {
@@ -63,9 +64,9 @@
   left: 50%;
   transform: translateX(-50%);
   color: hsl(var(--muted-foreground));
-  font-size: var(--font-size-2xs);
+  font-size: var(--font-size-xs);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -136,7 +137,7 @@
 .wf-edge-label--traced {
   background: hsl(var(--success));
   border-color: hsl(var(--success));
-  color: hsl(var(--success-foreground));
+  color: hsl(var(--wf-on-bright));
 }
 
 .wf-edge-add {

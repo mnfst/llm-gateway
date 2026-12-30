@@ -24,11 +24,20 @@ export function getWorkflow(agentName: string) {
   return fetchJson<WorkflowState>(routingPath(agentName, 'workflow'), undefined, { cache: false });
 }
 
-export function saveWorkflow(agentName: string, definition: WorkflowDefinition, enabled: boolean) {
+/**
+ * `loadedAt` is the `updated_at` of the workflow as it was loaded (null: never
+ * saved). The server refuses the save, with a 409, when someone saved since.
+ */
+export function saveWorkflow(
+  agentName: string,
+  definition: WorkflowDefinition,
+  enabled: boolean,
+  loadedAt: string | null,
+) {
   return fetchMutate<WorkflowState>(routingPath(agentName, 'workflow'), {
     method: 'PUT',
     headers: JSON_HEADERS,
-    body: JSON.stringify({ definition, enabled }),
+    body: JSON.stringify({ definition, enabled, updated_at: loadedAt }),
   });
 }
 

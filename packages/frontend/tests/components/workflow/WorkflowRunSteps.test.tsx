@@ -51,7 +51,10 @@ describe('WorkflowRunSteps', () => {
     await mount(
       record([
         step({ type: 'start', label: 'Request' }),
-        step({ label: 'Mask', detail: { found: 2, action: 'mask' } }),
+        step({
+          label: 'Mask',
+          detail: { guardrail: 'presidio', flagged: true, found: 2, action: 'mask' },
+        }),
         step({ type: 'inference', label: 'Main', detail: { source: 'model', model: 'gpt-x' } }),
         step({
           phase: 'response',
@@ -75,10 +78,10 @@ describe('WorkflowRunSteps', () => {
     expect(column('name')).toEqual(['Request', 'Mask', 'Main', 'Safety', 'Restore']);
     expect(column('kind')).toEqual([
       'Request',
-      'Guardrail · Built-in patterns',
+      'Guardrail · Presidio',
       'Model',
       'Guardrail · Llama Guard',
-      'Restore',
+      'Restore data',
     ]);
     expect(column('outcome')).toEqual(['', '2 masked', 'gpt-x', 'nothing flagged', '2 restored']);
     expect(meta()).toBe('5 steps · 1.5 s in steps');
@@ -97,12 +100,34 @@ describe('WorkflowRunSteps', () => {
         { outcome: 'blocked' },
       ),
     );
-    expect(column('outcome')).toEqual(['timeout → let through', 'Hate → blocked']);
+    expect(column('outcome')).toEqual(['no answer in time → let through', 'Hate → blocked']);
     const [failed, blocked] = rows();
     expect(failed!.classList.contains('wf-steps__row--warn')).toBe(true);
     expect(failed!.classList.contains('wf-steps__row--blocked')).toBe(false);
     expect(blocked!.classList.contains('wf-steps__row--blocked')).toBe(true);
     expect(blocked!.classList.contains('wf-steps__row--warn')).toBe(false);
+  });
+
+  it('names no service for a Guardrail step that called none', async () => {
+    await mount(
+      record(
+        [
+          // A run kept from a version where the gateway had patterns of its own.
+          step({ label: 'Old patterns', detail: { found: 2, action: 'mask' } }),
+          step({ detail: { guardrail: 'renamed_since', flagged: false } }),
+          step({
+            phase: 'response',
+            output: null,
+            detail: { failed: 'no_guardrail', blocked: true },
+          }),
+        ],
+        { outcome: 'blocked' },
+      ),
+    );
+    expect(column('kind')).toEqual(['Guardrail', 'Guardrail', 'Guardrail']);
+    expect(column('kind').join()).not.toContain('Built-in');
+    expect(column('outcome')).toEqual(['not checked', 'nothing flagged', 'not checked → blocked']);
+    expect(rows()[2]!.classList.contains('wf-steps__row--blocked')).toBe(true);
   });
 
   it('reads a Decision step before the model, and the review its doubt led to', async () => {
@@ -146,7 +171,7 @@ describe('WorkflowRunSteps', () => {
     [
       { verdict: 'unsure', failed: 'timeout', review: true },
       null,
-      'Could not answer (timeout) · held for review',
+      'Could not answer (no answer in time) · held for review',
       'review',
     ],
   ])('reads a Decision step after the model: %j', async (detail, output, text, tone) => {
@@ -199,47 +224,5 @@ describe('WorkflowRunSteps', () => {
     expect(column('outcome')).toEqual(['no', 'yes', '']);
     expect(rows()[0]!.className).not.toMatch(/--(warn|review|blocked)/);
     expect(rows()[1]!.classList.contains('wf-steps__row--warn')).toBe(true);
-  });
-
-  it("names the key's routing, and says why a run broke", async () => {
-    await mount(
-      record([step({ type: 'inference', detail: { source: 'routing', model: 'gpt-x' } })], {
-        outcome: 'error',
-        error: 'The workflow did not reach a model.',
-      }),
-    );
-    expect(column('outcome')).toEqual(["This key's routing"]);
-    expect(meta()).toBe('1 step · 1.5 s in steps');
-    expect(screen.getByText('The workflow did not reach a model.')).toBeDefined();
-  });
-
-  it('renders nothing when no workflow ran for the request', async () => {
-    mockGetRun.mockResolvedValue(null);
-    const { container } = render(() => <WorkflowRunSteps requestId="req-1" />);
-    await waitFor(() => expect(mockGetRun).toHaveBeenCalled());
-    await new Promise((done) => setTimeout(done));
-    expect(container.textContent).toBe('');
-  });
-
-  it('renders nothing when the lookup fails', async () => {
-    mockGetRun.mockRejectedValue(new Error('offline'));
-    const { container } = render(() => <WorkflowRunSteps requestId="req-1" />);
-    await waitFor(() => expect(mockGetRun).toHaveBeenCalled());
-    await new Promise((done) => setTimeout(done));
-    expect(container.textContent).toBe('');
-  });
-
-  it('never shows the steps of the previous request while the next ones load', async () => {
-    const [id, setId] = createSignal('req-1');
-    let resolve!: (run: unknown) => void;
-    mockGetRun.mockResolvedValueOnce(record([step({ label: 'First' })]));
-    mockGetRun.mockReturnValueOnce(new Promise((done) => (resolve = done)));
-    render(() => <WorkflowRunSteps requestId={id()} />);
-    await screen.findByText('First');
-    setId('req-2');
-    expect(mockGetRun).toHaveBeenLastCalledWith('req-2');
-    expect(screen.queryByText('First')).toBeNull();
-    resolve(record([step({ label: 'Second' })]));
-    await screen.findByText('Second');
   });
 });

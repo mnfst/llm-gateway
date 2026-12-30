@@ -138,15 +138,27 @@ function buildItems(
 
 const ZONE_PAD = COL_GAP / 2 - 5;
 
+/** The middle band holds the models, and the Block steps that end a path level with them. */
+function modelZoneLabel(nodes: NodeMap, grid: Grid): string {
+  for (const [id, column] of grid.column) {
+    if (column === grid.modelColumn && nodes.get(id)?.type === 'block') return 'Model or block';
+  }
+  return 'Model';
+}
+
 /** The bands behind the steps. "After" only shows once a step runs on the answer. */
-function buildZones(grid: Grid, xs: number[]): LayoutZone[] {
+function buildZones(nodes: NodeMap, grid: Grid, xs: number[]): LayoutZone[] {
   const band = (from: number, to: number) => ({
     x: xs[from]! - ZONE_PAD,
     width: xs[to]! + NODE_W + ZONE_PAD - (xs[from]! - ZONE_PAD),
   });
   const zones: LayoutZone[] = [
     { id: 'before', label: 'Before the model', ...band(0, grid.modelColumn - 1) },
-    { id: 'model', label: 'Model', ...band(grid.modelColumn, grid.modelColumn) },
+    {
+      id: 'model',
+      label: modelZoneLabel(nodes, grid),
+      ...band(grid.modelColumn, grid.modelColumn),
+    },
   ];
   if (grid.lastColumn > grid.modelColumn) {
     const after = band(grid.modelColumn + 1, grid.lastColumn);
@@ -166,7 +178,7 @@ export function layoutWorkflow(definition: WorkflowDefinition): WorkflowLayout {
   return {
     items,
     edges,
-    zones: buildZones(grid, xs),
+    zones: buildZones(nodes, grid, xs),
     width: endX(xs) + END_W + CANVAS_PAD,
     height: CANVAS_PAD * 2 + ZONE_HEAD + rows * NODE_H + (rows - 1) * ROW_GAP,
   };

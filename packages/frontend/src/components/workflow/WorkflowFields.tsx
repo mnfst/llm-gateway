@@ -5,6 +5,7 @@ import { authLabel } from '../AuthBadge.js';
 import { routeModelLabel } from '../../services/workflow-display.js';
 import { routeIcon } from './RouteLabel.js';
 import { IconChevron } from './icons.js';
+import '../../styles/workflow-guardrail.css';
 
 interface FieldProps {
   label: string;
@@ -25,6 +26,39 @@ export const Field: ParentComponent<FieldProps> = (props) => (
   </div>
 );
 
+const RADIO_STEPS: Record<string, number> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+};
+
+/**
+ * Arrow keys in a group of radio buttons: the next or the previous one is
+ * chosen and takes focus, as in a native group. Home and End go to the ends.
+ */
+export function radioKeyDown(event: KeyboardEvent): void {
+  const group = (event.currentTarget as HTMLElement).closest('[role="radiogroup"]');
+  if (!group) return;
+  const radios = [...group.querySelectorAll<HTMLElement>('[role="radio"]:not([disabled])')];
+  const at = radios.indexOf(event.currentTarget as HTMLElement);
+  const step = RADIO_STEPS[event.key];
+  let next = -1;
+  if (step) next = (at + step + radios.length) % radios.length;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = radios.length - 1;
+  const target = radios[next];
+  if (!target) return;
+  event.preventDefault();
+  target.focus();
+  target.click();
+}
+
+/** One Tab stop per group: the chosen radio, or the first one while none is chosen. */
+export function radioTabIndex(checked: boolean, index: number, anyChecked: boolean): 0 | -1 {
+  return checked || (!anyChecked && index === 0) ? 0 : -1;
+}
+
 interface SegmentedProps<T extends string> {
   label: string;
   value: T;
@@ -34,18 +68,54 @@ interface SegmentedProps<T extends string> {
 
 /** Two or three mutually exclusive choices shown side by side. */
 export function Segmented<T extends string>(props: SegmentedProps<T>): JSX.Element {
+  const anyChecked = () => props.options.some((option) => option.value === props.value);
   return (
     <div class="wf-segmented" role="radiogroup" aria-label={props.label}>
       <For each={props.options}>
-        {(option) => (
+        {(option, index) => (
           <button
             type="button"
             role="radio"
             aria-checked={props.value === option.value}
+            tabindex={radioTabIndex(props.value === option.value, index(), anyChecked())}
             class="wf-segmented__option"
             classList={{ 'wf-segmented__option--active': props.value === option.value }}
             onClick={() => props.onChange(option.value)}
+            onKeyDown={radioKeyDown}
           >
+            {option.label}
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
+
+interface RadioListProps<T extends string> {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}
+
+/** Mutually exclusive choices whose names are too long to sit side by side: one per line. */
+export function RadioList<T extends string>(props: RadioListProps<T>): JSX.Element {
+  const anyChecked = () => props.options.some((option) => option.value === props.value);
+  return (
+    <div class="wf-guardrails" role="radiogroup" aria-label={props.label}>
+      <For each={props.options}>
+        {(option, index) => (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={props.value === option.value}
+            tabindex={radioTabIndex(props.value === option.value, index(), anyChecked())}
+            class="wf-guardrail wf-guardrail--plain"
+            classList={{ 'wf-guardrail--on': props.value === option.value }}
+            onClick={() => props.onChange(option.value)}
+            onKeyDown={radioKeyDown}
+          >
+            <span class="wf-guardrail__mark" aria-hidden="true" />
             {option.label}
           </button>
         )}

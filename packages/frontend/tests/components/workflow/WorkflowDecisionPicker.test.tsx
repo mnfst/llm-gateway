@@ -180,11 +180,31 @@ describe('WorkflowDecisionPicker: the model', () => {
   });
 });
 
-describe('WorkflowDecisionPicker: the time limit', () => {
-  it('says what a late answer leads to, where the step sits', () => {
+describe('WorkflowDecisionPicker: a connection that is gone', () => {
+  it('says the decision model of the step is no longer connected', async () => {
+    mount({ decision: { ...vercelRef, id: 'removed' } });
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The decision model of this step is no longer connected. Choose another one.',
+    );
+    // No option is checked, so the first one takes the Tab key.
+    expect(screen.getAllByRole('radio').map((el) => el.tabIndex)).toEqual([0, -1]);
+  });
+
+  it("says nothing of the kind while the list loads or when it holds the step's", async () => {
     mount({ decision: vercelRef });
-    expect(screen.getByText(/takes the unsure branch/)).toBeDefined();
-    expect(timeout().value).toBe('2500');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await screen.findByRole('radio', { name: /Vercel decisions/ });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByRole('radio').map((el) => el.tabIndex)).toEqual([0, -1]);
+  });
+});
+
+describe('WorkflowDecisionPicker: the time limit', () => {
+  it('shows the limit in seconds and says what a late answer leads to', () => {
+    mount({ decision: vercelRef });
+    expect(screen.getByLabelText('Wait at most (seconds)')).toBe(timeout());
+    expect(screen.getByText(/takes the unsure branch.* From 0\.2 to 30 seconds\./)).toBeDefined();
+    expect(timeout().value).toBe('2.5');
   });
 
   it('speaks of a review for a step after the model', () => {
@@ -192,20 +212,10 @@ describe('WorkflowDecisionPicker: the time limit', () => {
     expect(screen.getByText(/held for review/)).toBeDefined();
   });
 
-  it('changes the time limit, inside what a step accepts', () => {
+  it('changes the time limit, typed in seconds', () => {
     mount({ decision: vercelRef });
-    fireEvent.change(timeout(), { target: { value: '1200' } });
+    fireEvent.change(timeout(), { target: { value: '1.2' } });
     expect(onChange).toHaveBeenLastCalledWith({ decision: { ...vercelRef, timeoutMs: 1200 } });
-    fireEvent.change(timeout(), { target: { value: '99999999' } });
-    expect(onChange).toHaveBeenLastCalledWith({
-      decision: { ...vercelRef, timeoutMs: WORKFLOW_DECISION_LIMITS.timeoutMax },
-    });
-  });
-
-  it('puts the last value back when the field is emptied', () => {
-    mount({ decision: vercelRef });
-    fireEvent.change(timeout(), { target: { value: '' } });
-    expect(onChange).not.toHaveBeenCalled();
-    expect(timeout().value).toBe('2500');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });

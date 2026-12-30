@@ -5,6 +5,7 @@ import {
   createGuardNode,
   createInferenceNode,
   createRestoreNode,
+  WORKFLOW_MAX_NODES,
   workflowPassthroughPort,
   workflowPorts,
   type WorkflowDefinition,
@@ -37,21 +38,44 @@ export function newNodeId(definition: WorkflowDefinition): string {
   return id;
 }
 
+/** The name of a Guardrail step until its guardrail is picked: the step then takes its name. */
+export const NEW_GUARD_LABEL = 'New guardrail';
+export const ANSWER_GUARD_LABEL = 'Check the answer';
+export const NEW_BLOCK_LABEL = 'Refuse';
+
+/** Names a Guardrail step was given, not chosen: picking a guardrail may replace them. */
+const DEFAULT_GUARD_LABELS: readonly string[] = [
+  '',
+  NEW_GUARD_LABEL,
+  ANSWER_GUARD_LABEL,
+  'Guardrail',
+  'Mask personal data',
+];
+
+export function isDefaultGuardLabel(label: string): boolean {
+  return DEFAULT_GUARD_LABELS.includes(label.trim());
+}
+
+/** True once the workflow holds as many steps as it may: nothing can be added. */
+export function atStepLimit(definition: WorkflowDefinition): boolean {
+  return definition.nodes.length >= WORKFLOW_MAX_NODES;
+}
+
 function createNode(type: AddableNodeType, id: string, onAnswer: boolean): WorkflowNode {
   if (type === 'condition') return createConditionNode(id);
   // After the model a guardrail can only stop the answer.
   if (type === 'guard' && onAnswer) {
     return {
       ...createGuardNode(id),
-      label: 'Check the answer',
+      label: ANSWER_GUARD_LABEL,
       action: 'block',
       message: 'This answer was held back by a guardrail.',
     };
   }
-  if (type === 'guard') return createGuardNode(id);
+  if (type === 'guard') return { ...createGuardNode(id), label: NEW_GUARD_LABEL };
   // A decision is set up for one side: it branches before the model, and judges the answer after.
   if (type === 'decision') return createDecisionNode(id, onAnswer ? 'response' : 'request');
-  if (type === 'block') return createBlockNode(id);
+  if (type === 'block') return { ...createBlockNode(id), label: NEW_BLOCK_LABEL };
   if (type === 'restore') return createRestoreNode(id);
   return createInferenceNode(id, null);
 }
@@ -85,11 +109,11 @@ export function isAnswerStep(definition: WorkflowDefinition, id: string): boolea
  * guardrails and decisions anywhere, and the steps that end a path (a model, a
  * refusal) only where the branch leads nowhere yet. After the model: the
  * guardrails and decisions that read the answer, and the Restore step once per
- * model.
+ * model. Nothing once the workflow is full.
  */
 export function addableTypes(definition: WorkflowDefinition, at: PortRef): AddableNodeType[] {
   const parent = nodeById(definition, at.nodeId);
-  if (!parent || !(at.port in parent.outputs)) return [];
+  if (!parent || !(at.port in parent.outputs) || atStepLimit(definition)) return [];
   const chain = answerChain(definition, parent);
   if (chain) {
     const onAnswer: AddableNodeType[] = ['guard', 'decision'];
@@ -126,7 +150,9 @@ export function insertNode(
 ): { definition: WorkflowDefinition; nodeId: string } {
   const next = clone(definition);
   const parent = nodeById(next, at.nodeId);
-  if (!parent || !(at.port in parent.outputs)) return { definition, nodeId: '' };
+  if (!parent || !(at.port in parent.outputs) || atStepLimit(definition)) {
+    return { definition, nodeId: '' };
+  }
   const created = createNode(type, newNodeId(next), answerChain(next, parent) !== null);
   // A model starts a new end of the flow: nothing that was there follows it.
   const passthrough = type === 'inference' ? null : workflowPassthroughPort(created);
@@ -136,19 +162,47 @@ export function insertNode(
   return { definition: pruneUnreachable(next), nodeId: created.id };
 }
 
-/** Points a branch at a step that already exists (two branches, one model). */
+/** The steps that end a path: several branches may lead to the same one. */
+function endsPath(node: WorkflowNode): boolean {
+  return node.type === 'inference' || node.type === 'block';
+}
+
+/** The step a branch starts from, when the branch runs before the model. */
+function branchParent(definition: WorkflowDefinition, at: PortRef): WorkflowNode | undefined {
+  const parent = nodeById(definition, at.nodeId);
+  if (!parent || !(at.port in parent.outputs)) return undefined;
+  // A model and what follows it read the answer, one step after the other: no branch to move.
+  return answerChain(definition, parent) ? undefined : parent;
+}
+
+/**
+ * Points a branch at a step that already exists: a model or a Block step,
+ * which several branches can share. What only the branch led to is dropped.
+ */
 export function connectPort(
   definition: WorkflowDefinition,
   at: PortRef,
   targetId: string,
 ): WorkflowDefinition {
   const next = clone(definition);
-  const parent = nodeById(next, at.nodeId);
+  const parent = branchParent(next, at);
   const target = nodeById(next, targetId);
-  if (!parent || !target || target.type !== 'inference' || !(at.port in parent.outputs)) {
-    return definition;
-  }
+  if (!parent || !target || !endsPath(target)) return definition;
   parent.outputs[at.port] = target.id;
+  return pruneUnreachable(next);
+}
+
+/** True when a branch leads to a step and can be cut from it. */
+export function canDisconnect(definition: WorkflowDefinition, at: PortRef): boolean {
+  const parent = branchParent(definition, at);
+  return !!parent && nodeById(definition, parent.outputs[at.port] ?? '') !== undefined;
+}
+
+/** Leaves a branch open. The steps nothing leads to any more are dropped. */
+export function disconnectPort(definition: WorkflowDefinition, at: PortRef): WorkflowDefinition {
+  if (!canDisconnect(definition, at)) return definition;
+  const next = clone(definition);
+  nodeById(next, at.nodeId)!.outputs[at.port] = null;
   return pruneUnreachable(next);
 }
 
@@ -201,9 +255,20 @@ export function swapBranches(definition: WorkflowDefinition, id: string): Workfl
   return updateNode(definition, id, { outputs });
 }
 
-/** Model steps a branch can be connected to. */
-export function connectableNodes(definition: WorkflowDefinition): WorkflowNode[] {
-  return definition.nodes.filter((node) => node.type === 'inference');
+/**
+ * The steps a branch can be sent to: the models and the Block steps of the
+ * workflow, except the one it already leads to.
+ */
+export function connectableNodes(definition: WorkflowDefinition, at: PortRef): WorkflowNode[] {
+  const parent = branchParent(definition, at);
+  if (!parent) return [];
+  const current = parent.outputs[at.port];
+  return definition.nodes.filter((node) => endsPath(node) && node.id !== current);
+}
+
+/** True when a Block step is where the "unsure" branch of a Decision step leads. */
+export function followsUnsure(definition: WorkflowDefinition, id: string): boolean {
+  return definition.nodes.some((node) => node.type === 'decision' && node.outputs.unsure === id);
 }
 
 export function sameDefinition(a: WorkflowDefinition, b: WorkflowDefinition): boolean {

@@ -1,18 +1,22 @@
 import { onCleanup, onMount, type ParentComponent } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { useFocusTrap } from '../../services/use-focus-trap.js';
+import '../../styles/guardrail-dialogs.css';
 
 interface GuardrailDialogProps {
   /** Id of the title element, unique among the dialogs of the page. */
   titleId: string;
   title: string;
   description: string;
+  /** A class of its own for a dialog that is not sized like the others. */
+  class?: string;
   onClose: () => void;
 }
 
 /**
- * The shell the dialogs of the Guardrails and Decision models pages share. It is mounted while the
- * dialog is open: focus goes in on mount and back to the opener on unmount.
+ * The shell the dialogs of the Guardrails and Decision models pages share, and
+ * the one a held answer is reviewed in. It is mounted while the dialog is
+ * open: focus goes in on mount and back to the opener on unmount.
  */
 const GuardrailDialog: ParentComponent<GuardrailDialogProps> = (props) => {
   let card: HTMLDivElement | undefined;
@@ -49,7 +53,7 @@ const GuardrailDialog: ParentComponent<GuardrailDialogProps> = (props) => {
       >
         <div
           ref={card}
-          class="modal-card guardrail-dialog"
+          class={`modal-card guardrail-dialog${props.class ? ` ${props.class}` : ''}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby={props.titleId}

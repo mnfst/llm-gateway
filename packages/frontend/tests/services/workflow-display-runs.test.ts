@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { WorkflowRunResult, WorkflowTraceDetail, WorkflowTraceStep } from 'manifest-shared';
+import type { WorkflowTraceDetail, WorkflowTraceStep } from 'manifest-shared';
 import {
-  runModelLabel,
-  runSummary,
   stepBlocked,
   stepFailed,
   stepHeld,
   stepOutcome,
   stepWarned,
-  stepsCost,
 } from '../../src/services/workflow-display';
 
 const step = (
@@ -24,21 +21,6 @@ const step = (
   durationMs: 1,
   detail,
 });
-const run = (over: Partial<WorkflowRunResult> = {}): WorkflowRunResult => ({
-  steps: [],
-  outcome: 'model',
-  inferenceNodeId: 'n',
-  route: null,
-  blocked: null,
-  metadata: {},
-  masked: 0,
-  restored: 0,
-  usage: { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
-  durationMs: 1,
-  error: null,
-  ...over,
-});
-
 describe('stepOutcome of a connected guardrail', () => {
   it.each<[string, WorkflowTraceDetail, string]>([
     ['clean', { flagged: false, categories: '' }, 'nothing flagged'],
@@ -53,34 +35,61 @@ describe('stepOutcome of a connected guardrail', () => {
       'flagged → blocked',
     ],
     ['masked', { flagged: true, categories: 'PERSON', found: 3, action: 'mask' }, '3 masked'],
-    ['removed', { flagged: true, found: 1, action: 'redact' }, '1 removed'],
+    ['redacted', { flagged: true, found: 1, action: 'redact' }, '1 redacted'],
     ['found', { flagged: true, found: 2, action: 'other' }, '2 found'],
     ['no count', { flagged: true, action: 'mask' }, '0 masked'],
+    ['failed, stopped', { failed: 'http_401', blocked: true }, 'key refused → blocked'],
+    ['failed, let through', { failed: 'timeout' }, 'no answer in time → let through'],
     [
-      'failed, stopped',
-      { failed: 'guardrail_http_error', blocked: true },
-      'guardrail http error → blocked',
+      'a file it did not read',
+      { flagged: false, files: 1 },
+      'nothing flagged · 1 file or image not read',
     ],
-    ['failed, let through', { failed: 'timeout' }, 'timeout → let through'],
+    [
+      'several files it did not read',
+      { flagged: true, found: 2, action: 'mask', files: 3 },
+      '2 masked · 3 files or images not read',
+    ],
+    ['stopped for a file', { files: 2, blocked: true }, 'Stopped: carries a file or an image'],
+    [
+      'failed on a request with a file',
+      { failed: 'timeout', blocked: true, files: 1 },
+      'no answer in time → blocked · 1 file or image not read',
+    ],
+    ['a count of files that is no count', { flagged: false, files: 0 }, 'nothing flagged'],
   ])('%s', (_name, detail, text) => {
     expect(stepOutcome(step('guard', { guardrail: 'presidio', ...detail }))).toBe(text);
   });
 });
 
-describe('stepOutcome of the built-in patterns', () => {
-  it.each<[WorkflowTraceDetail, string]>([
-    [{ found: 0, action: 'mask' }, 'nothing found'],
-    [{}, 'nothing found'],
-    [{ found: 3, action: 'mask' }, '3 masked'],
-    [{ found: 1, action: 'redact' }, '1 removed'],
-    [{ found: 1, action: 'block', blocked: true }, '1 value → blocked'],
-    [{ found: 2, action: 'block', blocked: true }, '2 values → blocked'],
-    [{ found: 0, failed: 'timeout', blocked: true }, 'not checked → blocked'],
-    [{ found: 0, failed: 'timeout' }, 'nothing found (AI detection failed)'],
-    [{ found: 2, action: 'mask', failed: 'timeout' }, '2 masked (AI detection failed)'],
-    [{ found: 2 }, '2 found'],
-  ])('%j reads "%s"', (detail, text) => {
+describe('stepOutcome of a Guardrail step that called no guardrail', () => {
+  it.each<[string, WorkflowTraceDetail, string]>([
+    [
+      'a step that had no guardrail',
+      { failed: 'no_guardrail', blocked: true },
+      'not checked → blocked',
+    ],
+    ['a step that broke', { failed: 'error', blocked: true }, 'not checked → blocked'],
+    ['a step that left no trace', {}, 'not checked'],
+    // Runs kept from a version where the gateway had patterns of its own.
+    ['an older run that masked', { found: 3, action: 'mask' }, 'not checked'],
+    [
+      'an older run that blocked',
+      { found: 1, action: 'block', blocked: true },
+      'not checked → blocked',
+    ],
+  ])('%s reads as not checked', (_name, detail, text) => {
     expect(stepOutcome(step('guard', detail))).toBe(text);
+  });
+
+  it('never claims that such a step found or masked anything', () => {
+    for (const detail of [
+      { found: 2, action: 'mask' },
+      { found: 0 },
+      { found: 2, failed: 'timeout' },
+    ]) {
+      expect(stepOutcome(step('guard', detail))).not.toMatch(/found|masked|removed|AI/);
+    }
   });
 });
 
@@ -152,58 +161,5 @@ describe('a step that holds something for review', () => {
     expect(stepHeld(undefined, [unsure])).toBe(false);
     expect(stepWarned(step('guard', { failed: 'timeout' }))).toBe(true);
     expect(stepWarned(yes)).toBe(false);
-  });
-});
-
-describe('runModelLabel and runSummary', () => {
-  const route = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-x' };
-
-  it('names the model a run ended on', () => {
-    expect(runModelLabel(run(), [])).toBe("Key's routing");
-    expect(runModelLabel(run({ route }), [])).toBe('gpt-x');
-    const steps = [{ ...step('inference'), label: 'Private model' }];
-    expect(runSummary(run({ route, steps }), [])).toBe('Private model · gpt-x');
-    expect(runSummary(run(), [])).toBe("Model · Key's routing");
-  });
-
-  it('names the step that refused the request', () => {
-    const blocked = run({
-      outcome: 'blocked',
-      steps: [step('block')],
-      blocked: { nodeId: 'n', message: 'No' },
-    });
-    expect(runModelLabel(blocked, [])).toBe('Blocked');
-    expect(runSummary(blocked, [])).toBe('Blocked by Step');
-    expect(runSummary({ ...blocked, blocked: null }, [])).toBe('Blocked by a step');
-  });
-
-  it('names the step that holds the request for review', () => {
-    const held = run({
-      outcome: 'review',
-      steps: [step('block')],
-      blocked: { nodeId: 'n', message: 'A person will look' },
-    });
-    expect(runModelLabel(held, [])).toBe('Held for review');
-    expect(runSummary(held, [])).toBe('Held for review by Step');
-    expect(runSummary({ ...held, blocked: null }, [])).toBe('Held for review by a step');
-  });
-
-  it('gives the reason of a run that broke', () => {
-    const broken = run({ outcome: 'error', error: 'No model reached' });
-    expect(runModelLabel(broken, [])).toBe('No model reached');
-    expect(runSummary(broken, [])).toBe('No model reached');
-  });
-});
-
-describe('stepsCost', () => {
-  const cost = (calls: number, costUsd: number | null) =>
-    stepsCost(run({ usage: { calls, inputTokens: 0, outputTokens: 0, costUsd } }));
-
-  it('shows small and larger amounts, and the calls when the price is unknown', () => {
-    expect(cost(0, 0)).toBeNull();
-    expect(cost(1, 0.00012)).toBe('$0.00012');
-    expect(cost(1, 0.25)).toBe('$0.25');
-    expect(cost(1, null)).toBe('1 call');
-    expect(cost(2, null)).toBe('2 calls');
   });
 });

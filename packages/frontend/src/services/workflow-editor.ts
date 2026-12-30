@@ -1,95 +1,155 @@
 import { createEffect, createMemo, createResource, createSignal, on } from 'solid-js';
 import {
-  createWorkflowFromTemplate,
   findWorkflowNode,
   workflowIssues,
+  workflowWarnings,
   type WorkflowDefinition,
   type WorkflowNode,
   type WorkflowRunRecord,
-  type WorkflowTemplateId,
   type WorkflowTestResult,
 } from 'manifest-shared';
-import { getWorkflow, getWorkflowRuns, saveWorkflow, testWorkflow } from './api.js';
-import { toast } from './toast-store.js';
+import { getWorkflow, getWorkflowRuns, listGuardrails } from './api.js';
+import { connectionIssues, type WorkflowConnections } from './workflow-connections.js';
 import {
-  connectPort,
-  insertNode,
-  removeNode,
-  sameDefinition,
-  swapBranches,
-  updateNode,
-  type AddableNodeType,
-  type PortRef,
-} from './workflow-graph.js';
+  createEditActions,
+  createRunActions,
+  createSaveActions,
+} from './workflow-editor-actions.js';
+import { atStepLimit, sameDefinition } from './workflow-graph.js';
 import { highlightForRun, layoutWorkflow } from './workflow-layout.js';
 
-const RUNS_SHOWN = 15;
+/** The most runs the API lists at once. The list shows a few and filters the rest here. */
+const RUNS_LOADED = 50;
 
-/** The saved workflow, the draft being edited, the selection and the run shown. */
-function createEditorState(agentName: () => string) {
+/** A change that can be taken back: what the canvas showed before it, and what to say. */
+export interface WorkflowUndo {
+  definition: WorkflowDefinition;
+  selectedId: string | null;
+  message: string;
+}
+
+/** The guardrails and decision models of the account; null when they could not be read. */
+function loadConnections(): Promise<WorkflowConnections> {
+  return listGuardrails().catch(() => null);
+}
+
+/** What the page reads from the API: the workflow of the key, its requests, the connections. */
+function createEditorResources(agentName: () => string) {
   const [state, { mutate, refetch }] = createResource(agentName, getWorkflow);
-  const [runs, { refetch: refetchRuns }] = createResource(agentName, (name) =>
-    getWorkflowRuns(name, RUNS_SHOWN),
-  );
+  // Kept with the key they belong to: the requests of another key are never listed.
+  const [runs, { refetch: refetchRuns }] = createResource(agentName, async (name) => ({
+    name,
+    list: await getWorkflowRuns(name, RUNS_LOADED),
+  }));
+  const [connections, { refetch: refetchConnections }] = createResource(loadConnections);
+  return {
+    state,
+    runs,
+    connections,
+    mutate,
+    refetch,
+    refetchRuns,
+    refetchConnections,
+    /** True while the workflow of the key in the address is on its way. */
+    loading: () => state.loading,
+    /** The saved workflow; undefined while it loads and when loading failed. */
+    saved: () => (state.error || state.loading ? undefined : state()),
+  };
+}
+
+/** What is on the canvas and beside it: the draft, the selection, the run shown, the undo. */
+function createEditorSignals() {
   const [draft, setDraft] = createSignal<WorkflowDefinition | null>(null);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const [testResult, setTestResult] = createSignal<WorkflowTestResult | null>(null);
   const [selectedRun, setSelectedRun] = createSignal<WorkflowRunRecord | null>(null);
   const [busy, setBusy] = createSignal<'save' | 'test' | null>(null);
-
+  const [undo, setUndo] = createSignal<WorkflowUndo | null>(null);
   const clearRun = () => {
     setTestResult(null);
     setSelectedRun(null);
   };
-  /** Any change to the flow makes an earlier run's path meaningless. */
-  const edit = (next: WorkflowDefinition) => {
+  /**
+   * Any change to the flow makes an earlier run's path meaningless. A change
+   * that says what it did (`note`) can be taken back until the next one.
+   */
+  const edit = (next: WorkflowDefinition, note?: string) => {
+    const before = draft();
+    setUndo(
+      note && before ? { definition: before, selectedId: selectedId(), message: note } : null,
+    );
     setDraft(next);
     clearRun();
   };
-
-  /** The saved workflow; undefined while it loads and when loading failed. */
-  const saved = () => (state.error ? undefined : state());
-
-  createEffect(on(saved, (loaded) => loaded && setDraft(loaded.definition)));
-  createEffect(
-    on(
-      agentName,
-      () => {
-        setSelectedId(null);
-        clearRun();
-      },
-      { defer: true },
-    ),
-  );
-
   return {
-    state,
-    saved,
-    runs,
     draft,
     selectedId,
     testResult,
     selectedRun,
     busy,
-    mutate,
-    refetch,
-    refetchRuns,
+    undo,
     setDraft,
     setSelectedId,
     setTestResult,
     setSelectedRun,
     setBusy,
+    setUndo,
     clearRun,
     edit,
   };
 }
 
-type EditorState = ReturnType<typeof createEditorState>;
+/** The saved workflow, the draft being edited, the selection and the run shown. */
+function createEditorState(agentName: () => string) {
+  const resources = createEditorResources(agentName);
+  const signals = createEditorSignals();
+  createEffect(on(resources.saved, (loaded) => loaded && signals.setDraft(loaded.definition)));
+  // Another key: nothing of the one before may stay on the canvas, or be saved onto this one.
+  createEffect(
+    on(
+      agentName,
+      () => {
+        signals.setDraft(null);
+        signals.setSelectedId(null);
+        signals.setUndo(null);
+        signals.clearRun();
+      },
+      { defer: true },
+    ),
+  );
+  return { ...resources, ...signals };
+}
+
+export type EditorState = ReturnType<typeof createEditorState>;
+
+/** Everything that keeps a workflow from being switched on, a lost connection included. */
+function issuesOf(definition: WorkflowDefinition | null | undefined, s: EditorState) {
+  if (!definition) return [];
+  return [...workflowIssues(definition), ...connectionIssues(definition, s.connections())];
+}
+
+/** The recent requests of the key on screen, and where their loading stands. */
+function createRunViews(s: EditorState, agentName: () => string) {
+  const current = () => {
+    const loaded = s.runs.error ? undefined : s.runs();
+    return loaded && loaded.name === agentName() ? loaded.list : undefined;
+  };
+  return {
+    runList: (): WorkflowRunRecord[] => current() ?? [],
+    /** True until the requests of this key have come once: a refresh keeps the list. */
+    runsLoading: () => s.runs.loading && current() === undefined,
+    /** Why the requests could not be read; undefined when they were. */
+    runsError: (): unknown => s.runs.error,
+  };
+}
 
 /** Values worked out from the state: issues, layout, what is selected or lit. */
 function createEditorViews(s: EditorState) {
   const enabled = () => s.saved()?.enabled ?? false;
-  const issues = createMemo(() => (s.draft() ? workflowIssues(s.draft()!) : []));
+  const issues = createMemo(() => issuesOf(s.draft(), s));
+  /** What keeps the workflow as it was last saved from being switched on. */
+  const savedIssues = createMemo(() => issuesOf(s.saved()?.definition, s));
+  const warnings = createMemo(() => (s.draft() ? workflowWarnings(s.draft()!) : []));
   const layout = createMemo(() => (s.draft() ? layoutWorkflow(s.draft()!) : null));
   const selectedNode = createMemo((): WorkflowNode | undefined =>
     s.draft() ? findWorkflowNode(s.draft()!, s.selectedId()) : undefined,
@@ -100,115 +160,27 @@ function createEditorViews(s: EditorState) {
     const saved = s.saved();
     const current = s.draft();
     if (!saved || !current) return false;
+    // Saved steps that cannot be read are not what the canvas shows: saving replaces them.
+    if (saved.problem) return true;
     return !sameDefinition(current, saved.definition);
   });
-  return { enabled, issues, layout, selectedNode, shownResult, highlight, dirty };
-}
-
-/** Changes to the flow on the canvas. Nothing is saved until `save`. */
-function createEditActions(s: EditorState) {
-  const withDraft = (change: (draft: WorkflowDefinition) => void) => {
-    const current = s.draft();
-    if (current) change(current);
-  };
+  /** True once the workflow holds as many steps as it may. */
+  const full = () => !!s.draft() && atStepLimit(s.draft()!);
   return {
-    select: s.setSelectedId,
-    add: (at: PortRef, type: AddableNodeType) =>
-      withDraft((draft) => {
-        const result = insertNode(draft, at, type);
-        s.edit(result.definition);
-        if (result.nodeId) s.setSelectedId(result.nodeId);
-      }),
-    connect: (at: PortRef, targetId: string) =>
-      withDraft((draft) => s.edit(connectPort(draft, at, targetId))),
-    change: (id: string, patch: Partial<WorkflowNode>) =>
-      withDraft((draft) => s.edit(updateNode(draft, id, patch))),
-    swap: (id: string) => withDraft((draft) => s.edit(swapBranches(draft, id))),
-    remove: (id: string) =>
-      withDraft((draft) => {
-        s.edit(removeNode(draft, id));
-        s.setSelectedId(null);
-      }),
-    discard() {
-      const saved = s.saved();
-      if (!saved) return;
-      s.edit(saved.definition);
-      s.setSelectedId(null);
-    },
-    /** Replaces the draft with a ready-made workflow. Nothing is saved yet. */
-    applyTemplate(id: WorkflowTemplateId) {
-      s.edit(createWorkflowFromTemplate(id));
-      s.setSelectedId(null);
-      toast.success('Template placed on the canvas. Review it, then save.');
-    },
+    enabled,
+    issues,
+    savedIssues,
+    warnings,
+    layout,
+    selectedNode,
+    shownResult,
+    highlight,
+    dirty,
+    full,
   };
 }
 
-/** Saving the draft and switching the workflow on or off. */
-function createSaveActions(
-  s: EditorState,
-  agentName: () => string,
-  views: ReturnType<typeof createEditorViews>,
-) {
-  const persist = async (turnOn: boolean, message: string) => {
-    const current = s.draft();
-    if (!current || s.busy()) return;
-    s.setBusy('save');
-    try {
-      const saved = await saveWorkflow(agentName(), current, turnOn);
-      s.mutate(saved);
-      s.setDraft(saved.definition);
-      toast.success(message);
-    } catch {
-      // fetchMutate already showed the error
-    } finally {
-      s.setBusy(null);
-    }
-  };
-  return {
-    // Saving keeps the switch where it is. A workflow that is on must stay complete.
-    save: () => {
-      if (views.enabled() && views.issues().length > 0) {
-        toast.error('Finish the steps marked on the canvas, or switch the workflow off first.');
-        return;
-      }
-      return persist(views.enabled(), 'Workflow saved');
-    },
-    async toggle() {
-      if (views.enabled()) return persist(false, 'Workflow switched off');
-      if (views.issues().length > 0) {
-        toast.error('Finish the steps marked on the canvas before switching the workflow on.');
-        return;
-      }
-      return persist(true, 'Workflow switched on');
-    },
-  };
-}
-
-/** Test runs and the recorded run whose path is lit on the canvas. */
-function createRunActions(s: EditorState, agentName: () => string) {
-  return {
-    async test(message: string, metadata: Record<string, string>) {
-      const current = s.draft();
-      if (!current || s.busy()) return;
-      s.setBusy('test');
-      s.setSelectedRun(null);
-      try {
-        const input = { definition: current, message, metadata };
-        s.setTestResult(await testWorkflow(agentName(), input));
-      } catch {
-        s.setTestResult(null);
-      } finally {
-        s.setBusy(null);
-      }
-    },
-    showRun(run: WorkflowRunRecord | null) {
-      s.setTestResult(null);
-      s.setSelectedRun(run);
-    },
-    clearRun: s.clearRun,
-  };
-}
+export type EditorViews = ReturnType<typeof createEditorViews>;
 
 /**
  * State of the workflow page: the saved workflow, the draft being edited on
@@ -220,15 +192,19 @@ export function createWorkflowEditor(agentName: () => string) {
   return {
     state: s.state,
     saved: s.saved,
-    runs: s.runs,
+    loading: s.loading,
+    connections: s.connections,
     draft: s.draft,
     busy: s.busy,
     selectedId: s.selectedId,
     selectedRun: s.selectedRun,
     testResult: s.testResult,
+    undoNotice: s.undo,
     refetch: s.refetch,
     refetchRuns: s.refetchRuns,
+    refetchConnections: s.refetchConnections,
     ...views,
+    ...createRunViews(s, agentName),
     ...createEditActions(s),
     ...createSaveActions(s, agentName, views),
     ...createRunActions(s, agentName),

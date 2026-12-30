@@ -1,4 +1,3 @@
-import { isAnswerStep } from '../services/workflow-graph.js';
 import { useNavigate, useParams } from '@solidjs/router';
 import {
   Show,
@@ -12,14 +11,14 @@ import {
   type Component,
   type Resource,
 } from 'solid-js';
-import type { AuthType, ModelRoute } from 'manifest-shared';
+import type { WorkflowIssue } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
-import WorkflowCanvas from '../components/workflow/WorkflowCanvas.jsx';
-import WorkflowInspector from '../components/workflow/WorkflowInspector.jsx';
+import WorkflowLeaveGuard from '../components/workflow/WorkflowLeaveGuard.jsx';
+import WorkflowProblem from '../components/workflow/WorkflowProblem.jsx';
+import { WorkflowReviews } from '../components/workflow/WorkflowReviews.jsx';
 import WorkflowRuns from '../components/workflow/WorkflowRuns.jsx';
-import WorkflowTestPanel from '../components/workflow/WorkflowTestPanel.jsx';
 import WorkflowToolbar from '../components/workflow/WorkflowToolbar.jsx';
-import { IconPlay } from '../components/workflow/icons.jsx';
+import WorkflowWorkspace from '../components/workflow/WorkflowWorkspace.jsx';
 import {
   getAvailableModels,
   getCustomProviders,
@@ -27,24 +26,18 @@ import {
   type AvailableModel,
   type CustomProviderData,
   type RoutingProvider,
-  type TierAssignment,
 } from '../services/api.js';
 import { agentPath } from '../services/routing.js';
 import { messagePing } from '../services/sse.js';
 import { createWorkflowEditor, type WorkflowEditor } from '../services/workflow-editor.js';
+import type { PortRef } from '../services/workflow-graph.js';
+import { createStepPicker, type StepPicker } from '../services/workflow-step-picker.js';
 // Route-scoped: the model picker's styles live in the routing stylesheet.
 import '../styles/routing.css';
 import '../styles/workflow.css';
 
 const ModelPickerModal = lazy(() => import('../components/ModelPickerModal.jsx'));
-
-const INSPECTOR_WIDTH = 372;
-/** Space the test button, or the open test box, takes at the bottom of the canvas. */
-const TEST_BUTTON_SPACE = 64;
-const TEST_BOX_SPACE = 176;
-/** What the box grows by once a test shows what the model receives. */
-const TEST_PREVIEW_SPACE = 132;
-const PICKER_PREFIX = 'workflow-step:';
+const RequestDrawer = lazy(() => import('../components/RequestDrawer.jsx'));
 
 /** What the key can route to: its models and where they come from. */
 interface Catalog {
@@ -74,137 +67,6 @@ function createCatalog(agentName: Accessor<string>): Catalog {
   };
 }
 
-/**
- * The model picker, opened for one step at a time. The picker marks the current
- * model of a "tier": it is given one for the step being edited, under a
- * prefixed id so a step can never be mistaken for a real tier.
- */
-function createStepPicker(editor: WorkflowEditor) {
-  const [stepId, setStepId] = createSignal<string | null>(null);
-  const tierId = () => `${PICKER_PREFIX}${stepId() ?? ''}`;
-  const step = () => editor.draft()?.nodes.find((n) => n.id === stepId());
-  const tiers = (): TierAssignment[] => {
-    const node = step();
-    // A guardrail's model is the one that finds names for it.
-    const route: ModelRoute | null =
-      node?.type === 'guard'
-        ? (node.ai?.route ?? null)
-        : node && 'route' in node
-          ? node.route
-          : null;
-    return [
-      {
-        id: tierId(),
-        agent_id: '',
-        tier: tierId(),
-        override_route: route,
-        auto_assigned_route: null,
-        fallback_routes: null,
-        updated_at: '',
-      },
-    ];
-  };
-  const choose = (tier: string, model: string, provider: string, authType?: AuthType) => {
-    const route = { provider, authType: authType ?? 'api_key', model, keyLabel: null };
-    const node = step();
-    const id = tier.slice(PICKER_PREFIX.length);
-    if (node?.type === 'guard' && node.ai) editor.change(id, { ai: { ...node.ai, route } });
-    if (node?.type === 'inference') editor.change(id, { route, source: 'model' });
-    setStepId(null);
-  };
-  return { stepId, tierId, tiers, choose, open: setStepId, close: () => setStepId(null) };
-}
-
-type StepPicker = ReturnType<typeof createStepPicker>;
-
-interface PanelsProps {
-  editor: WorkflowEditor;
-  catalog: Catalog;
-  picker: StepPicker;
-  testOpen: boolean;
-  onTestOpen: (open: boolean) => void;
-}
-
-/** What floats on the canvas: the selected step's settings and the test box. */
-const CanvasPanels: Component<PanelsProps> = (props) => (
-  <>
-    <Show when={props.editor.selectedNode()}>
-      {(node) => (
-        <WorkflowInspector
-          node={node()}
-          onAnswer={(() => {
-            const draft = props.editor.draft();
-            return !!draft && isAnswerStep(draft, node().id);
-          })()}
-          issues={props.editor.issues().filter((i) => i.nodeId === node().id)}
-          models={props.catalog.models()}
-          customProviders={props.catalog.customProviders()}
-          onChange={(patch) => props.editor.change(node().id, patch)}
-          onPickModel={() => props.picker.open(node().id)}
-          onSwap={() => props.editor.swap(node().id)}
-          onDelete={() => props.editor.remove(node().id)}
-          onClose={() => props.editor.select(null)}
-        />
-      )}
-    </Show>
-    <Show
-      when={props.testOpen}
-      fallback={
-        <button
-          type="button"
-          class="wf-test-button wf-overlay"
-          onClick={() => props.onTestOpen(true)}
-        >
-          <IconPlay size={13} />
-          Test workflow
-        </button>
-      }
-    >
-      <WorkflowTestPanel
-        definition={props.editor.draft()!}
-        models={props.catalog.models()}
-        result={props.editor.testResult()}
-        running={props.editor.busy() === 'test'}
-        onRun={props.editor.test}
-        onClose={() => {
-          props.onTestOpen(false);
-          props.editor.clearRun();
-        }}
-      />
-    </Show>
-  </>
-);
-
-/** The canvas with the draft on it, or a placeholder while the workflow loads. */
-const Workspace: Component<PanelsProps> = (props) => (
-  <Show
-    when={props.editor.draft() && props.editor.layout()}
-    fallback={<div class="wf-canvas wf-canvas--loading" aria-busy="true" />}
-  >
-    <WorkflowCanvas
-      definition={props.editor.draft()!}
-      layout={props.editor.layout()!}
-      selectedId={props.editor.selectedId()}
-      issues={props.editor.issues()}
-      highlight={props.editor.highlight()}
-      steps={props.editor.shownResult()?.steps ?? []}
-      models={props.catalog.models()}
-      customProviders={props.catalog.customProviders()}
-      insetRight={props.editor.selectedNode() ? INSPECTOR_WIDTH : 0}
-      insetBottom={
-        props.testOpen
-          ? TEST_BOX_SPACE + (props.editor.testResult() ? TEST_PREVIEW_SPACE : 0)
-          : TEST_BUTTON_SPACE
-      }
-      onSelect={props.editor.select}
-      onAdd={props.editor.add}
-      onConnect={props.editor.connect}
-    >
-      <CanvasPanels {...props} />
-    </WorkflowCanvas>
-  </Show>
-);
-
 interface PickerProps {
   agentName: string;
   catalog: Catalog;
@@ -232,20 +94,74 @@ const StepPickerModal: Component<PickerProps> = (props) => (
   </Show>
 );
 
-/** Title, status and actions, wired to the editor. */
-const EditorToolbar: Component<{ editor: WorkflowEditor }> = (props) => (
-  <WorkflowToolbar
+interface ToolbarProps {
+  editor: WorkflowEditor;
+  /** Opens the menu of an open branch on the canvas. */
+  onOpenBranch: (at: PortRef) => void;
+}
+
+/** Status and actions, wired to the editor. */
+const EditorToolbar: Component<ToolbarProps> = (props) => {
+  /** An open branch is finished from its menu; anything else from the settings of its step. */
+  const openIssue = (issue: WorkflowIssue) => {
+    if (issue.code !== 'dangling_output' || !issue.port) {
+      props.editor.select(issue.nodeId);
+      return;
+    }
+    props.editor.select(null);
+    props.onOpenBranch({ nodeId: issue.nodeId, port: issue.port });
+  };
+  return (
+    <WorkflowToolbar
+      enabled={props.editor.enabled()}
+      dirty={props.editor.dirty()}
+      saved={props.editor.saved()?.saved ?? false}
+      saving={props.editor.busy() === 'save'}
+      loading={props.editor.loading()}
+      issues={props.editor.issues()}
+      warnings={props.editor.warnings()}
+      onSave={() => void props.editor.save()}
+      onSaveAndEnable={() => void props.editor.saveAndEnable()}
+      onDiscard={props.editor.discard}
+      onToggle={() => void props.editor.toggle()}
+      onTemplate={props.editor.applyTemplate}
+      onIssue={openIssue}
+      onWarning={props.editor.select}
+    />
+  );
+};
+
+interface RunsProps {
+  editor: WorkflowEditor;
+  models: AvailableModel[];
+  requestsHref: string;
+  onOpenRequest: (requestId: string) => void;
+}
+
+/** The latest requests of the key, wired to the editor. */
+const EditorRuns: Component<RunsProps> = (props) => (
+  <WorkflowRuns
+    runs={props.editor.runList()}
+    loading={props.editor.runsLoading()}
+    error={props.editor.runsError()}
     enabled={props.editor.enabled()}
-    dirty={props.editor.dirty()}
-    saved={props.editor.saved()?.saved ?? false}
-    saving={props.editor.busy() === 'save'}
-    issues={props.editor.issues()}
-    onSave={props.editor.save}
-    onDiscard={props.editor.discard}
-    onToggle={props.editor.toggle}
-    onTemplate={props.editor.applyTemplate}
-    onIssue={props.editor.select}
+    models={props.models}
+    selectedId={props.editor.selectedRun()?.id ?? null}
+    stepIds={new Set(props.editor.draft()?.nodes.map((node) => node.id))}
+    requestsHref={props.requestsHref}
+    onSelect={props.editor.showRun}
+    onRefresh={() => void props.editor.refetchRuns()}
+    onOpenRequest={props.onOpenRequest}
   />
+);
+
+/** The request of a run, in the drawer the Requests log opens. */
+const RequestPanel: Component<{ requestId: string | null; onClose: () => void }> = (props) => (
+  <Show when={props.requestId}>
+    <Suspense fallback={null}>
+      <RequestDrawer messageId={props.requestId} onClose={props.onClose} />
+    </Suspense>
+  </Show>
 );
 
 /** The key's request workflow: a canvas of steps before and after the model that answers. */
@@ -256,10 +172,13 @@ const Workflow: Component = () => {
   const editor = createWorkflowEditor(agentName);
   const catalog = createCatalog(agentName);
   const picker = createStepPicker(editor);
-  const [testOpen, setTestOpen] = createSignal(false);
+  const [openBranch, setOpenBranch] = createSignal<PortRef | null>(null);
+  const [openRequest, setOpenRequest] = createSignal<string | null>(null);
 
   // A new request reached the gateway: show it in the recent list.
   createEffect(on(messagePing, () => editor.refetchRuns(), { defer: true }));
+  // Another key: the request of the one before is not its business.
+  createEffect(on(agentName, () => setOpenRequest(null), { defer: true }));
 
   return (
     <div class="wf-page">
@@ -267,21 +186,26 @@ const Workflow: Component = () => {
         when={!editor.state.error}
         fallback={<ErrorState error={editor.state.error} onRetry={editor.refetch} />}
       >
-        <EditorToolbar editor={editor} />
-        <Workspace
+        <EditorToolbar editor={editor} onOpenBranch={setOpenBranch} />
+        <WorkflowProblem problem={editor.saved()?.problem} enabled={editor.enabled()} />
+        <WorkflowWorkspace
           editor={editor}
-          catalog={catalog}
-          picker={picker}
-          testOpen={testOpen()}
-          onTestOpen={setTestOpen}
-        />
-        <WorkflowRuns
-          runs={listOf(editor.runs)()}
           models={catalog.models()}
-          selectedId={editor.selectedRun()?.id ?? null}
-          onSelect={editor.showRun}
-          onRefresh={() => editor.refetchRuns()}
+          customProviders={catalog.customProviders()}
+          dialogOpen={picker.stepId() !== null || openRequest() !== null}
+          openBranch={openBranch()}
+          onPickModel={picker.open}
         />
+        <EditorRuns
+          editor={editor}
+          models={catalog.models()}
+          requestsHref={agentPath(agentName(), '/requests')}
+          onOpenRequest={setOpenRequest}
+        />
+        {/* A key that never saved a workflow has held nothing. */}
+        <Show when={editor.saved()?.saved}>
+          <WorkflowReviews agentName={agentName()} />
+        </Show>
       </Show>
       <StepPickerModal
         agentName={agentName()}
@@ -289,6 +213,8 @@ const Workflow: Component = () => {
         picker={picker}
         onConnectProviders={() => navigate(agentPath(agentName(), '/providers'))}
       />
+      <RequestPanel requestId={openRequest()} onClose={() => setOpenRequest(null)} />
+      <WorkflowLeaveGuard dirty={editor.dirty()} />
     </div>
   );
 };

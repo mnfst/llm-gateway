@@ -1,82 +1,15 @@
 import { createSignal, For, Show, type Component } from 'solid-js';
-import { GUARDRAIL_PROVIDER_BY_ID, type GuardrailConnection } from 'manifest-shared';
-import {
-  guardrailCategoryLabel,
-  type GuardrailServiceKind,
-} from '../../services/guardrail-display.js';
+import type { GuardrailConnection } from 'manifest-shared';
+import type { GuardrailServiceKind } from '../../services/guardrail-display.js';
 import { toggleScrollFade } from '../../services/scroll-fade.js';
-import GuardrailMark from './GuardrailMark.jsx';
-
-export interface GuardrailConnectionActions {
-  onTest: (connection: GuardrailConnection) => void;
-  onEdit: (connection: GuardrailConnection) => void;
-  onRemove: (connection: GuardrailConnection) => void;
-}
-
-interface ColumnCopy {
-  /** Heading of the column that names the service behind a connection. */
-  service: string;
-  /** Heading of the column that says what a connection is set up for. */
-  detail: string;
-}
-
-export const GUARDRAIL_CONNECTION_COLUMNS: Record<GuardrailServiceKind, ColumnCopy> = {
-  guardrail: { service: 'Guardrail', detail: 'Category' },
-  decision: { service: 'Provider', detail: 'Model' },
-};
+import GuardrailConnectionRow, {
+  GUARDRAIL_CONNECTION_COLUMNS,
+  type GuardrailConnectionActions,
+} from './GuardrailConnectionRow.jsx';
 
 /** Past this many connections the list is capped in its card, as on the provider pages. */
 const COLLAPSE_THRESHOLD = 6;
 const LIST_ID = 'guardrail-connections';
-
-const RowAction: Component<{
-  verb: 'Test' | 'Edit' | 'Remove';
-  connection: GuardrailConnection;
-  onClick: (connection: GuardrailConnection) => void;
-}> = (props) => (
-  <button
-    type="button"
-    class="btn btn--sm"
-    classList={{ 'btn--danger': props.verb === 'Remove', 'btn--outline': props.verb !== 'Remove' }}
-    aria-label={`${props.verb} ${props.connection.name}`}
-    onClick={() => props.onClick(props.connection)}
-  >
-    {props.verb}
-  </button>
-);
-
-/** One connection: its name, the service behind it, what it is set up for, and its actions. */
-const GuardrailConnectionRow: Component<
-  { kind: GuardrailServiceKind; connection: GuardrailConnection } & GuardrailConnectionActions
-> = (props) => {
-  const def = () => GUARDRAIL_PROVIDER_BY_ID[props.connection.provider];
-  const detail = () =>
-    props.kind === 'decision'
-      ? props.connection.settings.model || '-'
-      : guardrailCategoryLabel(props.connection.provider);
-
-  return (
-    <tr>
-      <td>
-        <span class="guardrail-row__name">
-          <GuardrailMark provider={props.connection.provider} />
-          <span>{props.connection.name}</span>
-        </span>
-      </td>
-      <td>
-        {def().name} <span class="guardrail-row__muted">· {def().vendor}</span>
-      </td>
-      <td class="guardrail-row__muted">{detail()}</td>
-      <td>
-        <span class="guardrail-row__actions">
-          <RowAction verb="Test" connection={props.connection} onClick={props.onTest} />
-          <RowAction verb="Edit" connection={props.connection} onClick={props.onEdit} />
-          <RowAction verb="Remove" connection={props.connection} onClick={props.onRemove} />
-        </span>
-      </td>
-    </tr>
-  );
-};
 
 /** The headings of the list. The loading rows of the page sit under the same ones. */
 export const GuardrailConnectionHead: Component<{ kind: GuardrailServiceKind }> = (props) => (
@@ -84,7 +17,9 @@ export const GuardrailConnectionHead: Component<{ kind: GuardrailServiceKind }> 
     <tr>
       <th>Connection</th>
       <th>{GUARDRAIL_CONNECTION_COLUMNS[props.kind].service}</th>
-      <th>{GUARDRAIL_CONNECTION_COLUMNS[props.kind].detail}</th>
+      <th class="guardrail-row__detail">{GUARDRAIL_CONNECTION_COLUMNS[props.kind].detail}</th>
+      <th>Status</th>
+      <th>Used by</th>
       <th>
         <span class="sr-only">Actions</span>
       </th>

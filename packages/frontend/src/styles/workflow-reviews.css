@@ -1,0 +1,278 @@
+/*
+ * The answers a workflow step held for a person, on the key's Workflow tab:
+ * the list (.panel, .data-table, .panel__tabs) and the dialog one is read and
+ * decided in (.guardrail-dialog). Imported by WorkflowReviews.
+ */
+.wf-reviews {
+  margin-top: var(--gap-lg);
+}
+
+.wf-reviews__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+}
+
+.wf-reviews__heading,
+.wf-reviews__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-width: 0;
+}
+
+.wf-reviews__title {
+  margin: 0;
+}
+
+.wf-reviews__hint {
+  max-width: 70ch;
+  margin: var(--gap-sm) 0 var(--gap-lg);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.wf-reviews__empty,
+.wf-reviews__more {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.wf-reviews__empty {
+  padding: var(--gap-xl) var(--gap-lg);
+}
+
+.wf-reviews__more {
+  padding-top: var(--gap-md);
+}
+
+/* The pills of a review: a tint with the text in the foreground colour, since
+ * amber and teal on their own tint are hard to read at this size. */
+.wf-review-badge--warning,
+.wf-review-badge--ok,
+.wf-review-badge--neutral {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wf-review-badge--warning {
+  background: hsl(var(--chart-5) / 0.2);
+}
+
+.wf-review-badge--ok {
+  background: hsl(var(--success) / 0.22);
+}
+
+.wf-review-badge--neutral {
+  background: hsl(var(--muted));
+}
+
+/* ── The list ────────────────────────────────────── */
+.wf-review-row__date {
+  white-space: nowrap;
+}
+
+.wf-review-row__step span {
+  display: block;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-reviews__table th:last-child,
+.wf-review-row__action {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ── The dialog ──────────────────────────────────── */
+.wf-review-dialog {
+  max-width: 760px;
+}
+
+.wf-review__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 var(--gap-md);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+/* What a model wrote, as plain text: line breaks kept, long lines wrapped. */
+.wf-review__text {
+  max-height: min(32dvh, 300px);
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / 0.5);
+  color: hsl(var(--foreground));
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wf-review__text:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.wf-review__gone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px dashed hsl(var(--border));
+  border-radius: var(--radius);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+}
+
+.wf-review__how {
+  margin: var(--gap-md) 0 0;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.wf-review__how code {
+  color: hsl(var(--foreground));
+  font-family: var(--font-mono);
+}
+
+.wf-review__confirm {
+  margin: var(--gap-md) 0 0;
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--destructive) / 0.4);
+  border-radius: var(--radius);
+  background: hsl(var(--destructive) / 0.08);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+/* The decisions stay in sight under a long answer and its steps: they stick to
+ * the bottom of the card, which is what scrolls, with what must be read before
+ * a click (a refusal of the server, the question before an answer is deleted).
+ * The offsets are the padding of .modal-card at each width. */
+.wf-review-dialog {
+  --wf-review-pad: 32px;
+}
+
+.wf-review__decide {
+  /* Holds the margins of its alerts, so its background covers them. */
+  display: flow-root;
+  position: sticky;
+  bottom: calc(-1 * var(--wf-review-pad));
+  margin-bottom: calc(-1 * var(--wf-review-pad));
+  padding-bottom: var(--wf-review-pad);
+  background: hsl(var(--card));
+}
+
+@media (max-width: 768px) {
+  .wf-review-dialog {
+    --wf-review-pad: 24px;
+  }
+
+  /* Refresh goes up beside the title and the filter takes a line of its own,
+   * so its four states fit without scrolling sideways. */
+  .wf-reviews__tools {
+    display: contents;
+  }
+
+  .wf-reviews__heading {
+    order: 1;
+    flex: 1 1 auto;
+  }
+
+  .wf-reviews__tools > .btn {
+    order: 2;
+  }
+
+  .wf-reviews__tools > .panel__tabs {
+    order: 3;
+    flex: 1 1 100%;
+  }
+
+  .wf-reviews__tools .panel__tab {
+    flex: 1 1 0;
+    padding: 0 6px;
+  }
+
+  /* A held answer becomes a block: each cell on its line, its heading in front. */
+  .wf-reviews__table,
+  .wf-reviews__table tbody,
+  .wf-reviews__table tr,
+  .wf-reviews__table td {
+    display: block;
+  }
+
+  .wf-reviews__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .wf-reviews__table tbody tr {
+    padding: 10px 0;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  .wf-reviews__table tbody tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .wf-reviews__table tbody td {
+    padding: 2px 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .wf-reviews__table td[data-label]::before {
+    content: attr(data-label);
+    display: inline-block;
+    width: 6.5rem;
+    color: hsl(var(--muted-foreground));
+    font-size: var(--font-size-xs);
+  }
+
+  .wf-review-row__step span {
+    display: inline;
+    white-space: normal;
+  }
+
+  .wf-reviews__table td.wf-review-row__action {
+    width: auto;
+    padding-top: 8px;
+    text-align: left;
+  }
+
+  .wf-review-dialog .confirm-modal__footer {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .wf-review-dialog {
+    --wf-review-pad: 20px;
+  }
+}

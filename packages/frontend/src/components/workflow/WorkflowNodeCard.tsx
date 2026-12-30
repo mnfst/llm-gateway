@@ -8,6 +8,7 @@ import {
 import type { AvailableModel, CustomProviderData } from '../../services/api.js';
 import {
   NODE_KIND_LABELS,
+  nodeLabel,
   nodeSummary,
   stepBlocked,
   stepHeld,
@@ -34,6 +35,10 @@ interface Props {
   item: LayoutItem;
   selected: boolean;
   issues: number;
+  /** True when the guardrail or the decision model of the step left the account. */
+  gone?: boolean;
+  /** Something worth knowing about the step that does not keep the workflow from running. */
+  warning?: string;
   traced: boolean;
   step?: WorkflowTraceStep;
   /** The run `step` belongs to: it tells a request held for review from a refused one. */
@@ -52,17 +57,28 @@ const KIND_ICONS: Record<Exclude<WorkflowNodeType, 'inference'>, () => JSX.Eleme
   block: () => <IconBlock size={18} />,
 };
 
-function nodeTitle(node: WorkflowNode): string {
-  return node.label || NODE_KIND_LABELS[node.type];
-}
-
 /** The step's name and, under it, what it does in a few words. */
-const NodeText: Component<{ node: WorkflowNode; models: AvailableModel[] }> = (props) => (
+const NodeText: Component<Pick<Props, 'node' | 'models' | 'gone'>> = (props) => (
   <span class="wf-node__text">
-    <span class="wf-node__title">{nodeTitle(props.node)}</span>
-    <span class="wf-node__summary">{nodeSummary(props.node, props.models)}</span>
+    <span class="wf-node__title">{nodeLabel(props.node)}</span>
+    <span class="wf-node__summary" classList={{ 'wf-node__summary--gone': props.gone }}>
+      {nodeSummary(props.node, props.models, props.gone)}
+    </span>
   </span>
 );
+
+/** The step as a screen reader says it: its kind, its name, what it does, how it stands. */
+function spokenLabel(props: Props): string {
+  const parts = [
+    `${NODE_KIND_LABELS[props.node.type]} step: ${nodeLabel(props.node)}`,
+    nodeSummary(props.node, props.models, props.gone),
+  ];
+  if (props.issues > 0) parts.push('needs attention');
+  else if (props.warning) parts.push(props.warning);
+  const outcome = stepOutcome(props.step, props.steps);
+  if (outcome) parts.push(`in this run: ${outcome}`);
+  return parts.join(', ');
+}
 
 /** The dots connectors attach to: one in, one per output. */
 const NodeHandles: Component<{ node: WorkflowNode }> = (props) => (
@@ -82,13 +98,20 @@ const NodeHandles: Component<{ node: WorkflowNode }> = (props) => (
 );
 
 /** What needs attention on a step, or how it went in the run being shown. */
-const NodeStatus: Component<Pick<Props, 'issues' | 'traced' | 'step' | 'steps'>> = (props) => {
+const NodeStatus: Component<Pick<Props, 'issues' | 'warning' | 'traced' | 'step' | 'steps'>> = (
+  props,
+) => {
   const warned = () => stepWarned(props.step, props.steps);
   const blocked = () => stepBlocked(props.step, props.steps);
   return (
     <>
       <Show when={props.issues > 0 && !props.traced}>
         <span class="wf-node__badge wf-node__badge--issue" title="Needs attention">
+          <IconAlert size={11} />
+        </span>
+      </Show>
+      <Show when={props.issues === 0 && props.warning && !props.traced}>
+        <span class="wf-node__badge wf-node__badge--note" title={props.warning}>
           <IconAlert size={11} />
         </span>
       </Show>
@@ -151,7 +174,9 @@ const WorkflowNodeCard: Component<Props> = (props) => {
         height: `${props.item.height}px`,
       }}
       aria-pressed={props.selected}
-      aria-label={`${NODE_KIND_LABELS[props.node.type]}: ${nodeTitle(props.node)}`}
+      aria-label={spokenLabel(props)}
+      // Named in full so that closing the settings can hand the focus back to the step.
+      tabindex={0}
       data-node-id={props.node.id}
       onClick={(event) => {
         event.stopPropagation();
@@ -159,10 +184,11 @@ const WorkflowNodeCard: Component<Props> = (props) => {
       }}
     >
       <span class="wf-node__tile">{tile()}</span>
-      <NodeText node={props.node} models={props.models} />
+      <NodeText node={props.node} models={props.models} gone={props.gone} />
       <NodeHandles node={props.node} />
       <NodeStatus
         issues={props.issues}
+        warning={props.warning}
         traced={props.traced}
         step={props.step}
         steps={props.steps}

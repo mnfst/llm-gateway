@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { dialog, inDialog, mocks, renderPage, resetMocks, type, vercel } from './guardrails.mocks';
 
 vi.mock('@solidjs/meta', async () => (await import('./guardrails.mocks')).metaMock());
+vi.mock('@solidjs/router', async () => (await import('./guardrails.mocks')).routerMock());
 vi.mock('../../src/services/api/guardrails.js', async () =>
   (await import('./guardrails.mocks')).apiMock(),
 );
@@ -114,7 +115,7 @@ describe('Decision models page: remove', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Decisions' }));
     expect(inDialog().getByRole('heading', { name: 'Remove decision model' })).toBeDefined();
     expect(
-      inDialog().getByText(/A decision model that a key's workflow still uses cannot be removed/),
+      inDialog().getByText('Decisions will be removed from your account. This cannot be undone.'),
     ).toBeDefined();
     mocks.remove.mockRejectedValueOnce(null);
     fireEvent.click(inDialog().getByRole('button', { name: 'Remove' }));

@@ -15,6 +15,7 @@ import {
 } from './guardrails.mocks';
 
 vi.mock('@solidjs/meta', async () => (await import('./guardrails.mocks')).metaMock());
+vi.mock('@solidjs/router', async () => (await import('./guardrails.mocks')).routerMock());
 vi.mock('../../src/services/api/guardrails.js', async () =>
   (await import('./guardrails.mocks')).apiMock(),
 );

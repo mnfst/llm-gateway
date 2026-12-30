@@ -1,10 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import type { WorkflowRunRecord, WorkflowRunResult, WorkflowTraceStep } from 'manifest-shared';
-import WorkflowRuns from '../../../src/components/workflow/WorkflowRuns';
+
+vi.mock('@solidjs/router', () => ({
+  A: (props: { href: string; class?: string; children?: unknown }) => (
+    <a href={props.href} class={props.class}>
+      {props.children as never}
+    </a>
+  ),
+}));
+
+import WorkflowRuns, { RUNS_SHOWN } from '../../../src/components/workflow/WorkflowRuns';
 
 const onSelect = vi.fn();
 const onRefresh = vi.fn();
+const onOpenRequest = vi.fn();
 const step = (over: Partial<WorkflowTraceStep>): WorkflowTraceStep => ({
   nodeId: 'n',
   type: 'decision',
@@ -52,14 +62,30 @@ const RUNS = [
     usage: { calls: 1, inputTokens: 1, outputTokens: 1, costUsd: 0.0002 },
   }),
 ];
-const mount = (runs: WorkflowRunRecord[] = RUNS, selectedId: string | null = null) =>
+interface Extra {
+  loading?: boolean;
+  error?: unknown;
+  enabled?: boolean;
+  stepIds?: string[];
+}
+const mount = (
+  runs: WorkflowRunRecord[] = RUNS,
+  selectedId: string | null = null,
+  extra: Extra = {},
+) =>
   render(() => (
     <WorkflowRuns
       runs={runs}
+      loading={extra.loading ?? false}
+      error={extra.error}
+      enabled={extra.enabled ?? true}
       models={[]}
       selectedId={selectedId}
+      stepIds={new Set(extra.stepIds ?? ['n'])}
+      requestsHref="/keys/demo/requests"
       onSelect={onSelect}
       onRefresh={onRefresh}
+      onOpenRequest={onOpenRequest}
     />
   ));
 const rows = () => [...document.querySelectorAll<HTMLElement>('.wf-run')];
@@ -71,12 +97,54 @@ const statusOf = (row: HTMLElement) => row.querySelector<HTMLElement>('.status-b
 beforeEach(() => vi.clearAllMocks());
 
 describe('WorkflowRuns', () => {
-  it('says so when no request has gone through the workflow', () => {
+  it('says so when no request has gone through a workflow that is on', () => {
     mount([]);
-    expect(screen.getByText(/No request has gone through this workflow yet/)).toBeDefined();
+    expect(
+      screen.getByText(
+        'No request has gone through this workflow yet. Send one with this key to see it here.',
+      ),
+    ).toBeDefined();
     expect(rows()).toHaveLength(0);
+    // Nothing to filter yet.
+    expect(screen.queryByRole('radiogroup')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('says to switch the workflow on first when it is off', () => {
+    mount([], null, { enabled: false });
+    expect(screen.getByText(/Switch it on, then send a request with this key/)).toBeDefined();
+  });
+
+  it('shows rows that wait while the first list loads, not "no request"', () => {
+    mount([], null, { loading: true });
+    expect(screen.queryByText(/No request has gone through/)).toBeNull();
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(screen.getByRole('region', { name: 'Recent requests' }).getAttribute('aria-busy')).toBe(
+      'true',
+    );
+  });
+
+  it('says the list could not be loaded, and tries again', () => {
+    mount([], null, { error: new Error('offline') });
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('The recent requests could not be loaded');
+    expect(alert.textContent).toContain('offline');
+    expect(screen.queryByText(/No request has gone through/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the list it has when a refresh fails', () => {
+    mount(RUNS, null, { error: new Error('offline') });
+    expect(rows()).toHaveLength(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('leads to every request of the key', () => {
+    mount();
+    const link = screen.getByRole('link', { name: 'View all requests' });
+    expect(link.getAttribute('href')).toBe('/keys/demo/requests');
   });
 
   it('reads a request held for review apart from a refused one', () => {
@@ -102,7 +170,7 @@ describe('WorkflowRuns', () => {
     expect(texts(answered)).toEqual(['Risky request?: No · 1%']);
     expect(statusOf(answered).textContent).toBe('Passed');
     expect(statusOf(answered).className).toBe('status-badge status-badge--ok');
-    expect(modelOf(answered).textContent).toBe("Key's routing");
+    expect(modelOf(answered).textContent).toBe("This key's routing");
     expect(answered.querySelector('.wf-run__duration')!.textContent).toBe('$0.00020 · 420 ms');
     expect(rows()[0]!.querySelector('.wf-run__duration')!.textContent).toBe('420 ms');
     expect(answered.querySelector('.wf-run__time')!.textContent).toMatch(
@@ -143,6 +211,14 @@ describe('WorkflowRuns', () => {
     expect(modelOf(silent!).textContent).toBe('—');
   });
 
+  it('says in words that the answer of the model was not sent', () => {
+    mount([run('unsent', [start, model], { outcome: 'error', error: 'answer_check_failed' })]);
+    expect(statusOf(rows()[0]!).textContent).toBe('Answer not sent');
+    expect(modelOf(rows()[0]!).textContent).toBe(
+      'The answer could not be checked, so it was not sent.',
+    );
+  });
+
   it('falls back on the branch a step took, or on nothing', () => {
     const taken = step({ type: 'condition', label: 'Private?', output: 'true' });
     const silent = step({ type: 'condition', label: 'Private?', output: null });
@@ -166,7 +242,8 @@ describe('WorkflowRuns', () => {
   it('selects a request to light its path, and lets go of it', () => {
     mount(RUNS, 'held');
     const [held, refused] = rows();
-    expect(held!.getAttribute('aria-selected')).toBe('true');
+    expect(held!.getAttribute('aria-expanded')).toBe('true');
+    expect(refused!.getAttribute('aria-expanded')).toBe('false');
     expect(held!.className).toContain('msg-row--selected');
     expect(refused!.className).not.toContain('msg-row--selected');
     fireEvent.click(refused!);

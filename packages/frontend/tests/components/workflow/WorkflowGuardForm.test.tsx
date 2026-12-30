@@ -22,15 +22,11 @@ import {
 } from '../../../src/components/workflow/WorkflowGuardForm';
 
 const onChange = vi.fn();
-const onPickModel = vi.fn();
 const mount = (node: Partial<WorkflowGuardNode> = {}, onAnswer = false) =>
   render(() => (
     <WorkflowGuardForm
       node={{ ...createGuardNode('g'), ...node }}
       onAnswer={onAnswer}
-      models={[]}
-      customProviders={[]}
-      onPickModel={onPickModel}
       onChange={onChange}
     />
   ));
@@ -39,45 +35,57 @@ const connected = (provider: GuardrailProviderId) => ({
 });
 const actions = () => screen.queryByRole('radiogroup', { name: 'Action' });
 const message = () => screen.queryByLabelText('Answer sent to the caller');
-const terms = () => screen.queryByLabelText('Names and words of your own');
-const aiSwitch = () => screen.queryByRole('switch', { name: 'Find names with a model' });
+/** The settings of the checks the gateway once ran by itself: patterns, words, a detection model. */
+const ownChecks = () => [
+  screen.queryByText('Look for'),
+  screen.queryByLabelText('Names and words of your own'),
+  screen.queryByRole('switch'),
+  screen.queryByRole('checkbox'),
+  screen.queryByRole('button', { name: /Choose a model/ }),
+];
 
 beforeEach(() => vi.clearAllMocks());
 
 describe('WorkflowGuardForm: which settings show', () => {
-  it('shows everything for the built-in patterns before the model', () => {
+  it('asks for a guardrail and an action before the model, and has no check of its own', async () => {
     mount();
+    expect(await screen.findByRole('radio', { name: /^Personal data/ })).toBeDefined();
+    expect(screen.getByRole('radiogroup', { name: 'Guardrail' })).toBeDefined();
     expect(actions()).not.toBeNull();
-    expect(screen.getByText('Look for')).toBeDefined();
-    expect(terms()).not.toBeNull();
-    expect(aiSwitch()).not.toBeNull();
+    expect(screen.getByText(/replaced with a placeholder such as \[EMAIL_1\]/)).toBeDefined();
     expect(message()).toBeNull();
+    expect(ownChecks()).toEqual([null, null, null, null, null]);
   });
 
-  it('can only block after the model, and finds no names with a model there', () => {
+  it.each([
+    ['redact', /It cannot be put back in the answer/],
+    ['block', /stopped as soon as one value is found/],
+  ] as const)('explains what %s does', (action, hint) => {
+    mount({ ...connected('presidio'), action });
+    expect(screen.getByText(hint)).toBeDefined();
+    expect(message() !== null).toBe(action === 'block');
+  });
+
+  it('can only block after the model, with or without a guardrail', () => {
     mount({ action: 'block', message: 'Held back' }, true);
     expect(actions()).toBeNull();
     expect(screen.getByText(/The answer is stopped when this guardrail flags it/)).toBeDefined();
     expect((message() as HTMLTextAreaElement).value).toBe('Held back');
-    expect(screen.getByText('Look for')).toBeDefined();
-    expect(terms()).not.toBeNull();
-    expect(aiSwitch()).toBeNull();
+    expect(ownChecks()).toEqual([null, null, null, null, null]);
   });
 
-  it('can only block with a verdict, and hides the built-in settings', () => {
+  it('can only block with a verdict', () => {
     mount({ ...connected('llama_guard'), action: 'block' });
     expect(actions()).toBeNull();
     expect(screen.getByText(/The request is stopped when this guardrail flags it/)).toBeDefined();
     expect(message()).not.toBeNull();
-    expect(screen.queryByText('Look for')).toBeNull();
-    expect(terms()).toBeNull();
-    expect(aiSwitch()).toBeNull();
+    expect(ownChecks()).toEqual([null, null, null, null, null]);
   });
 
   it('keeps the actions with a guardrail that finds values, until it reads the answer', () => {
     const { unmount } = mount(connected('presidio'));
     expect(actions()).not.toBeNull();
-    expect(screen.queryByText('Look for')).toBeNull();
+    expect(ownChecks()).toEqual([null, null, null, null, null]);
     unmount();
     mount({ ...connected('presidio'), action: 'block' }, true);
     expect(actions()).toBeNull();
@@ -96,52 +104,10 @@ describe('WorkflowGuardForm: edits', () => {
 
   it('changes the action and the message', () => {
     mount({ action: 'block' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Redact' }));
     expect(onChange).toHaveBeenLastCalledWith({ action: 'redact' });
     fireEvent.input(message()!, { target: { value: 'No' } });
     expect(onChange).toHaveBeenLastCalledWith({ message: 'No' });
-  });
-
-  it('switches detectors on and off, in the order of the list', () => {
-    mount({ detectors: ['phone'] });
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Email/ }));
-    expect(onChange).toHaveBeenLastCalledWith({ detectors: ['email', 'phone'] });
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Phone/ }));
-    expect(onChange).toHaveBeenLastCalledWith({ detectors: [] });
-  });
-
-  it('reads one word per line, without duplicates or single characters', () => {
-    mount();
-    fireEvent.change(terms()!, { target: { value: ' Jane Cooper \n\nx\njane cooper\nBluebird' } });
-    expect(onChange).toHaveBeenLastCalledWith({ terms: ['Jane Cooper', 'Bluebird'] });
-  });
-
-  it('switches the detection model on with safe defaults', () => {
-    mount();
-    fireEvent.click(aiSwitch()!);
-    expect(onChange.mock.calls[0]![0].ai).toMatchObject({
-      route: null,
-      kinds: ['person'],
-      onError: 'block',
-    });
-  });
-
-  it('edits the detection model, and switches it off', () => {
-    const ai = {
-      route: null,
-      kinds: ['address' as const],
-      timeoutMs: 900,
-      onError: 'block' as const,
-    };
-    mount({ ai });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'People' }));
-    expect(onChange).toHaveBeenLastCalledWith({ ai: { ...ai, kinds: ['person', 'address'] } });
-    fireEvent.click(screen.getByRole('radio', { name: 'Go on without it' }));
-    expect(onChange).toHaveBeenLastCalledWith({ ai: { ...ai, onError: 'continue' } });
-    fireEvent.click(screen.getByRole('button', { name: /Choose a model/ }));
-    expect(onPickModel).toHaveBeenCalledOnce();
-    fireEvent.click(aiSwitch()!);
-    expect(onChange).toHaveBeenLastCalledWith({ ai: null });
   });
 });
 

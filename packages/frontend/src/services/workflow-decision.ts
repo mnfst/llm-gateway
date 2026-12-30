@@ -42,7 +42,22 @@ export function decisionOutputs(
   return outputs;
 }
 
+/** The options a yes or no question becomes: its two answers, so their branches stay. */
+const YES_NO_CHOICES: WorkflowDecisionChoice[] = [
+  { value: 'yes', description: '' },
+  { value: 'no', description: '' },
+];
+
+/**
+ * Another type of answer. A question that had no options starts with "yes"
+ * and "no", so what its branches led to stays connected; a branch keeps its
+ * steps whenever the other type has one of the same name.
+ */
 export function withKind(node: WorkflowDecisionNode, kind: WorkflowDecisionKind): DecisionPatch {
+  if (kind === 'choice' && node.choices.length === 0) {
+    const choices = YES_NO_CHOICES.map((choice) => ({ ...choice }));
+    return { kind, choices, outputs: decisionOutputs(node, { ...node, kind, choices }) };
+  }
   return { kind, outputs: decisionOutputs(node, { ...node, kind }) };
 }
 
@@ -116,9 +131,8 @@ export function decisionModelOverride(text: string, own: string): string | null 
   return model === '' || model === own ? null : model;
 }
 
-/** A time limit typed in the form, kept inside what a step accepts. Null for no number. */
-export function decisionTimeout(value: number): number | null {
+/** A time limit in milliseconds kept between two bounds. Null for no number. */
+export function clampTimeout(value: number, min: number, max: number): number | null {
   if (!Number.isFinite(value) || value <= 0) return null;
-  const { timeoutMin, timeoutMax } = WORKFLOW_DECISION_LIMITS;
-  return Math.round(Math.min(timeoutMax, Math.max(timeoutMin, value)));
+  return Math.round(Math.min(max, Math.max(min, value)));
 }

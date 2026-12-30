@@ -135,7 +135,7 @@ describe('RequestDrawer', () => {
             label: 'Mask personal data',
             phase: 'request',
             output: 'next',
-            detail: { found: 2, action: 'mask' },
+            detail: { guardrail: 'presidio', flagged: true, found: 2, action: 'mask' },
             durationMs: 4,
           },
           {
@@ -194,7 +194,7 @@ describe('RequestDrawer', () => {
       '',
       'After the model',
     ]);
-    expect(cell(rows[1], 'kind')).toBe('Guardrail · Built-in patterns');
+    expect(cell(rows[1], 'kind')).toBe('Guardrail · Presidio');
     expect(cell(rows[1], 'outcome')).toBe('2 masked');
     expect(cell(rows[2], 'outcome')).toBe('no');
     expect(rows[2].classList.contains('wf-steps__row--warn')).toBe(true);

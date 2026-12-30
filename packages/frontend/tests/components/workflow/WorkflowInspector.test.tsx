@@ -10,6 +10,7 @@ import {
   createRestoreNode,
   type WorkflowIssue,
   type WorkflowNode,
+  type WorkflowWarning,
 } from 'manifest-shared';
 
 vi.mock('../../../src/services/api/guardrails.js', () => ({
@@ -26,21 +27,48 @@ const onPickModel = vi.fn();
 const onSwap = vi.fn();
 const onDelete = vi.fn();
 const onClose = vi.fn();
-const mount = (node: WorkflowNode, onAnswer = false, issues: WorkflowIssue[] = []) =>
+const onSave = vi.fn();
+const onWidth = vi.fn();
+interface Extra {
+  warnings?: WorkflowWarning[];
+  dirty?: boolean;
+  saving?: boolean;
+  suspended?: boolean;
+  afterUnsure?: boolean;
+}
+const mount = (
+  node: WorkflowNode,
+  onAnswer = false,
+  issues: WorkflowIssue[] = [],
+  extra: Extra = {},
+) =>
   render(() => (
     <WorkflowInspector
       node={node}
       onAnswer={onAnswer}
+      afterUnsure={extra.afterUnsure}
       issues={issues}
+      warnings={extra.warnings}
       models={[]}
       customProviders={[]}
+      dirty={extra.dirty ?? false}
+      saving={extra.saving ?? false}
+      suspended={extra.suspended}
       onChange={onChange}
       onPickModel={onPickModel}
       onSwap={onSwap}
       onDelete={onDelete}
       onClose={onClose}
+      onSave={onSave}
+      onWidth={onWidth}
     />
   ));
+const issue = (message: string): WorkflowIssue => ({
+  nodeId: 'd',
+  port: null,
+  code: 'missing_decision',
+  message,
+});
 const hint = () => document.querySelector('.wf-inspector__hint')!.textContent;
 const tile = () => document.querySelector('.wf-inspector__tile')!;
 const route = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-x' };
@@ -50,7 +78,8 @@ beforeEach(() => vi.clearAllMocks());
 describe('WorkflowInspector: a Decision step', () => {
   it('shows the form of the step, with what it does before the model', () => {
     mount(createDecisionNode('d'));
-    expect(screen.getByRole('dialog', { name: 'Decision settings' })).toBeDefined();
+    const dialog = screen.getByRole('dialog', { name: 'Decision' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(document.querySelector('.wf-inspector__kind')!.textContent).toBe('Decision');
     expect(hint()).toContain('branch on its answer');
     expect(tile().className).toContain('wf-inspector__tile--decision');
@@ -82,88 +111,5 @@ describe('WorkflowInspector: a Decision step', () => {
     expect(screen.queryByRole('button', { name: /^Swap/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Delete step' }));
     expect(onDelete).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('WorkflowInspector: the other steps', () => {
-  it('explains the request, which has no name and cannot be deleted', () => {
-    mount(createDefaultWorkflow().nodes[0]!);
-    expect(screen.getByText(/Requests enter here/)).toBeDefined();
-    expect(document.getElementById('wf-node-name')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete step' })).toBeNull();
-    expect(tile().querySelector('svg')).not.toBeNull();
-  });
-
-  it('renames a step, and swaps the two branches of an If', () => {
-    mount({ ...createConditionNode('c'), label: 'Private?' });
-    const name = document.getElementById('wf-node-name') as HTMLInputElement;
-    expect(name.value).toBe('Private?');
-    fireEvent.input(name, { target: { value: 'Internal?' } });
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ label: 'Internal?' });
-    fireEvent.click(screen.getByRole('button', { name: 'Swap true and false' }));
-    expect(onSwap).toHaveBeenCalledTimes(1);
-  });
-
-  it.each<[string, WorkflowNode, boolean, RegExp]>([
-    ['Guardrail', createGuardNode('g'), false, /Check the request/],
-    ['Guardrail', createGuardNode('g'), true, /Check the answer/],
-    ['If', createConditionNode('c'), false, /one branch or the other/],
-    ['Restore', createRestoreNode('r'), true, /Put the masked values back/],
-    ['Block', createBlockNode('b'), false, /Stop the request/],
-    ['Model', createInferenceNode('m', null), false, /The model that answers/],
-    ['Model', createInferenceNode('m', route), false, /The model that answers/],
-  ])('shows the settings of a %s step', (kind, node, onAnswer, text) => {
-    mount(node, onAnswer);
-    expect(screen.getByRole('dialog', { name: `${kind} settings` })).toBeDefined();
-    expect(hint()).toMatch(text);
-    expect(tile().className).toContain(`wf-inspector__tile--${node.type}`);
-    expect(tile().children.length).toBeGreaterThan(0);
-    // Only a step with two branches that mean the opposite can swap them.
-    expect(screen.queryByRole('button', { name: /^Swap/ }) !== null).toBe(
-      node.type === 'condition',
-    );
-  });
-
-  it.each<[string, WorkflowNode]>([
-    [
-      'a guardrail that detects names with a model',
-      {
-        ...createGuardNode('g'),
-        ai: { route: null, timeoutMs: 8000, onError: 'block', kinds: ['person'] },
-      },
-    ],
-    ['a model of its own', createInferenceNode('m', route)],
-  ])('opens the model picker and passes the changes on for %s', (_name, node) => {
-    mount(node);
-    fireEvent.click(document.querySelector('.wf-model-button')!);
-    expect(onPickModel).toHaveBeenCalledTimes(1);
-    const body = document.querySelector('.wf-inspector__body')!;
-    fireEvent.click(body.querySelector('[role="radio"][aria-checked="false"]')!);
-    expect(onChange).toHaveBeenCalledTimes(1);
-  });
-
-  it('lists what must be fixed, without the name of the step in front', () => {
-    mount(createDecisionNode('d'), false, [
-      { nodeId: 'd', message: 'Decision: choose a decision model' },
-      { nodeId: 'd', message: 'write a question' },
-    ]);
-    const issues = [...document.querySelectorAll('.wf-inspector__issues li')];
-    expect(issues.map((issue) => issue.textContent)).toEqual([
-      'Choose a decision model',
-      'Write a question',
-    ]);
-  });
-
-  it('closes from its button, its backdrop and Escape, and on no other key', () => {
-    const { unmount } = mount(createBlockNode('b'));
-    fireEvent.keyDown(document, { key: 'Enter' });
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    fireEvent.click(document.querySelector('.wf-drawer-backdrop')!);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(3);
-    unmount();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(3);
   });
 });

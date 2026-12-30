@@ -16,11 +16,12 @@ import {
   ANSWER_GUARD_HINT,
   NODE_KIND_HINTS,
   NODE_KIND_LABELS,
+  CONNECTION_GONE,
+  branchActionLabel,
   conditionSummary,
-  formatMs,
-  formatRunTime,
   guardSummary,
   nodeKindHint,
+  nodeLabel,
   nodeSummary,
   routeModelLabel,
 } from '../../src/services/workflow-display';
@@ -77,30 +78,26 @@ describe('conditionSummary', () => {
 });
 
 describe('guardSummary', () => {
-  it('lists what the built-in patterns look for, three names at most', () => {
-    expect(guardSummary(guard())).toBe('Mask emails, phones, cards +1');
-    expect(guardSummary(guard({ detectors: ['secret'], action: 'block' }))).toBe(
-      'Block on secrets',
-    );
-    const ai = { route: null, timeoutMs: 1, onError: 'block' as const };
-    expect(
-      guardSummary(
-        guard({
-          detectors: ['ssn'],
-          terms: ['Jane', 'Bluebird'],
-          ai: { ...ai, kinds: ['person'] },
-          action: 'redact',
-        }),
-      ),
-    ).toBe('Remove SSNs, 2 listed, names (AI)');
-    expect(guardSummary(guard({ detectors: [], ai: { ...ai, kinds: [] } }))).toBe(
-      'Nothing to look for yet',
-    );
+  it.each(['mask', 'redact', 'block'] as const)(
+    'asks for a guardrail while a step set to %s has none',
+    (action) => {
+      expect(guardSummary(guard({ action }))).toBe('Choose a guardrail');
+    },
+  );
+
+  it('reads nothing of what an older draft looked for by itself', () => {
+    const older = {
+      ...guard(),
+      detectors: ['email', 'phone'],
+      terms: ['Jane'],
+      ai: { kinds: ['person'] },
+    };
+    expect(guardSummary(older as WorkflowGuardNode)).toBe('Choose a guardrail');
   });
 
   it.each<[GuardrailProviderId, WorkflowGuardNode['action'], string]>([
     ['presidio', 'mask', 'Presidio · masks what it finds'],
-    ['presidio', 'redact', 'Presidio · removes what it finds'],
+    ['presidio', 'redact', 'Presidio · redacts what it finds'],
     ['presidio', 'block', 'Presidio · blocks what it finds'],
     ['llama_guard', 'block', 'Llama Guard · blocks what it flags'],
   ])('names a connected %s that is set to %s', (provider, action, text) => {
@@ -137,20 +134,28 @@ describe('routeModelLabel and nodeSummary', () => {
   });
 });
 
-describe('formatMs and formatRunTime', () => {
-  it('switches to seconds from one second on', () => {
-    expect(formatMs(0)).toBe('0 ms');
-    expect(formatMs(41.6)).toBe('42 ms');
-    expect(formatMs(999)).toBe('999 ms');
-    expect(formatMs(1000)).toBe('1.0 s');
-    expect(formatMs(12_340)).toBe('12.3 s');
+describe('names', () => {
+  it('names a step after its label, else after its kind', () => {
+    expect(nodeLabel(createBlockNode('b'))).toBe(createBlockNode('b').label);
+    expect(nodeLabel({ ...createBlockNode('b'), label: '' })).toBe('Block');
+    expect(NODE_KIND_LABELS.restore).toBe('Restore data');
   });
 
-  it('shows the time for today, and the day before it otherwise', () => {
-    const now = new Date(2026, 11, 28, 21, 0, 0);
-    expect(formatRunTime(new Date(2026, 11, 28, 9, 5, 7).toISOString(), now)).toBe('09:05:07');
-    expect(formatRunTime(new Date(2026, 11, 27, 0, 5, 7).toISOString(), now)).toBe('Dec 27, 00:05');
-    expect(formatRunTime('not a date', now)).toBe('');
-    expect(formatRunTime(new Date().toISOString())).toMatch(/^\d\d:\d\d:\d\d$/);
+  it('says a step lost its connection before anything else', () => {
+    expect(nodeSummary(connected('presidio', 'mask'), [], true)).toBe(CONNECTION_GONE);
+    expect(CONNECTION_GONE).toBe('No longer connected');
+  });
+
+  it('says in full what the "+" of a branch does', () => {
+    const condition = { ...createConditionNode('c'), label: 'Private?' };
+    const model = { ...createInferenceNode('m', null), label: 'Model' };
+    const flow = { ...createDefaultWorkflow(), nodes: [condition, model] };
+    const yes = { nodeId: 'c', port: 'true' };
+    expect(branchActionLabel(flow, yes)).toBe('Add a step on the "true" branch of Private?');
+    expect(branchActionLabel(flow, yes, false)).toBe('Change the "true" branch of Private?');
+    const next = { nodeId: 'm', port: 'next' };
+    expect(branchActionLabel(flow, next)).toBe('Add a step after Model');
+    expect(branchActionLabel(flow, next, false)).toBe('Change what follows Model');
+    expect(branchActionLabel(flow, { nodeId: 'gone', port: 'next' })).toBe('Add a step here');
   });
 });

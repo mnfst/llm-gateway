@@ -1,7 +1,13 @@
-import { For, Show, createMemo, createSignal, type Component } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup, onMount, type Component } from 'solid-js';
 import type { WorkflowDefinition, WorkflowTestResult } from 'manifest-shared';
 import type { AvailableModel } from '../../services/api.js';
-import { formatMs, runSummary, stepsCost } from '../../services/workflow-display.js';
+import { formatMs, runSummary, stepsCost } from '../../services/workflow-run-display.js';
+import {
+  hasTagConditions,
+  testableHeaders,
+  testableMarks,
+  type TestMark,
+} from '../../services/workflow-test-inputs.js';
 import { IconClose, IconPlay } from './icons.js';
 
 interface Props {
@@ -9,24 +15,14 @@ interface Props {
   models: AvailableModel[];
   result: WorkflowTestResult | null;
   running: boolean;
-  onRun: (message: string, metadata: Record<string, string>) => void;
+  onRun: (
+    message: string,
+    metadata: Record<string, string>,
+    headers: Record<string, string>,
+  ) => void;
   onClose: () => void;
-}
-
-interface Mark {
-  key: string;
-  value: string;
-}
-
-/** Marks the workflow's If steps look for, offered as switches on a test request. */
-export function testableMarks(definition: WorkflowDefinition): Mark[] {
-  const marks = new Map<string, Mark>();
-  for (const node of definition.nodes) {
-    if (node.type !== 'condition' || node.source !== 'metadata' || node.key === '') continue;
-    const value = node.operator === 'exists' ? 'true' : node.value;
-    if (value !== '') marks.set(`${node.key}=${value}`, { key: node.key, value });
-  }
-  return [...marks.values()];
+  /** The height the box takes on the canvas, each time it changes. */
+  onResize?: (height: number) => void;
 }
 
 interface InputProps {
@@ -72,8 +68,11 @@ const TestResult: Component<{ result: WorkflowTestResult; models: AvailableModel
       'wf-test__result--blocked': props.result.outcome === 'blocked',
       'wf-test__result--review': props.result.outcome === 'review',
     }}
+    role="status"
   >
-    <span class="wf-test__arrow">→</span>
+    <span class="wf-test__arrow" aria-hidden="true">
+      →
+    </span>
     <span class="wf-test__summary">{runSummary(props.result, props.models)}</span>
     <Show when={stepsCost(props.result)}>
       {(cost) => <span class="wf-test__time">steps: {cost()}</span>}
@@ -126,39 +125,113 @@ const TestPreview: Component<{ result: WorkflowTestResult }> = (props) => (
   </Show>
 );
 
-interface MarksProps {
-  marks: Mark[];
-  isOn: (mark: Mark) => boolean;
-  onToggle: (mark: Mark) => void;
+interface ConditionsProps {
+  definition: WorkflowDefinition;
+  isOn: (mark: TestMark) => boolean;
+  onToggle: (mark: TestMark) => void;
+  headers: Record<string, string>;
+  onHeader: (name: string, value: string) => void;
 }
 
-/** One switch per mark an If step looks for: send it with the test request or not. */
-const TestMarks: Component<MarksProps> = (props) => (
-  <div class="wf-test__marks">
-    <For each={props.marks}>
-      {(mark) => (
-        <button
-          type="button"
-          class="wf-chip-toggle"
-          classList={{ 'wf-chip-toggle--on': props.isOn(mark) }}
-          role="switch"
-          aria-checked={props.isOn(mark)}
-          onClick={() => props.onToggle(mark)}
-        >
-          Send {mark.key}={mark.value}
-        </button>
-      )}
-    </For>
-  </div>
+/**
+ * What the If steps of the workflow look at, so a test can take each branch:
+ * a switch per metadata value, a field per header. A tag is read from the key.
+ */
+const TestConditions: Component<ConditionsProps> = (props) => {
+  const marks = createMemo(() => testableMarks(props.definition));
+  const headers = createMemo(() => testableHeaders(props.definition));
+  const tags = createMemo(() => hasTagConditions(props.definition));
+  return (
+    <Show when={marks().length > 0 || headers().length > 0 || tags()}>
+      <div class="wf-test__conditions">
+        <div class="wf-test__marks" role="group" aria-label="Sent with the test">
+          <For each={marks()}>
+            {(mark) => (
+              <button
+                type="button"
+                class="wf-chip-toggle"
+                classList={{ 'wf-chip-toggle--on': props.isOn(mark) }}
+                role="switch"
+                aria-checked={props.isOn(mark)}
+                onClick={() => props.onToggle(mark)}
+              >
+                Send {mark.key}={mark.value}
+              </button>
+            )}
+          </For>
+          <For each={headers()}>
+            {(header) => (
+              <label class="wf-test__header-field">
+                <span>{header.name} header</span>
+                <input
+                  class="modal-card__input wf-input"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck={false}
+                  maxLength={128}
+                  placeholder={header.example || 'not sent'}
+                  value={props.headers[header.name] ?? ''}
+                  onInput={(event) => props.onHeader(header.name, event.currentTarget.value)}
+                />
+              </label>
+            )}
+          </For>
+        </div>
+        <Show when={tags()}>
+          <p class="wf-test__note">
+            A condition on a key tag reads the tags this key has. A test cannot change them.
+          </p>
+        </Show>
+      </div>
+    </Show>
+  );
+};
+
+/** Tells the canvas how much room the box takes, so the flow stays in view above it. */
+function reportHeight(box: () => HTMLElement | undefined, props: Props): void {
+  onMount(() => {
+    const element = box();
+    if (typeof ResizeObserver === 'undefined' || !element) return;
+    const observer = new ResizeObserver(() => props.onResize?.(element.offsetHeight));
+    observer.observe(element);
+    onCleanup(() => observer.disconnect());
+  });
+}
+
+/** Only the headers the workflow still reads, and only those given a value. */
+function headersToSend(
+  definition: WorkflowDefinition,
+  typed: Record<string, string>,
+): Record<string, string> {
+  const read = new Set(testableHeaders(definition).map((header) => header.name));
+  const filled = Object.entries(typed).filter(
+    ([name, value]) => read.has(name) && value.trim() !== '',
+  );
+  return Object.fromEntries(filled.map(([name, value]) => [name, value.trim()]));
+}
+
+/** What a test does and does not run, and the way out of the box. */
+const TestHeader: Component<{ onClose: () => void }> = (props) => (
+  <header class="wf-test__header">
+    <span class="wf-test__title">Test the workflow</span>
+    <span class="wf-test__hint">
+      Runs the steps before the model for real. The model is not called, and the steps after it do
+      not run.
+    </span>
+    <button type="button" class="wf-icon-button" onClick={props.onClose} aria-label="Close test">
+      <IconClose size={15} />
+    </button>
+  </header>
 );
 
 /** Sends a sample message through the steps before the model and shows where it ends. */
 const WorkflowTestPanel: Component<Props> = (props) => {
+  let box: HTMLElement | undefined;
   const [message, setMessage] = createSignal('');
   const [active, setActive] = createSignal<Record<string, string>>({});
-  const marks = createMemo(() => testableMarks(props.definition));
-  const isOn = (mark: Mark) => active()[mark.key] === mark.value;
-  const toggle = (mark: Mark) => {
+  const [headers, setHeaders] = createSignal<Record<string, string>>({});
+  const isOn = (mark: TestMark) => active()[mark.key] === mark.value;
+  const toggle = (mark: TestMark) => {
     const next = { ...active() };
     if (isOn(mark)) delete next[mark.key];
     else next[mark.key] = mark.value;
@@ -166,31 +239,30 @@ const WorkflowTestPanel: Component<Props> = (props) => {
   };
   const run = () => {
     const text = message().trim();
-    if (text && !props.running) props.onRun(text, active());
+    if (!text || props.running) return;
+    props.onRun(text, active(), headersToSend(props.definition, headers()));
   };
+  reportHeight(() => box, props);
 
   return (
-    <section class="wf-test wf-overlay" aria-label="Test the workflow">
-      <header class="wf-test__header">
-        <span class="wf-test__title">Test the workflow</span>
-        <span class="wf-test__hint">Runs the steps for real, except the model that answers.</span>
-        <button
-          type="button"
-          class="wf-icon-button"
-          onClick={props.onClose}
-          aria-label="Close test"
-        >
-          <IconClose size={15} />
-        </button>
-      </header>
+    <section ref={box} class="wf-test wf-overlay" aria-label="Test the workflow">
+      <TestHeader onClose={props.onClose} />
       <TestInput message={message()} running={props.running} onInput={setMessage} onRun={run} />
-      <div class="wf-test__footer">
-        <TestMarks marks={marks()} isOn={isOn} onToggle={toggle} />
-        <Show when={props.result}>
-          {(result) => <TestResult result={result()} models={props.models} />}
-        </Show>
-      </div>
-      <Show when={props.result}>{(result) => <TestPreview result={result()} />}</Show>
+      <TestConditions
+        definition={props.definition}
+        isOn={isOn}
+        onToggle={toggle}
+        headers={headers()}
+        onHeader={(name, value) => setHeaders({ ...headers(), [name]: value })}
+      />
+      <Show when={props.result}>
+        {(result) => (
+          <>
+            <TestResult result={result()} models={props.models} />
+            <TestPreview result={result()} />
+          </>
+        )}
+      </Show>
     </section>
   );
 };

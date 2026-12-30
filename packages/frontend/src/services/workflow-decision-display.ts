@@ -8,9 +8,11 @@ import {
   type WorkflowDecisionNode,
   type WorkflowDecisionPlace,
   type WorkflowDecisionRef,
+  type WorkflowReads,
   type WorkflowTraceStep,
 } from 'manifest-shared';
 import { toPercent } from './workflow-decision.js';
+import { failureWords } from './workflow-failures.js';
 
 /** How a Decision step and what it answered read on the canvas, in its form and in a run. */
 
@@ -50,6 +52,19 @@ export function timeoutHint(place: WorkflowDecisionPlace): string {
     ? 'With no answer in time, the answer is held for review.'
     : 'With no answer in time, the step takes the unsure branch.';
 }
+
+/** What a step placed before the model reads of the request. */
+export const READS_OPTIONS: { value: WorkflowReads; label: string }[] = [
+  { value: 'conversation', label: 'The whole conversation' },
+  { value: 'latest', label: 'The last message and what follows it' },
+];
+
+export const READS_HINTS: Record<WorkflowReads, string> = {
+  conversation:
+    'Every message of the request, with its system prompt. Earlier turns are read again on each request.',
+  latest:
+    'What is new since the user last wrote: their message, and what tools answered after it. Earlier turns are not read again.',
+};
 
 /** The two thresholds in one sentence: "Yes from 80%, no under 30%, unsure in between." */
 export function thresholdSentence(
@@ -106,9 +121,10 @@ function answerFate(step: WorkflowTraceStep): string {
 /** Why a step has no answer of its model to show, or null when it has one. */
 function noAnswerReason(step: WorkflowTraceStep): string | null {
   const { failed, refused, skipped } = step.detail;
-  if (typeof failed === 'string') return `Could not answer (${failed.replace(/_/g, ' ')})`;
+  if (typeof failed === 'string') return `Could not answer (${failureWords(failed)})`;
   if (refused === true) return 'Declined to answer';
   if (skipped === 'no_answer') return 'No answer to read';
+  if (skipped === 'too_long') return 'Too long to read';
   return typeof skipped === 'string' ? 'No message to read' : null;
 }
 

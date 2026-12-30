@@ -1,11 +1,12 @@
 /*
  * Guardrails (/guardrails) and Decision models (/decision-models): the
  * connections of the account, then the services that can be connected, laid
- * out like the provider pages. The connections card is `.connections-panel`
- * (routing-providers.css), the chips are `.tag-chip` (tags.css) and the
- * dialogs are in guardrail-dialogs.css. Imported by GuardrailServicesPage only.
+ * out like the provider pages. The chips are `.tag-chip` (tags.css), the
+ * connections are in guardrail-connections.css and the dialogs in
+ * guardrail-dialogs.css, which their shell imports. Imported by
+ * GuardrailServicesPage only.
  */
-@import './guardrail-dialogs.css';
+@import './guardrail-connections.css';
 
 /* The header of a provider page: no rule under it. */
 .guardrails-header {
@@ -64,55 +65,6 @@
 
 .guardrail-mark--lg .guardrail-mark__letter {
   font-size: var(--font-size-xs);
-}
-
-/* ── Connections ─────────────────────────────────── */
-.guardrails-connections {
-  margin-bottom: 0;
-  padding: 0;
-}
-
-.guardrails-connections .data-table {
-  width: 100%;
-}
-
-.guardrails-empty {
-  padding: var(--gap-lg);
-  color: hsl(var(--muted-foreground));
-  font-size: var(--font-size-sm);
-  text-align: center;
-}
-
-.guardrails-empty p {
-  margin: var(--gap-xs) 0 0;
-}
-
-.guardrails-empty__title {
-  color: hsl(var(--foreground));
-  font-weight: 500;
-}
-
-.guardrail-row__name {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 500;
-}
-
-/* Two classes: a cell of the table has its own colour. */
-.guardrails-connections .guardrail-row__muted {
-  color: hsl(var(--muted-foreground));
-}
-
-.guardrail-row__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--gap-sm);
-}
-
-.guardrail-row__actions .btn {
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
 }
 
 /* ── Catalogue ───────────────────────────────────── */

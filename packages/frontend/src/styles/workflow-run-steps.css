@@ -128,3 +128,61 @@
   border-top: 1px solid hsl(var(--border));
   color: hsl(var(--destructive));
 }
+
+.wf-steps__note {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid hsl(var(--border));
+  color: hsl(var(--muted-foreground));
+  line-height: 1.45;
+}
+
+/* A narrow panel: each step on two lines, its result under its name. */
+@media (max-width: 767px) {
+  .wf-steps__row {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 7px 12px;
+  }
+
+  .wf-steps__stage {
+    display: none;
+  }
+
+  .wf-steps__row--stage .wf-steps__stage {
+    display: block;
+    grid-column: 1 / -1;
+    margin-bottom: 2px;
+  }
+
+  .wf-steps__num {
+    grid-column: 1;
+    grid-row: span 3;
+    align-self: start;
+  }
+
+  .wf-steps__row--stage .wf-steps__num {
+    grid-row: 2 / span 3;
+  }
+
+  .wf-steps__name,
+  .wf-steps__kind,
+  .wf-steps__outcome {
+    grid-column: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .wf-steps__time {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .wf-steps__row--stage .wf-steps__time {
+    grid-row: 2;
+  }
+
+  .wf-steps__head {
+    flex-wrap: wrap;
+  }
+}

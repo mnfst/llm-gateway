@@ -1,46 +1,50 @@
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-  type Component,
-  type JSX,
-} from 'solid-js';
-import type { WorkflowDefinition, WorkflowIssue, WorkflowTraceStep } from 'manifest-shared';
+import { For, Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
+import type {
+  WorkflowDefinition,
+  WorkflowIssue,
+  WorkflowTraceStep,
+  WorkflowWarning,
+} from 'manifest-shared';
 import type { AvailableModel, CustomProviderData } from '../../services/api.js';
+import type { WorkflowConnections } from '../../services/workflow-connections.js';
+import { branchActionLabel } from '../../services/workflow-display.js';
 import {
   addableTypes,
+  atStepLimit,
+  canDisconnect,
   connectableNodes,
   type AddableNodeType,
   type PortRef,
 } from '../../services/workflow-graph.js';
 import type { WorkflowHighlight, WorkflowLayout } from '../../services/workflow-layout.js';
-import { createCanvasView } from './canvas-view.js';
+import { coveredWidth, keepInView, openRequestedBranch, type OpenMenu } from './canvas-follow.js';
+import { createCanvasView, type CanvasView } from './canvas-view.js';
+import WorkflowCanvasControls from './WorkflowCanvasControls.js';
 import WorkflowAddMenu from './WorkflowAddMenu.js';
 import WorkflowEdges from './WorkflowEdges.js';
 import WorkflowItem from './WorkflowItem.js';
-import { IconFit, IconMinus, IconPlus } from './icons.js';
 
 interface Props {
   definition: WorkflowDefinition;
   layout: WorkflowLayout;
   selectedId: string | null;
   issues: WorkflowIssue[];
+  warnings: WorkflowWarning[];
+  connections: WorkflowConnections;
   highlight: WorkflowHighlight;
   steps: WorkflowTraceStep[];
   models: AvailableModel[];
   customProviders: CustomProviderData[];
-  /** Width covered by the side panel, so the flow is centred in what stays visible. */
-  insetRight: number;
+  /** Width of the side panel, 0 when it is closed. It sits at the right edge of the window. */
+  panelWidth: number;
   /** Height covered at the bottom by the test box or its button. */
   insetBottom: number;
+  /** An open branch whose menu must open: set by the "To finish" bar. A new object each time. */
+  openBranch?: PortRef | null;
   onSelect: (id: string | null) => void;
   onAdd: (at: PortRef, type: AddableNodeType) => void;
   onConnect: (at: PortRef, targetId: string) => void;
+  onDisconnect: (at: PortRef) => void;
   children?: JSX.Element;
 }
 
@@ -48,43 +52,75 @@ interface MenuState {
   at: PortRef;
   x: number;
   y: number;
+  /** Height of the canvas when the menu opened. */
+  canvasHeight: number;
 }
-
-/** Opens the add-step menu for a branch, next to a point of the flow. */
-type OpenMenu = (at: PortRef, flowX: number, flowY: number) => void;
-type CanvasView = ReturnType<typeof createCanvasView>;
 
 const MENU_WIDTH = 288;
 
+/** A menu next to a point of the canvas, kept inside its left and right edges. */
+function menuAt(
+  at: PortRef,
+  point: { x: number; y: number },
+  viewport: HTMLElement | undefined,
+): MenuState {
+  const maxX = Math.max(8, (viewport?.clientWidth ?? MENU_WIDTH) - MENU_WIDTH - 8);
+  return {
+    at,
+    x: Math.min(maxX, Math.max(8, point.x)),
+    y: Math.max(8, point.y),
+    canvasHeight: viewport?.clientHeight ?? 0,
+  };
+}
+
+/** True when a branch has something to offer: a step to add, a step to go to, or a cut. */
+function branchHasChoices(definition: WorkflowDefinition, at: PortRef): boolean {
+  return (
+    addableTypes(definition, at).length > 0 ||
+    connectableNodes(definition, at).length > 0 ||
+    canDisconnect(definition, at)
+  );
+}
+
+/** The size of the flow, and where the view has moved and scaled it. */
+function stageStyle(layout: WorkflowLayout, view: CanvasView): JSX.CSSProperties {
+  const pan = view.pan();
+  return {
+    width: `${layout.width}px`,
+    height: `${layout.height}px`,
+    transform: `translate(${pan.x}px, ${pan.y}px) scale(${view.zoom()})`,
+  };
+}
+
+/** The bands behind the steps: before the model, the model, its answer. */
+const CanvasZones: Component<{ layout: WorkflowLayout }> = (props) => (
+  <For each={props.layout.zones}>
+    {(zone) => (
+      <div
+        class={`wf-zone wf-zone--${zone.id}`}
+        style={{ left: `${zone.x}px`, width: `${zone.width}px` }}
+      >
+        <span class="wf-zone__label">{zone.label}</span>
+      </div>
+    )}
+  </For>
+);
+
 /** The flow itself, moved and scaled by the view: connectors and everything placed on it. */
 const CanvasStage: Component<Props & { view: CanvasView; onOpenMenu: OpenMenu }> = (props) => {
+  const label = (at: PortRef) =>
+    branchActionLabel(props.definition, at, addableTypes(props.definition, at).length > 0);
   // Keyed by id so a step keeps its element (and only new steps animate in).
   const itemIds = createMemo(() => props.layout.items.map((item) => item.id));
   const itemById = (id: string) => props.layout.items.find((item) => item.id === id);
-  const pan = () => props.view.pan();
   return (
-    <div
-      class="wf-stage"
-      style={{
-        width: `${props.layout.width}px`,
-        height: `${props.layout.height}px`,
-        transform: `translate(${pan().x}px, ${pan().y}px) scale(${props.view.zoom()})`,
-      }}
-    >
-      <For each={props.layout.zones}>
-        {(zone) => (
-          <div
-            class={`wf-zone wf-zone--${zone.id}`}
-            style={{ left: `${zone.x}px`, width: `${zone.width}px` }}
-          >
-            <span class="wf-zone__label">{zone.label}</span>
-          </div>
-        )}
-      </For>
+    <div class="wf-stage" style={stageStyle(props.layout, props.view)}>
+      <CanvasZones layout={props.layout} />
       <WorkflowEdges
         layout={props.layout}
         traced={props.highlight.edges}
-        canInsert={(at) => addableTypes(props.definition, at).length > 0}
+        canInsert={(at) => branchHasChoices(props.definition, at)}
+        insertLabel={label}
         onInsert={(at, edge) => props.onOpenMenu(at, edge.mid.x + 16, edge.mid.y + 12)}
       />
       <For each={itemIds()}>
@@ -96,11 +132,14 @@ const CanvasStage: Component<Props & { view: CanvasView; onOpenMenu: OpenMenu }>
                 definition={props.definition}
                 selectedId={props.selectedId}
                 issues={props.issues}
+                warnings={props.warnings}
+                connections={props.connections}
                 highlight={props.highlight}
                 steps={props.steps}
                 models={props.models}
                 customProviders={props.customProviders}
                 onSelect={props.onSelect}
+                addLabel={label}
                 onOpenAdd={(at, target) =>
                   props.onOpenMenu(at, target.x, target.y + target.height + 8)
                 }
@@ -113,108 +152,76 @@ const CanvasStage: Component<Props & { view: CanvasView; onOpenMenu: OpenMenu }>
   );
 };
 
-const CanvasControls: Component<{ view: CanvasView }> = (props) => (
-  <div class="wf-controls wf-overlay">
-    <button
-      type="button"
-      onClick={() => props.view.zoomBy(1 / 1.2)}
-      aria-label="Zoom out"
-      title="Zoom out"
-    >
-      <IconMinus size={14} />
-    </button>
-    <button
-      type="button"
-      onClick={() => props.view.zoomBy(1.2)}
-      aria-label="Zoom in"
-      title="Zoom in"
-    >
-      <IconPlus size={14} />
-    </button>
-    <button type="button" onClick={props.view.fit} aria-label="Fit to view" title="Fit to view">
-      <IconFit size={14} />
-    </button>
-  </div>
-);
-
-/** Keeps the flow in view: on mount, on resize, and when its shape or the selection changes. */
-function keepInView(props: Props, view: CanvasView, viewport: () => HTMLElement | undefined) {
-  const revealSelected = () => {
-    const item = props.layout.items.find((candidate) => candidate.id === props.selectedId);
-    if (item) view.reveal(item);
-  };
-  onMount(() => {
-    view.fit();
-    const element = viewport();
-    if (typeof ResizeObserver === 'undefined' || !element) return;
-    const observer = new ResizeObserver(() => view.fit());
-    observer.observe(element);
-    onCleanup(() => observer.disconnect());
-  });
-  // The flow is laid out automatically, so re-centre whenever its shape changes.
-  createEffect(
-    on(
-      () => [props.layout.width, props.layout.height, props.insetBottom],
-      () => {
-        view.fit();
-        revealSelected();
-      },
-      { defer: true },
-    ),
-  );
-  // The side panel covers the right of the canvas: keep the selected step in view.
-  createEffect(on(() => [props.selectedId, props.insetRight], revealSelected, { defer: true }));
+interface MenuProps extends Props {
+  state: MenuState;
+  onClose: () => void;
 }
+
+/** The menu of one branch, wired to the changes it can make. */
+const BranchMenu: Component<MenuProps> = (props) => {
+  /** Runs a choice on the branch the menu was opened for, then closes it. */
+  const choose = (act: (at: PortRef) => void) => {
+    act(props.state.at);
+    props.onClose();
+  };
+  return (
+    <WorkflowAddMenu
+      x={props.state.x}
+      y={props.state.y}
+      canvasHeight={props.state.canvasHeight}
+      types={addableTypes(props.definition, props.state.at)}
+      targets={connectableNodes(props.definition, props.state.at)}
+      canDisconnect={canDisconnect(props.definition, props.state.at)}
+      full={atStepLimit(props.definition)}
+      models={props.models}
+      onPick={(type) => choose((at) => props.onAdd(at, type))}
+      onConnect={(id) => choose((at) => props.onConnect(at, id))}
+      onDisconnect={() => choose(props.onDisconnect)}
+      onClose={props.onClose}
+    />
+  );
+};
 
 /** The canvas: steps laid out left to right, connectors, and floating panels. */
 const WorkflowCanvas: Component<Props> = (props) => {
   let viewport: HTMLDivElement | undefined;
   const [menu, setMenu] = createSignal<MenuState | null>(null);
+  const [resized, setResized] = createSignal(0);
+  /** What the side panel covers of the canvas, measured again when either changes size. */
+  const insetRight = () => {
+    resized();
+    return coveredWidth(props.panelWidth, viewport);
+  };
   const view = createCanvasView({
     viewport: () => viewport,
     content: () => props.layout,
-    insetRight: () => props.insetRight,
+    insetRight,
     insetBottom: () => props.insetBottom,
     onBackgroundClick: () => props.onSelect(null),
   });
-  keepInView(props, view, () => viewport);
-
-  const openMenu: OpenMenu = (at, flowX, flowY) => {
-    const point = view.toScreen(flowX, flowY);
-    const maxX = Math.max(8, (viewport?.clientWidth ?? MENU_WIDTH) - MENU_WIDTH - 8);
-    setMenu({ at, x: Math.min(maxX, Math.max(8, point.x)), y: Math.max(8, point.y) });
-  };
-  /** Runs a menu choice on the branch the menu was opened for, then closes it. */
-  const choose = (act: (at: PortRef) => void) => {
-    const state = menu();
-    if (state) act(state.at);
-    setMenu(null);
-  };
+  const openMenu: OpenMenu = (at, flowX, flowY) =>
+    setMenu(menuAt(at, view.toScreen(flowX, flowY), viewport));
+  keepInView(
+    props,
+    view,
+    () => viewport,
+    () => setResized((count) => count + 1),
+  );
+  openRequestedBranch(props, view, openMenu);
 
   return (
     <div
       ref={viewport}
       class="wf-canvas"
       classList={{ 'wf-canvas--dragging': view.dragging() }}
-      style={{ '--wf-inset-right': `${props.insetRight}px` }}
+      style={{ '--wf-inset-right': `${insetRight()}px` }}
       {...view.handlers}
     >
       <CanvasStage {...props} view={view} onOpenMenu={openMenu} />
       <Show when={menu()}>
-        {(state) => (
-          <WorkflowAddMenu
-            x={state().x}
-            y={state().y}
-            types={addableTypes(props.definition, state().at)}
-            connectable={connectableNodes(props.definition)}
-            models={props.models}
-            onPick={(type) => choose((at) => props.onAdd(at, type))}
-            onConnect={(id) => choose((at) => props.onConnect(at, id))}
-            onClose={() => setMenu(null)}
-          />
-        )}
+        {(state) => <BranchMenu {...props} state={state()} onClose={() => setMenu(null)} />}
       </Show>
-      <CanvasControls view={view} />
+      <WorkflowCanvasControls view={view} />
       {props.children}
     </div>
   );

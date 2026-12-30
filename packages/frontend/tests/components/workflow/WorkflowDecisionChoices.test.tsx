@@ -121,4 +121,13 @@ describe('WorkflowDecisionChoices: the confidence', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ minConfidence: 0.75 });
     expect(screen.getByLabelText('Take "unsure" under 75% confidence')).toBeDefined();
   });
+
+  it('says what happens with a model that gives no confidence', () => {
+    mount();
+    expect(
+      screen.getByText(
+        /A model that gives no confidence counts as unsure, unless the minimum is 0\.$/,
+      ),
+    ).toBeDefined();
+  });
 });

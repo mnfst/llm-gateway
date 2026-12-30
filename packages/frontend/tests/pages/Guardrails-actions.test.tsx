@@ -13,6 +13,7 @@ import {
 } from './guardrails.mocks';
 
 vi.mock('@solidjs/meta', async () => (await import('./guardrails.mocks')).metaMock());
+vi.mock('@solidjs/router', async () => (await import('./guardrails.mocks')).routerMock());
 vi.mock('../../src/services/api/guardrails.js', async () =>
   (await import('./guardrails.mocks')).apiMock(),
 );
@@ -191,7 +192,7 @@ describe('Guardrails page: remove', () => {
     expect(rows().getByText('Injection shield')).toBeDefined();
   });
 
-  it("shows the server's refusal when a workflow still uses it", async () => {
+  it("shows the server's refusal when a workflow started to use it since the list was read", async () => {
     await open();
     mocks.remove.mockRejectedValueOnce(new Error('The workflow of key "support" still uses it'));
     fireEvent.click(confirm());

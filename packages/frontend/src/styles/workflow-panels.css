@@ -5,6 +5,10 @@
   position: absolute;
   z-index: var(--z-dropdown);
   width: 288px;
+  /* Never taller than the canvas: a long menu scrolls. */
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border: 1px solid hsl(var(--border));
   border-radius: 14px;
@@ -81,4 +85,27 @@
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.wf-menu__note {
+  margin: 0;
+  padding: 6px 8px;
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+}
+
+.wf-menu__divider {
+  height: 1px;
+  margin: 6px 0;
+  background: hsl(var(--border));
+}
+
+.wf-menu__tile--plain {
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-templates__menu {
+  max-height: min(70vh, 520px);
 }

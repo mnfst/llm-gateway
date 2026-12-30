@@ -91,7 +91,7 @@ export interface GuardrailSection {
 const DECISION_SECTION = {
   title: 'Supported decision model providers',
   description:
-    'They all answer the same typed questions. Vercel AI Gateway gives the models of many labs with one key.',
+    'They all answer the same kinds of question. Vercel AI Gateway gives the models of many labs with one key.',
 };
 
 /** The sections of a page: one per guardrail category, or the decision models alone. */
@@ -180,4 +180,25 @@ export function guardrailConnectedCount(
   provider: GuardrailProviderId,
 ): number {
   return connections.filter((connection) => connection.provider === provider).length;
+}
+
+/** Whether a connection has what its service needs to be called. */
+export type GuardrailConnectionStatus = 'active' | 'key_missing';
+
+export const GUARDRAIL_STATUS_LABELS: Record<GuardrailConnectionStatus, string> = {
+  active: 'Active',
+  key_missing: 'Key missing',
+};
+
+/** A service that needs a key cannot be called without one: the row says so. */
+export function guardrailConnectionStatus(
+  connection: GuardrailConnection,
+): GuardrailConnectionStatus {
+  const needsKey = GUARDRAIL_PROVIDER_BY_ID[connection.provider].apiKey === 'required';
+  return needsKey && !connection.has_api_key ? 'key_missing' : 'active';
+}
+
+/** The keys whose workflow uses a connection. An older server does not say: none are listed. */
+export function guardrailUsedBy(connection: GuardrailConnection): string[] {
+  return connection.used_by ?? [];
 }

@@ -18,10 +18,12 @@ import {
 import { listGuardrails } from '../../services/api/guardrails.js';
 import { guardrailFieldSuggestions } from '../../services/decision-display.js';
 import { guardrailConnectionsOfKind } from '../../services/guardrail-display.js';
-import { decisionModelOverride, decisionTimeout } from '../../services/workflow-decision.js';
+import { connectionGone } from '../../services/workflow-connections.js';
+import { decisionModelOverride } from '../../services/workflow-decision.js';
 import { timeoutHint } from '../../services/workflow-decision-display.js';
 import HeaderComboBox from '../HeaderComboBox.jsx';
-import { Field } from './WorkflowFields.js';
+import { Field, radioKeyDown, radioTabIndex } from './WorkflowFields.js';
+import WorkflowTimeLimit from './WorkflowTimeLimit.js';
 import '../../styles/routing-header-tiers.css';
 import '../../styles/workflow-guardrail.css';
 
@@ -81,28 +83,6 @@ const DecisionModel: Component<ModelProps> = (props) => {
   );
 };
 
-/** How long the step waits for the answer. */
-const DecisionTimeout: Component<Pick<ModelProps, 'decision' | 'onChange'> & { hint: string }> = (
-  props,
-) => (
-  <Field label="Wait at most (milliseconds)" for="wf-decision-timeout" hint={props.hint}>
-    <input
-      id="wf-decision-timeout"
-      class="modal-card__input wf-input"
-      type="number"
-      min={WORKFLOW_DECISION_LIMITS.timeoutMin}
-      max={WORKFLOW_DECISION_LIMITS.timeoutMax}
-      step="100"
-      value={props.decision.timeoutMs}
-      onChange={(event) => {
-        const timeoutMs = decisionTimeout(Number(event.currentTarget.value));
-        if (timeoutMs === null) event.currentTarget.value = String(props.decision.timeoutMs);
-        else props.onChange({ ...props.decision, timeoutMs });
-      }}
-    />
-  </Field>
-);
-
 interface ListProps {
   /** Undefined while the list loads, null when it could not be read. */
   connections: GuardrailConnection[] | null | undefined;
@@ -116,16 +96,27 @@ const DecisionConnections: Component<ListProps> = (props) => (
     label="Decision model"
     hint="Connect Jev, GPT-6 Luna, Gemini Decision and others on the Decision models page."
   >
+    <Show when={connectionGone(props.selected, props.connections)}>
+      <p class="wf-field__hint wf-field__hint--warn" role="alert">
+        The decision model of this step is no longer connected. Choose another one.
+      </p>
+    </Show>
     <div class="wf-guardrails" role="radiogroup" aria-label="Decision model">
       <For each={props.connections ?? []}>
-        {(connection) => (
+        {(connection, index) => (
           <button
             type="button"
             role="radio"
             class="wf-guardrail"
             classList={{ 'wf-guardrail--on': props.selected === connection.id }}
             aria-checked={props.selected === connection.id}
+            tabindex={radioTabIndex(
+              props.selected === connection.id,
+              index(),
+              props.connections!.some((candidate) => candidate.id === props.selected),
+            )}
             onClick={() => props.onPick(connection)}
+            onKeyDown={radioKeyDown}
           >
             <span class="wf-guardrail__name">{connection.name}</span>
             <span class="wf-guardrail__meta">
@@ -184,10 +175,13 @@ const WorkflowDecisionPicker: Component<Props> = (props) => {
         {(decision) => (
           <>
             <DecisionModel decision={decision()} connection={current()} onChange={change} />
-            <DecisionTimeout
-              decision={decision()}
+            <WorkflowTimeLimit
+              id="wf-decision-timeout"
+              valueMs={decision().timeoutMs}
+              minMs={WORKFLOW_DECISION_LIMITS.timeoutMin}
+              maxMs={WORKFLOW_DECISION_LIMITS.timeoutMax}
               hint={timeoutHint(props.node.place)}
-              onChange={change}
+              onChange={(timeoutMs) => change({ ...decision(), timeoutMs })}
             />
           </>
         )}

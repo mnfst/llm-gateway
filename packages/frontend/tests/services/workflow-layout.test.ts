@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   createBlockNode,
+  createConditionNode,
   createDecisionWorkflow,
   createDefaultWorkflow,
+  createInferenceNode,
   createMaskingWorkflow,
+  startNode,
+  workflow,
   type WorkflowDefinition,
   type WorkflowRunResult,
 } from 'manifest-shared';
@@ -49,6 +53,17 @@ describe('layoutWorkflow', () => {
     expect(layout.width).toBe(end!.x + END_W + CANVAS_PAD);
     expect(layout.height).toBe(CANVAS_PAD * 2 + ZONE_HEAD + NODE_H);
     expect(layout.edges.map((edge) => edge.id)).toEqual(['request:next', 'model:next']);
+  });
+
+  it('says the middle zone also holds the Block steps that sit in it', () => {
+    const refusing = workflow([
+      startNode('gate'),
+      { ...createConditionNode('gate'), outputs: { true: 'refuse', false: 'model' } },
+      createBlockNode('refuse'),
+      createInferenceNode('model', null),
+    ]);
+    const zone = layoutWorkflow(refusing).zones.find((z) => z.id === 'model');
+    expect(zone?.label).toBe('Model or block');
   });
 
   it('shows the zone after the model once a step runs on the answer', () => {

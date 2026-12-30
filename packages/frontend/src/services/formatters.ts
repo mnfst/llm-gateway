@@ -105,7 +105,8 @@ const ERROR_CLASS_LABELS: Record<string, string> = {
   subscription_credentials_unusable: 'Subscription credentials',
   limit_exceeded: 'Limit exceeded',
   plan_request_limit_exceeded: 'Plan request limit',
-  guardrail_blocked: 'Blocked by a guardrail',
+  guardrail_blocked: 'Stopped by the workflow',
+  workflow_failed: 'Workflow could not run',
   internal: 'Internal error',
 };
 

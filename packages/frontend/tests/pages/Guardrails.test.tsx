@@ -21,6 +21,7 @@ import {
 } from './guardrails.mocks';
 
 vi.mock('@solidjs/meta', async () => (await import('./guardrails.mocks')).metaMock());
+vi.mock('@solidjs/router', async () => (await import('./guardrails.mocks')).routerMock());
 vi.mock('../../src/services/api/guardrails.js', async () =>
   (await import('./guardrails.mocks')).apiMock(),
 );
@@ -139,7 +140,7 @@ describe('Guardrails page', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Connection', 'Guardrail', 'Category', 'Actions']);
+    ).toEqual(['Connection', 'Guardrail', 'Category', 'Status', 'Used by', 'Actions']);
     const rows = within(table).getAllByRole('row').slice(1);
     // A decision model is on its own page, a service this dashboard does not know is nowhere.
     expect(rows).toHaveLength(2);
@@ -147,6 +148,8 @@ describe('Guardrails page', () => {
     expect(first.getByText('Personal data')).toBeDefined();
     expect(rows[0]!.textContent).toContain('Presidio · Microsoft');
     expect(first.getByText('Data protection')).toBeDefined();
+    expect(first.getByText('Active')).toBeDefined();
+    expect(first.getByText('Not used')).toBeDefined();
     expect(rows[0]!.querySelector('.guardrail-mark')!.textContent).toBe('P');
     expect((rows[0]!.querySelector('.guardrail-mark') as HTMLElement).style.width).toBe('20px');
     expect(first.getByRole('button', { name: 'Test Personal data' })).toBeDefined();

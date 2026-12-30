@@ -2,6 +2,8 @@ import { createSignal, type Accessor, type Setter } from 'solid-js';
 
 const ZOOM_MIN = 0.45;
 const ZOOM_MAX = 1.5;
+/** A long flow is never shrunk under this to fit: its text would be too small to read. */
+const FIT_MIN = 0.9;
 const FIT_MARGIN = 32;
 const REVEAL_MARGIN = 28;
 
@@ -48,20 +50,40 @@ function visibleArea(options: ViewOptions): Size {
   return { width: Math.max(area.width - options.insetRight(), 240), height: area.height };
 }
 
-/** Zoom and offset that show the whole content, centred. */
+/**
+ * Zoom and offset that show the content centred: all of it when it fits at a
+ * readable size, else its start, and the rest is reached by moving the canvas.
+ */
 function fitted(area: Size, content: Size): { zoom: number; pan: Point } {
   const scale = Math.min(
     1,
     (area.width - FIT_MARGIN * 2) / content.width,
     (area.height - FIT_MARGIN * 2) / content.height,
   );
-  const zoom = Math.max(ZOOM_MIN, scale);
+  const zoom = Math.max(FIT_MIN, scale);
   return {
     zoom,
     pan: {
       x: Math.max(FIT_MARGIN / 2, (area.width - content.width * zoom) / 2),
       y: Math.max(FIT_MARGIN / 2, (area.height - content.height * zoom) / 2),
     },
+  };
+}
+
+/** The offset that keeps the middle of the visible area still while the zoom changes. */
+function panAround(area: Size, pan: Point, ratio: number): Point {
+  const cx = area.width / 2;
+  const cy = area.height / 2;
+  return { x: cx - (cx - pan.x) * ratio, y: cy - (cy - pan.y) * ratio };
+}
+
+/** How far to move the flow so that one of its boxes sits inside the visible area. */
+function revealMove(box: Point & Size, pan: Point, zoom: number, area: Size): Point {
+  const left = pan.x + box.x * zoom;
+  const top = pan.y + box.y * zoom;
+  return {
+    x: shift(left, left + box.width * zoom, area.width),
+    y: shift(top, top + box.height * zoom, area.height),
   };
 }
 
@@ -95,6 +117,8 @@ function createDrag(
   return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp };
 }
 
+export type CanvasView = ReturnType<typeof createCanvasView>;
+
 /** Pan, zoom and fit-to-view state of the canvas. */
 export function createCanvasView(options: ViewOptions) {
   const [pan, setPan] = createSignal<Point>({ x: 0, y: 0 });
@@ -108,23 +132,15 @@ export function createCanvasView(options: ViewOptions) {
   };
 
   const zoomBy = (factor: number) => {
-    const area = visibleArea(options);
     const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom() * factor));
-    const ratio = next / zoom();
-    const cx = area.width / 2;
-    const cy = area.height / 2;
-    setPan({ x: cx - (cx - pan().x) * ratio, y: cy - (cy - pan().y) * ratio });
+    setPan(panAround(visibleArea(options), pan(), next / zoom()));
     setZoom(next);
   };
 
   /** Pans just enough to bring a box of the flow out from under the side panel. */
   const reveal = (box: Point & Size) => {
-    const area = visibleArea(options);
-    const left = pan().x + box.x * zoom();
-    const top = pan().y + box.y * zoom();
-    const dx = shift(left, left + box.width * zoom(), area.width);
-    const dy = shift(top, top + box.height * zoom(), area.height);
-    if (dx !== 0 || dy !== 0) setPan({ x: pan().x + dx, y: pan().y + dy });
+    const move = revealMove(box, pan(), zoom(), visibleArea(options));
+    if (move.x !== 0 || move.y !== 0) setPan({ x: pan().x + move.x, y: pan().y + move.y });
   };
 
   const onWheel = (event: WheelEvent) => {

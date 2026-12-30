@@ -1,0 +1,166 @@
+/* ── Workflow canvas: the fields of the step drawer ─────────────────────────── */
+
+.wf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wf-field__label {
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.wf-field__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wf-field__hint {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.wf-input--area {
+  height: auto;
+  min-height: 76px;
+  padding: 8px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.wf-range {
+  width: 100%;
+  accent-color: hsl(var(--primary));
+}
+
+.wf-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wf-pair__equals {
+  color: hsl(var(--muted-foreground));
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.wf-segmented {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: hsl(var(--muted));
+}
+
+.wf-segmented__option {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: hsl(var(--muted-foreground));
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.wf-segmented__option:hover {
+  color: hsl(var(--foreground));
+}
+
+.wf-segmented__option--active {
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.wf-model-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--input));
+  border-radius: 11px;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: var(--font-family);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.wf-model-button:hover {
+  border-color: hsl(var(--foreground) / 0.35);
+  box-shadow: var(--shadow-sm);
+}
+
+.wf-model-button--empty {
+  border-style: dashed;
+  border-color: hsl(var(--warning) / 0.7);
+  background: hsl(var(--warning) / 0.07);
+}
+
+.wf-model-button__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-model-button__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wf-model-button__name {
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-model-button__meta {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.35;
+}
+
+.wf-model-button__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+/* A value the form corrected, or one it cannot take. */
+.wf-field__hint--warn {
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+
+.wf-segmented__option:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}

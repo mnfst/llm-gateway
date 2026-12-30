@@ -11,7 +11,7 @@ import {
   choiceNameProblem,
   decisionModelOverride,
   decisionOutputs,
-  decisionTimeout,
+  clampTimeout,
   fromPercent,
   nextChoiceName,
   normalizeChoiceName,
@@ -75,7 +75,17 @@ describe('decisionOutputs', () => {
 
 describe('withKind and withChoices', () => {
   it('changes the kind and the branches together', () => {
-    expect(withKind(wired, 'choice')).toEqual({ kind: 'choice', outputs: { unsure: 'review' } });
+    // Two options named after the branches the step had: nothing they led to is lost.
+    expect(withKind(wired, 'choice')).toEqual({
+      kind: 'choice',
+      choices: options('yes', 'no'),
+      outputs: { yes: 'block', no: 'model', unsure: 'review' },
+    });
+    const listed = decision({ choices: options('billing'), outputs: wired.outputs });
+    expect(withKind(listed, 'choice')).toEqual({
+      kind: 'choice',
+      outputs: { billing: null, unsure: 'review' },
+    });
     const choice = decision({
       kind: 'choice',
       choices: options('a'),
@@ -164,10 +174,11 @@ describe('model and time limit', () => {
   });
 
   it('keeps a time limit inside what a step accepts', () => {
-    expect(decisionTimeout(2500.4)).toBe(2500);
-    expect(decisionTimeout(1)).toBe(WORKFLOW_DECISION_LIMITS.timeoutMin);
-    expect(decisionTimeout(1e9)).toBe(WORKFLOW_DECISION_LIMITS.timeoutMax);
-    expect(decisionTimeout(0)).toBeNull();
-    expect(decisionTimeout(Number.NaN)).toBeNull();
+    const { timeoutMin: min, timeoutMax: max } = WORKFLOW_DECISION_LIMITS;
+    expect(clampTimeout(2500.4, min, max)).toBe(2500);
+    expect(clampTimeout(1, min, max)).toBe(min);
+    expect(clampTimeout(1e9, min, max)).toBe(max);
+    expect(clampTimeout(0, min, max)).toBeNull();
+    expect(clampTimeout(Number.NaN, min, max)).toBeNull();
   });
 });

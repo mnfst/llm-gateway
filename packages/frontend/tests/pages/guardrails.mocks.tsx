@@ -23,6 +23,28 @@ export const apiMock = () => ({
   deleteGuardrail: (...args: unknown[]) => mocks.remove(...args),
   testGuardrail: (...args: unknown[]) => mocks.test(...args),
 });
+/** A link of the router, as a plain anchor: the pages are rendered without a router. */
+export const routerMock = () => ({
+  A: (props: {
+    href: string;
+    class?: string;
+    title?: string;
+    onClick?: () => void;
+    children?: unknown;
+  }) => (
+    <a
+      href={props.href}
+      class={props.class}
+      title={props.title}
+      onClick={(event) => {
+        event.preventDefault();
+        props.onClick?.();
+      }}
+    >
+      {props.children as never}
+    </a>
+  ),
+});
 export const toastMock = () => ({
   toast: { success: (message: string) => mocks.toastSuccess(message), error: vi.fn() },
 });
@@ -38,6 +60,7 @@ export const connection = (over: Partial<GuardrailConnection> = {}): GuardrailCo
   name: 'Personal data',
   settings: { baseUrl: 'http://presidio:5002', language: 'fr', scoreThreshold: '0.7' },
   has_api_key: false,
+  used_by: [],
   created_at: '2026-12-28T00:00:00.000Z',
   updated_at: '2026-12-28T00:00:00.000Z',
   ...over,

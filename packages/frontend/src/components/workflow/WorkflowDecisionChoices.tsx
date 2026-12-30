@@ -34,6 +34,17 @@ interface RowProps {
   onRemove: () => void;
 }
 
+/** Why the name of an option cannot be kept, under its row. */
+const ChoiceProblem: Component<{ reason: string | null }> = (props) => (
+  <Show when={props.reason}>
+    {(reason) => (
+      <p class="wf-field__hint wf-choice__problem" role="alert">
+        {reason()}
+      </p>
+    )}
+  </Show>
+);
+
 /**
  * One option: its name, which is also the name of its branch, and what it
  * means for the model. A name that cannot be kept stays in the field with the
@@ -81,13 +92,7 @@ const ChoiceRow: Component<RowProps> = (props) => {
       >
         <IconClose size={14} />
       </button>
-      <Show when={problem()}>
-        {(reason) => (
-          <p class="wf-field__hint wf-choice__problem" role="alert">
-            {reason()}
-          </p>
-        )}
-      </Show>
+      <ChoiceProblem reason={problem()} />
     </li>
   );
 };
@@ -144,7 +149,7 @@ const MinConfidence: Component<Props> = (props) => {
     <Field
       label={`Take "unsure" under ${percent()}% confidence`}
       for="wf-decision-confidence"
-      hint="How sure the model must be of the option it picked. Under it, the request takes the unsure branch."
+      hint="How sure the model must be of the option it picked. Under it, the request takes the unsure branch. A model that gives no confidence counts as unsure, unless the minimum is 0."
     >
       <input
         id="wf-decision-confidence"

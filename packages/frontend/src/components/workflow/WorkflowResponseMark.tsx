@@ -24,7 +24,7 @@ function cleanValue(raw: string): string {
   return raw.replace(/[^\x20-\x7E]/g, '').slice(0, 128);
 }
 
-/** Key and value of the mark. An emptied field goes back to what it held. */
+/** Key and value of the metadata. An emptied field goes back to what it held. */
 const MarkInputs: Component<{ mark: Mark; onSet: (key: string, value: string) => void }> = (
   props,
 ) => (
@@ -32,7 +32,7 @@ const MarkInputs: Component<{ mark: Mark; onSet: (key: string, value: string) =>
     <input
       class="modal-card__input wf-input"
       type="text"
-      aria-label="Mark key"
+      aria-label="Metadata key"
       autocomplete="off"
       spellcheck={false}
       value={props.mark[0]}
@@ -46,7 +46,7 @@ const MarkInputs: Component<{ mark: Mark; onSet: (key: string, value: string) =>
     <input
       class="modal-card__input wf-input"
       type="text"
-      aria-label="Mark value"
+      aria-label="Metadata value"
       autocomplete="off"
       spellcheck={false}
       value={props.mark[1]}
@@ -63,20 +63,20 @@ const MarkHint: Component<{ mark: Mark | undefined }> = (props) => (
   <p class="wf-field__hint">
     <Show
       when={props.mark}
-      fallback="Adds a label to every response from this model. Your app sends it back on the next turn, and an If step routes the conversation here again."
+      fallback="Adds metadata to every answer of this model. Your app sends it back with the next message, and an If step that reads it sends the conversation here again."
     >
       {(mark) => (
         <>
-          Every response from this model carries <code>metadata.{mark()[0]}</code> in its body and a{' '}
-          <code>{workflowMetadataHeader(mark()[0])}</code> header. Send it back on the next turn,
-          and add an If step that reads it to route the conversation here again.
+          Every answer of this model carries <code>metadata.{mark()[0]}</code> in its body and a{' '}
+          <code>{workflowMetadataHeader(mark()[0])}</code> header. Send it back with the next
+          message, and add an If step that reads this metadata to send the conversation here again.
         </>
       )}
     </Show>
   </p>
 );
 
-/** The mark a model adds to its responses, which keeps a conversation on it. */
+/** The metadata a model adds to its answers, which keeps a conversation on it. */
 export const ResponseMark: Component<Props> = (props) => {
   const mark = () => Object.entries(props.node.metadata)[0] as Mark | undefined;
   const setMark = (key: string, value: string) => props.onChange({ metadata: { [key]: value } });

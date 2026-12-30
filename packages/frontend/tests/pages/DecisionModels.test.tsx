@@ -19,6 +19,7 @@ import {
 } from './guardrails.mocks';
 
 vi.mock('@solidjs/meta', async () => (await import('./guardrails.mocks')).metaMock());
+vi.mock('@solidjs/router', async () => (await import('./guardrails.mocks')).routerMock());
 vi.mock('../../src/services/api/guardrails.js', async () =>
   (await import('./guardrails.mocks')).apiMock(),
 );
@@ -36,7 +37,9 @@ describe('Decision models page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Decision models' })).toBeDefined();
     expect(document.title).toBe('Decision models - Manifest');
     expect(
-      screen.getByText(/^A decision model answers a typed question about a text/),
+      screen.getByText(
+        /^A decision model answers a question about a text, yes or no or one choice in a list/,
+      ),
     ).toBeDefined();
     expect(screen.getByText(/the Decision step of a key's workflow uses it\.$/)).toBeDefined();
     expect(screen.getByText('No decision model connected yet')).toBeDefined();
@@ -45,7 +48,7 @@ describe('Decision models page', () => {
   it('lists the decision model services, and no guardrail', async () => {
     await page([]);
     const section = screen.getByRole('region', { name: 'Supported decision model providers' });
-    expect(within(section).getByText(/^They all answer the same typed questions/)).toBeDefined();
+    expect(within(section).getByText(/^They all answer the same kinds of question/)).toBeDefined();
     expect(cards().map((item) => item.querySelector('h3')!.textContent)).toEqual(
       guardrailProvidersIn('decision').map((def) => def.name),
     );
@@ -58,7 +61,9 @@ describe('Decision models page', () => {
       within(answers)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['Yes or no', 'Choice', 'Score']);
+    ).toEqual(['Yes or no', 'Choice']);
+    // Nothing a step cannot do: no score, no image, no jargon.
+    expect(document.body.textContent).not.toMatch(/score|image|typed question/i);
     expect(screen.queryByText('Presidio')).toBeNull();
   });
 
@@ -106,7 +111,7 @@ describe('Decision models page', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Connection', 'Provider', 'Model', 'Actions']);
+    ).toEqual(['Connection', 'Provider', 'Model', 'Status', 'Used by', 'Actions']);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     expect(rows[0]!.textContent).toContain('Vercel AI Gateway · Vercel');

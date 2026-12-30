@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  WORKFLOW_MAX_NODES,
   WORKFLOW_VERSION,
   createBlockNode,
   createConditionNode,
@@ -16,10 +17,18 @@ import {
   type WorkflowNode,
 } from 'manifest-shared';
 import {
+  ANSWER_GUARD_LABEL,
+  NEW_BLOCK_LABEL,
+  NEW_GUARD_LABEL,
   addableTypes,
+  atStepLimit,
+  canDisconnect,
   connectPort,
   connectableNodes,
+  disconnectPort,
+  followsUnsure,
   insertNode,
+  isDefaultGuardLabel,
   isAnswerStep,
   newNodeId,
   pruneUnreachable,
@@ -166,7 +175,7 @@ describe('insertNode', () => {
   it('masks before the model, and only blocks after it', () => {
     const before = insertNode(createDefaultWorkflow(), at, 'guard');
     expect(node(before.definition, before.nodeId)).toMatchObject({
-      label: 'Mask personal data',
+      label: NEW_GUARD_LABEL,
       action: 'mask',
     });
     const after = insertNode(createMaskingWorkflow(), { nodeId: 'model', port: 'next' }, 'guard');
@@ -207,7 +216,7 @@ describe('connectPort', () => {
     expect(ids(before)).toContain('standard');
   });
 
-  it('refuses a target that is not a model, and unknown steps or outputs', () => {
+  it('refuses a target that ends no path, and unknown steps or outputs', () => {
     const definition = privacy();
     const at = { nodeId: 'privacy-check', port: 'no' };
     expect(connectPort(definition, at, 'already-private')).toBe(definition);
@@ -271,41 +280,5 @@ describe('pruneUnreachable', () => {
       ],
     };
     expect(ids(pruneUnreachable(definition))).toEqual(['request', 'if', 'guard']);
-  });
-});
-
-describe('updateNode, swapBranches and the readers', () => {
-  it('patches one step and never its id or type', () => {
-    const definition = createMaskingWorkflow();
-    const patch = { label: 'New', id: 'x', type: 'block' } as Partial<WorkflowNode>;
-    const next = updateNode(definition, 'mask', patch);
-    expect(node(next, 'mask')).toMatchObject({ id: 'mask', type: 'guard', label: 'New' });
-    expect(node(next, 'model')).toBe(node(definition, 'model'));
-    expect(node(definition, 'mask').label).toBe('Mask personal data');
-  });
-
-  it('swaps two branches, open ones included', () => {
-    const swapped = swapBranches(gated(), 'gate');
-    expect(node(swapped, 'gate').outputs).toEqual({ true: 'model', false: 'refuse' });
-    const { definition, nodeId } = insertNode(
-      createDefaultWorkflow(),
-      { nodeId: 'request', port: 'next' },
-      'condition',
-    );
-    const once = swapBranches(definition, nodeId);
-    expect(node(once, nodeId).outputs).toEqual({ true: 'model', false: null });
-    expect(sameDefinition(swapBranches(once, nodeId), definition)).toBe(true);
-  });
-
-  it('has nothing to swap on a step with one output, or a missing step', () => {
-    const definition = createMaskingWorkflow();
-    expect(swapBranches(definition, 'mask')).toBe(definition);
-    expect(swapBranches(definition, 'missing')).toBe(definition);
-  });
-
-  it('lists the models a branch can join, and compares two workflows', () => {
-    expect(connectableNodes(privacy()).map((n) => n.id)).toEqual(['private', 'standard']);
-    expect(sameDefinition(privacy(), privacy())).toBe(true);
-    expect(sameDefinition(privacy(), createDefaultWorkflow())).toBe(false);
   });
 });

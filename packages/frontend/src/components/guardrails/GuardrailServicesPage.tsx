@@ -47,10 +47,10 @@ const PAGE_COPY: Record<GuardrailServiceKind, PageCopy> = {
   decision: {
     title: 'Decision models - Manifest',
     description:
-      'Connect decision models that answer a typed question with a probability, then use them in the Decision steps of a workflow.',
+      'Connect decision models that answer a question about a text, then use them in the Decision steps of a workflow.',
     heading: 'Decision models',
     subtitle:
-      "A decision model answers a typed question about a text with a probability: yes or no, a choice, a score. Connect one here: the Decision step of a key's workflow uses it.",
+      "A decision model answers a question about a text, yes or no or one choice in a list, and says how sure it is. Connect one here: the Decision step of a key's workflow uses it.",
     connectedHeading: 'My decision model connections',
     emptyTitle: 'No decision model connected yet',
     loadFailed: 'Your decision models could not be loaded. Check your connection, then try again.',
@@ -77,7 +77,11 @@ const ConnectionsSkeleton: Component<{ kind: GuardrailServiceKind }> = (props) =
     <table class="data-table">
       <GuardrailConnectionHead kind={props.kind} />
       <tbody>
-        <SkeletonRows rows={2} widths={['70%', '70%', '70%', '32px']} lineHeight="2rem" />
+        <SkeletonRows
+          rows={2}
+          widths={['70%', '70%', '70%', '48px', '60%', '32px']}
+          lineHeight="2rem"
+        />
       </tbody>
     </table>
   </div>

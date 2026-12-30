@@ -39,3 +39,29 @@
 .wf-field__hint--lead {
   margin: 0 0 14px;
 }
+
+.wf-guardrail:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* A plain choice among a few: a radio mark and one line. */
+.wf-guardrail--plain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.wf-guardrail__mark {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid hsl(var(--foreground) / 0.45);
+  border-radius: 50%;
+}
+
+.wf-guardrail--on .wf-guardrail__mark {
+  border: 4px solid hsl(var(--primary));
+}

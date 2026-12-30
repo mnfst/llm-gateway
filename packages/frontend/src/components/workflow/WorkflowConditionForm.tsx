@@ -1,4 +1,4 @@
-import { Show, type Component } from 'solid-js';
+import { Match, Show, Switch, type Component } from 'solid-js';
 import {
   workflowMetadataHeader,
   type WorkflowConditionNode,
@@ -15,7 +15,20 @@ interface Props {
 const SOURCES: { value: WorkflowConditionSource; label: string }[] = [
   { value: 'metadata', label: 'Metadata' },
   { value: 'header', label: 'Header' },
+  { value: 'tag', label: 'Key tag' },
 ];
+
+const KEY_LABELS: Record<WorkflowConditionSource, string> = {
+  metadata: 'Metadata key',
+  header: 'Header name',
+  tag: 'Tag name',
+};
+
+const KEY_EXAMPLES: Record<WorkflowConditionSource, string> = {
+  metadata: 'private',
+  header: 'x-plan',
+  tag: 'team',
+};
 
 const OPERATORS: { value: WorkflowConditionOperator; label: string }[] = [
   { value: 'equals', label: 'Is' },
@@ -23,35 +36,37 @@ const OPERATORS: { value: WorkflowConditionOperator; label: string }[] = [
   { value: 'exists', label: 'Is set' },
 ];
 
-/** Keeps only the characters a metadata key or header name may contain. */
+/** Keeps only the characters a metadata key, a header name or a tag name may contain. */
 export function sanitizeConditionKey(raw: string, source: WorkflowConditionSource): string {
   const lower = raw.toLowerCase();
-  return source === 'header'
-    ? lower.replace(/[^a-z0-9-]/g, '').slice(0, 64)
-    : lower.replace(/[^a-z0-9_-]/g, '').slice(0, 32);
+  if (source === 'header') return lower.replace(/[^a-z0-9-]/g, '').slice(0, 64);
+  const kept = lower.replace(/[^a-z0-9_-]/g, '');
+  // A tag name starts with a letter or a digit.
+  return source === 'tag' ? kept.replace(/^[_-]+/, '').slice(0, 40) : kept.slice(0, 32);
 }
 
 /** Where the value is read from, spelled out with the key being typed. */
 const KeyHint: Component<{ node: WorkflowConditionNode }> = (props) => {
-  const name = () => props.node.key || (props.node.source === 'metadata' ? 'private' : 'x-plan');
+  const name = () => props.node.key || KEY_EXAMPLES[props.node.source];
   return (
-    <Show
-      when={props.node.source === 'metadata'}
-      fallback={
-        <>
-          Read from the <code>{name()}</code> header of the request.
-        </>
-      }
-    >
-      Read from <code>metadata.{name()}</code> in the request body, or from the{' '}
-      <code>{workflowMetadataHeader(name())}</code> header.
-    </Show>
+    <Switch>
+      <Match when={props.node.source === 'metadata'}>
+        Read from <code>metadata.{name()}</code> in the request body, or from the{' '}
+        <code>{workflowMetadataHeader(name())}</code> header.
+      </Match>
+      <Match when={props.node.source === 'header'}>
+        Read from the <code>{name()}</code> header of the request.
+      </Match>
+      <Match when={props.node.source === 'tag'}>
+        Read from the <code>{name()}</code> tag of this key. A request cannot change it.
+      </Match>
+    </Switch>
   );
 };
 
 const KeyField: Component<Props> = (props) => (
   <Field
-    label={props.node.source === 'metadata' ? 'Metadata key' : 'Header name'}
+    label={KEY_LABELS[props.node.source]}
     for="wf-condition-key"
     hint={<KeyHint node={props.node} />}
   >
@@ -61,7 +76,7 @@ const KeyField: Component<Props> = (props) => (
       type="text"
       autocomplete="off"
       spellcheck={false}
-      placeholder={props.node.source === 'metadata' ? 'private' : 'x-plan'}
+      placeholder={KEY_EXAMPLES[props.node.source]}
       value={props.node.key}
       onInput={(event) =>
         props.onChange({ key: sanitizeConditionKey(event.currentTarget.value, props.node.source) })

@@ -1,0 +1,217 @@
+/*
+ * The connections of the Guardrails and Decision models pages: the card is
+ * `.connections-panel` (routing-providers.css), whose rules these follow.
+ * Imported by guardrails.css.
+ */
+
+/* ── Connections ─────────────────────────────────── */
+.guardrails-connections {
+  margin-bottom: 0;
+  padding: 0;
+}
+
+.guardrails-connections .data-table {
+  width: 100%;
+}
+
+.guardrails-empty {
+  padding: var(--gap-lg);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.guardrails-empty p {
+  margin: var(--gap-xs) 0 0;
+}
+
+.guardrails-empty__title {
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+
+.guardrail-row__name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+/* Two classes: a cell of the table has its own colour. */
+.guardrails-connections .guardrail-row__muted {
+  color: hsl(var(--muted-foreground));
+}
+
+.guardrail-row__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--gap-sm);
+}
+
+.guardrail-row__actions .btn {
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+/* The badge of the provider pages, with the text in the foreground colour:
+   white on the teal, and red on its own tint, are too pale at this size. */
+.guardrail-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.guardrail-status--active {
+  background: hsl(var(--success) / 0.22);
+}
+
+.guardrail-status--key_missing {
+  background: hsl(var(--destructive) / 0.14);
+}
+
+/* The keys that use a connection: links, one after the other. */
+.guardrail-used-by {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guardrail-used-by__key {
+  color: hsl(var(--foreground));
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--muted-foreground) / 0.6);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.guardrail-used-by__key:hover {
+  text-decoration-color: hsl(var(--foreground));
+}
+
+.guardrail-used-by__key:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* In the dialog that refuses to remove a connection in use: one key a line. */
+.guardrail-dialog__used-by .guardrail-used-by {
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+}
+
+/*
+ * Under 1100px the six columns no longer fit beside the sidebar, and a table
+ * that scrolls sideways puts the actions out of sight. A connection becomes a
+ * block: its name, one cell per column under its own heading, then its
+ * actions. What it is set up for goes: the catalogue below says it too.
+ */
+@media (max-width: 1100px) {
+  .guardrails-connections .data-table,
+  .guardrails-connections .data-table tbody,
+  .guardrails-connections .data-table td {
+    display: block;
+  }
+
+  /* The headings stay for a screen reader; each cell shows its own. */
+  .guardrails-connections .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .guardrails-connections .data-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) 7.5rem minmax(0, 1fr);
+    gap: 10px var(--gap-md);
+    padding: 14px var(--gap-md);
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  .guardrails-connections .data-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .guardrails-connections .data-table td {
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .guardrails-connections .data-table td.guardrail-row__cell--name,
+  .guardrails-connections .data-table td.guardrail-row__cell--actions {
+    grid-column: 1 / -1;
+  }
+
+  .guardrails-connections .data-table td[data-label] {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .guardrails-connections .data-table td[data-label]::before {
+    color: hsl(var(--muted-foreground));
+    font-size: var(--font-size-xs);
+    content: attr(data-label);
+  }
+
+  .guardrails-connections .data-table td.guardrail-row__detail {
+    display: none;
+  }
+
+  .guardrail-row__actions {
+    justify-content: flex-start;
+  }
+
+  /* A block is about three rows of the table tall: the capped list shows fewer. */
+  .guardrails-connections.connections-panel {
+    --connections-header-h: 0px;
+    --connections-row-h: 150px;
+    --connections-rows: 3.5;
+  }
+}
+
+@media (max-width: 768px) {
+  /* A phone: one line per column, its heading in front. */
+  .guardrails-connections .data-table tbody tr {
+    display: block;
+    padding: 12px;
+  }
+
+  .guardrails-connections .data-table td + td {
+    margin-top: 6px;
+  }
+
+  .guardrails-connections .data-table td[data-label] {
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+
+  .guardrails-connections .data-table td[data-label]::before {
+    flex: 0 0 5.5rem;
+    font-size: inherit;
+  }
+
+  .guardrails-connections .data-table td.guardrail-row__cell--actions {
+    margin-top: 10px;
+  }
+
+  .guardrails-connections.connections-panel {
+    --connections-row-h: 166px;
+  }
+}

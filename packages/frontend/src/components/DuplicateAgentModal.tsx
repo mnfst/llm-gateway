@@ -66,6 +66,7 @@ const DuplicateAgentModal: Component<Props> = (props) => {
       c.specificityAssignments +
       c.headerTiers +
       c.modelParams +
+      c.workflow +
       c.tags
     );
   };
@@ -131,9 +132,9 @@ const DuplicateAgentModal: Component<Props> = (props) => {
             Duplicate "{props.sourceName}"
           </h2>
           <p class="modal-card__desc">
-            Creates a new key with the same providers, routing, tier configuration, recording and
-            Autofix settings. A fresh API key is generated. Telemetry and request history stay with
-            the original.
+            Creates a new key with the same providers, routing, tier configuration, workflow,
+            recording and Autofix settings. A fresh API key is generated. Telemetry and request
+            history stay with the original.
           </p>
 
           <label class="modal-card__field-label" for="duplicate-agent-name">
@@ -205,6 +206,11 @@ const DuplicateAgentModal: Component<Props> = (props) => {
                 <li>
                   <strong>{preview()!.copied.modelParams}</strong> model parameter override
                   {preview()!.copied.modelParams === 1 ? '' : 's'}
+                </li>
+                <li data-testid="duplicate-copied-workflow">
+                  <strong>{preview()!.copied.workflow}</strong> workflow
+                  {preview()!.copied.workflow === 1 ? '' : 's'} (its steps, switched on or off like
+                  the original)
                 </li>
                 <li data-testid="duplicate-copied-tags">
                   <strong>{preview()!.copied.tags}</strong> tag

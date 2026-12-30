@@ -1,6 +1,7 @@
 /*
  * Dialogs of the Guardrails and Decision models pages: connect and edit,
- * test, remove. Imported by guardrails.css.
+ * test, remove. Imported by their shell, GuardrailDialog, which the review of
+ * a held answer uses too.
  */
 
 /* ── Dialogs ─────────────────────────────────────── */

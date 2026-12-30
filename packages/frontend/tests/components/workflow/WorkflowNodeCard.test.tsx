@@ -21,6 +21,8 @@ const onCanvas = vi.fn();
 interface Options {
   selected?: boolean;
   issues?: number;
+  gone?: boolean;
+  warning?: string;
   traced?: boolean;
   step?: WorkflowTraceStep;
   steps?: WorkflowTraceStep[];
@@ -41,6 +43,8 @@ function mount(node: WorkflowNode, options: Options = {}) {
         item={item}
         selected={options.selected ?? false}
         issues={options.issues ?? 0}
+        gone={options.gone}
+        warning={options.warning}
         traced={options.traced ?? false}
         step={options.step}
         steps={options.steps}
@@ -81,7 +85,10 @@ beforeEach(() => vi.clearAllMocks());
 describe('WorkflowNodeCard: a Decision step', () => {
   it('shows its name, who answers and the question, with one handle per answer', () => {
     const card = mount(decision);
-    expect(card.getAttribute('aria-label')).toBe('Decision: Risky request?');
+    expect(card.getAttribute('aria-label')).toBe(
+      'Decision step: Risky request?, Jev · Is this request risky?',
+    );
+    expect(card.getAttribute('tabindex')).toBe('0');
     expect(card.className).toContain('wf-node--decision');
     expect(card.querySelector('.wf-node__summary')!.textContent).toBe(
       'Jev · Is this request risky?',
@@ -105,7 +112,9 @@ describe('WorkflowNodeCard: a Decision step', () => {
   it('has one way on after the model', () => {
     const card = mount(createDecisionNode('d', 'response'));
     expect(tops(card)).toEqual(['36px']);
-    expect(card.getAttribute('aria-label')).toBe('Decision: Decision');
+    expect(card.getAttribute('aria-label')).toBe(
+      'Decision step: Decision, Choose a decision model',
+    );
     expect(card.querySelector('.wf-node__summary')!.textContent).toBe('Choose a decision model');
   });
 
@@ -158,11 +167,19 @@ describe('WorkflowNodeCard: the other steps', () => {
 
   it.each<[string, WorkflowNode, string]>([
     ['If', createConditionNode('c'), 'Not set up yet'],
-    ['Guardrail', createGuardNode('g'), 'Mask emails, phones, cards +1'],
-    ['Restore', createRestoreNode('r'), 'Masked values go back in'],
+    ['Guardrail', createGuardNode('g'), 'Choose a guardrail'],
+    [
+      'Guardrail',
+      {
+        ...createGuardNode('g'),
+        guardrail: { id: 'c', provider: 'presidio', timeoutMs: 8000, onError: 'block' },
+      },
+      'Presidio · masks what it finds',
+    ],
+    ['Restore data', createRestoreNode('r'), 'Masked values go back in'],
   ])('draws a %s step with its icon and what it does', (kind, node, summary) => {
     const card = mount(node);
-    expect(card.getAttribute('aria-label')).toMatch(new RegExp(`^${kind}: `));
+    expect(card.getAttribute('aria-label')).toMatch(new RegExp(`^${kind} step: `));
     expect(card.querySelector('.wf-node__tile svg')).not.toBeNull();
     expect(card.querySelector('.wf-node__summary')!.textContent).toBe(summary);
   });
@@ -170,7 +187,7 @@ describe('WorkflowNodeCard: the other steps', () => {
   it('has no way in for the request, and draws a model in its own way', () => {
     const start = mount(createDefaultWorkflow().nodes[0]!);
     expect(start.querySelector('.wf-node__handle--in')).toBeNull();
-    expect(start.getAttribute('aria-label')).toBe('Request: Request');
+    expect(start.getAttribute('aria-label')).toBe('Request step: Request, Every request');
   });
 
   it("draws the key's routing, a named model and the private model", () => {
@@ -193,5 +210,51 @@ describe('WorkflowNodeCard: the other steps', () => {
     fireEvent.click(mount(decision));
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('d');
     expect(onCanvas).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkflowNodeCard: what needs a look', () => {
+  const guard = {
+    ...createGuardNode('g'),
+    label: 'Mask',
+    guardrail: {
+      id: 'c',
+      provider: 'presidio' as const,
+      timeoutMs: 8000,
+      onError: 'block' as const,
+    },
+  };
+
+  it('says a step lost its guardrail, on the card and to a screen reader', () => {
+    const card = mount(guard, { gone: true, issues: 1 });
+    const summary = card.querySelector('.wf-node__summary')!;
+    expect(summary.textContent).toBe('No longer connected');
+    expect(summary.className).toContain('wf-node__summary--gone');
+    expect(card.getAttribute('aria-label')).toBe(
+      'Guardrail step: Mask, No longer connected, needs attention',
+    );
+    expect(card.querySelector('.wf-node__badge--issue')).not.toBeNull();
+    expect(card.querySelector('.wf-node__badge--note')).toBeNull();
+  });
+
+  it('marks a step that is worth a look without calling it unfinished', () => {
+    const warning = 'Mask: the answer keeps the placeholders';
+    const card = mount(guard, { warning });
+    const badge = card.querySelector('.wf-node__badge--note')!;
+    expect(badge.getAttribute('title')).toBe(warning);
+    expect(card.querySelector('.wf-node__badge--issue')).toBeNull();
+    expect(card.className).not.toContain('wf-node--issue');
+    expect(card.getAttribute('aria-label')).toContain(warning);
+  });
+
+  it('shows the run, not the note, on a step a run went through', () => {
+    const took = step({
+      nodeId: 'g',
+      type: 'guard',
+      detail: { guardrail: 'presidio', flagged: false },
+    });
+    const card = mount(guard, { warning: 'A note', traced: true, step: took, steps: [took] });
+    expect(card.querySelector('.wf-node__badge--note')).toBeNull();
+    expect(card.getAttribute('aria-label')).toContain('in this run: nothing flagged');
   });
 });

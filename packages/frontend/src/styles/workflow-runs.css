@@ -1,194 +1,4 @@
-/* ── Workflow canvas: test box and recent requests ─────────────────────────── */
-
-/* ── Test box ── */
-.wf-test {
-  position: absolute;
-  bottom: 14px;
-  left: calc((100% - var(--wf-inset-right, 0px)) / 2);
-  z-index: var(--z-raised);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: min(680px, calc(100% - var(--wf-inset-right, 0px) - 28px));
-  padding: 12px 14px;
-  transform: translateX(-50%);
-  border: 1px solid hsl(var(--border));
-  border-radius: 14px;
-  background: hsl(var(--card));
-  box-shadow: var(--shadow-lg);
-  animation: wf-rise 180ms ease-out;
-}
-
-.wf-test__header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.wf-test__title {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: hsl(var(--foreground));
-  white-space: nowrap;
-}
-
-.wf-test__hint {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: hsl(var(--muted-foreground));
-  font-size: var(--font-size-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wf-test__row {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.wf-test__input {
-  flex: 1;
-  min-height: 56px;
-  resize: none;
-}
-
-.wf-test__run {
-  gap: 7px;
-  height: auto;
-  min-width: 84px;
-  flex-shrink: 0;
-}
-
-.wf-test__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 30px;
-}
-
-.wf-test__marks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.wf-chip-toggle {
-  padding: 3px 10px;
-  border: 1px solid hsl(var(--border));
-  border-radius: var(--radius-pill);
-  background: hsl(var(--background));
-  color: hsl(var(--muted-foreground));
-  font-family: var(--font-mono);
-  font-size: var(--font-size-2xs);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.wf-chip-toggle:hover {
-  color: hsl(var(--foreground));
-}
-
-.wf-chip-toggle--on {
-  border-color: hsl(var(--success));
-  background: hsl(var(--success) / 0.14);
-  color: hsl(var(--bar-input));
-}
-
-.wf-test__result {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
-  background: hsl(var(--success) / 0.14);
-  color: hsl(var(--foreground));
-  font-size: var(--font-size-sm);
-}
-
-.wf-test__result--error {
-  background: hsl(var(--destructive) / 0.1);
-}
-
-.wf-test__result--blocked {
-  background: hsl(var(--wf-block-tint));
-}
-
-.wf-test__result--blocked .wf-test__arrow {
-  color: hsl(var(--wf-block));
-}
-
-/* What the test message became: sent to the model, then given back. */
-.wf-preview {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  max-height: 150px;
-  overflow-y: auto;
-}
-
-.wf-preview dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  color: hsl(var(--muted-foreground));
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-}
-
-.wf-preview__count {
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  background: hsl(var(--wf-guard-tint));
-  color: hsl(var(--wf-guard));
-  font-family: var(--font-mono);
-  font-size: var(--font-size-2xs);
-  line-height: 1.7;
-}
-
-.wf-preview__text {
-  margin: 0;
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-  background: hsl(var(--muted) / 0.6);
-  color: hsl(var(--foreground));
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-  user-select: text;
-}
-
-.wf-preview__text--blocked {
-  background: hsl(var(--wf-block-tint));
-}
-
-.wf-test__arrow {
-  color: hsl(var(--bar-input));
-  font-weight: 700;
-}
-
-.wf-test__summary {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wf-test__time {
-  color: hsl(var(--muted-foreground));
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
-}
+/* ── Workflow page: recent requests ─────────────────────────── */
 
 /* ── Recent requests: the table of the Requests log (.panel, .data-table) ── */
 .wf-runs {
@@ -274,4 +84,82 @@
   border-color: hsl(var(--destructive) / 0.3);
   background: hsl(var(--destructive) / 0.1);
   color: hsl(var(--destructive));
+}
+
+/* ── Filter, more, and the way to every request ── */
+.wf-runs__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--gap-sm);
+}
+
+.wf-runs__actions .wf-segmented__option {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.wf-runs__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  margin-top: var(--gap-md);
+}
+
+.wf-runs__footer > :only-child {
+  margin-left: auto;
+}
+
+.wf-runs__all {
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.wf-runs__all:hover {
+  color: hsl(var(--primary));
+}
+
+/* ── A selected request: its steps, under its row ── */
+.wf-run-detail > td {
+  padding: var(--gap-md) var(--gap-lg) var(--gap-lg);
+  background: hsl(var(--muted) / 0.4);
+  white-space: normal;
+}
+
+.wf-run-detail .wf-steps {
+  margin-top: 0;
+}
+
+.wf-run-detail__note {
+  margin: 0 0 var(--gap-md);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.wf-run-detail__open {
+  margin-top: var(--gap-md);
+}
+
+@media (max-width: 767px) {
+  .wf-runs__header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .wf-runs__actions {
+    justify-content: flex-start;
+  }
+
+  /* The table scrolls sideways on a phone: the steps of a request stay in view, at its width. */
+  .wf-run-detail__body {
+    position: sticky;
+    left: var(--gap-lg);
+    max-width: calc(100vw - 112px);
+  }
 }

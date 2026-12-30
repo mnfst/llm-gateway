@@ -8,6 +8,8 @@ import {
 import {
   DECISION_KIND_HINTS,
   DECISION_KIND_OPTIONS,
+  READS_HINTS,
+  READS_OPTIONS,
   decisionModelName,
   decisionOutcome,
   decisionStepKind,
@@ -111,14 +113,19 @@ describe('decisionOutcome before the model', () => {
     [{ verdict: 'billing', choice: 'billing', confidence: null }, 'billing', 'billing'],
     [{ verdict: 'unsure', choice: 'billing', confidence: 0.4 }, 'unsure', 'Unsure · billing 40%'],
     [{ verdict: 'unsure', choice: 'elsewhere', confidence: null }, 'unsure', 'Unsure · elsewhere'],
-    [{ verdict: 'unsure', failed: 'timeout' }, 'unsure', 'Could not answer (timeout) · unsure'],
+    [
+      { verdict: 'unsure', failed: 'timeout' },
+      'unsure',
+      'Could not answer (no answer in time) · unsure',
+    ],
     [
       { verdict: 'unsure', failed: 'no_decision_model' },
       'unsure',
-      'Could not answer (no decision model) · unsure',
+      'Could not answer (no decision model chosen) · unsure',
     ],
     [{ verdict: 'unsure', refused: true }, 'unsure', 'Declined to answer · unsure'],
     [{ verdict: 'no', skipped: 'no_message' }, 'no', 'No message to read · no'],
+    [{ verdict: 'unsure', skipped: 'too_long' }, 'unsure', 'Too long to read · unsure'],
     [{}, 'yes', 'Yes'],
   ])('%j reads "%s"', (detail, output, text) => {
     expect(decisionOutcome(step(detail, output))).toBe(text);
@@ -137,7 +144,7 @@ describe('decisionOutcome after the model', () => {
     [
       { verdict: 'unsure', failed: 'http_429', review: true },
       null,
-      'Could not answer (http 429) · held for review',
+      'Could not answer (too many calls) · held for review',
     ],
     [
       { verdict: 'unsure', refused: true, review: true },
@@ -147,5 +154,16 @@ describe('decisionOutcome after the model', () => {
     [{ verdict: 'no', skipped: 'no_answer' }, 'next', 'No answer to read · let out'],
   ])('%j reads "%s"', (detail, output, text) => {
     expect(decisionOutcome(step(detail, output, 'response'))).toBe(text);
+  });
+});
+
+describe('what a step reads', () => {
+  it('offers the whole conversation or the last message, each with what it means', () => {
+    expect(READS_OPTIONS).toEqual([
+      { value: 'conversation', label: 'The whole conversation' },
+      { value: 'latest', label: 'The last message and what follows it' },
+    ]);
+    expect(READS_HINTS.conversation).toContain('Every message');
+    expect(READS_HINTS.latest).toContain('since the user last wrote');
   });
 });

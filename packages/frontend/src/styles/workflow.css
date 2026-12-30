@@ -1,10 +1,14 @@
 /* ── Workflow page (request workflow canvas) ───────────────────────── */
 @import './workflow-canvas.css';
 @import './workflow-steps.css';
+@import './workflow-ends.css';
 @import './workflow-inspector.css';
+@import './workflow-fields.css';
 @import './workflow-panels.css';
+@import './workflow-test.css';
 @import './workflow-runs.css';
 @import './workflow-decision.css';
+@import './workflow-notices.css';
 
 /* Tokens the canvas needs on top of the dashboard theme. On :root because the
    step drawer is rendered outside the page element. */
@@ -25,6 +29,8 @@
   --wf-guard-tint: 160 60% 93%;
   --wf-block: 0 72% 45%;
   --wf-block-tint: 0 84% 95%;
+  /* Text on the teal of a run and on the amber of a warning, light and dark page alike. */
+  --wf-on-bright: 200 60% 8%;
 }
 
 .dark {
@@ -64,12 +70,6 @@
 /* ── Templates ── */
 .wf-templates {
   position: relative;
-}
-
-.wf-templates__backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-dropdown);
 }
 
 .wf-menu.wf-templates__menu {

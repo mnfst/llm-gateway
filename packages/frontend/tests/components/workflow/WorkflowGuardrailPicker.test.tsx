@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import {
   WORKFLOW_LIMITS,
   createGuardNode,
@@ -55,16 +56,18 @@ beforeEach(() => {
 });
 
 describe('WorkflowGuardrailPicker: the list', () => {
-  it('lists the connections with what they do, then the built-in patterns', async () => {
+  // Good test: the only choices are the services the account connected. Nothing the
+  // gateway would run by itself is offered, and no guardrail is chosen for the user.
+  it('lists the connections with what they do, and nothing else', async () => {
     mount();
     await screen.findByRole('radio', { name: /Safety/ });
-    expect(screen.getAllByRole('radio').map((el) => el.textContent)).toEqual([
+    const radios = screen.getAllByRole('radio');
+    expect(radios.map((el) => el.textContent)).toEqual([
       'Personal dataPresidio · finds personal data',
-      'SafetyLlama Guard · gives a verdict',
-      'Built-in patternsRun by the gateway itself · no call, no cost',
+      'SafetyLlama Guard · flags a text or lets it pass',
     ]);
-    expect(radio(/Built-in/).getAttribute('aria-checked')).toBe('true');
-    expect(radio(/Safety/).getAttribute('aria-checked')).toBe('false');
+    expect(radios.map((el) => el.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(screen.queryByText(/Built-in/)).toBeNull();
     expect(screen.queryByText(/No guardrail connected yet/)).toBeNull();
   });
 
@@ -73,24 +76,27 @@ describe('WorkflowGuardrailPicker: the list', () => {
     expect(
       (await screen.findByRole('radio', { name: /Safety/ })).getAttribute('aria-checked'),
     ).toBe('true');
-    expect(radio(/Built-in/).getAttribute('aria-checked')).toBe('false');
+    expect(radio(/Personal data/).getAttribute('aria-checked')).toBe('false');
   });
 
-  it('offers the built-in patterns while the list loads, and claims nothing yet', () => {
+  it('offers nothing while the list loads, and claims nothing yet', () => {
     mockList.mockReturnValue(new Promise(() => {}));
     mount();
-    expect(radio(/Built-in/)).toBeDefined();
+    expect(screen.getByRole('radiogroup', { name: 'Guardrail' })).toBeDefined();
+    expect(screen.queryAllByRole('radio')).toEqual([]);
     expect(screen.queryByText(/No guardrail connected yet/)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('links to the Guardrails page when nothing is connected', async () => {
+  it('says the step cannot run, and links to the Guardrails page, when nothing is connected', async () => {
     mockList.mockResolvedValue([]);
     mount();
-    await screen.findByText(/No guardrail connected yet/);
-    expect(screen.getByRole('link', { name: 'Connect one' }).getAttribute('href')).toBe(
+    const note = await screen.findByText(/No guardrail connected yet/);
+    expect(note.textContent).toContain('This step cannot run without one.');
+    expect(screen.getByRole('link', { name: 'Connect a guardrail' }).getAttribute('href')).toBe(
       '/guardrails',
     );
+    expect(screen.queryAllByRole('radio')).toEqual([]);
   });
 
   it('says so when the list cannot be read, instead of claiming it is empty', async () => {
@@ -99,7 +105,7 @@ describe('WorkflowGuardrailPicker: the list', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('could not be loaded');
     expect(screen.queryByText(/No guardrail connected yet/)).toBeNull();
-    expect(radio(/Built-in/)).toBeDefined();
+    expect(screen.queryAllByRole('radio')).toEqual([]);
   });
 
   it('leaves the decision models out: they answer a question, they check nothing', async () => {
@@ -112,7 +118,7 @@ describe('WorkflowGuardrailPicker: the list', () => {
     mount();
     await screen.findByRole('radio', { name: /Safety/ });
     expect(screen.queryByText('Vercel decisions')).toBeNull();
-    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
   });
 
   it('counts an account with decision models only as one without a guardrail', async () => {
@@ -139,7 +145,7 @@ describe('WorkflowGuardrailPicker: picking', () => {
       guardrail: {
         id: 'g-presidio',
         provider: 'presidio',
-        timeoutMs: WORKFLOW_LIMITS.aiTimeoutDefault,
+        timeoutMs: WORKFLOW_LIMITS.serviceTimeoutDefault,
         onError: 'block',
       },
       label: 'Personal data',
@@ -170,32 +176,15 @@ describe('WorkflowGuardrailPicker: picking', () => {
     });
   });
 
-  it('goes back to the built-in patterns', async () => {
+  it('has no way back to a step without a guardrail: every choice names a connection', async () => {
     mount({ guardrail: llamaRef, action: 'block' });
-    await pick(/Built-in/);
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ guardrail: null });
-  });
-});
-
-describe('WorkflowGuardrailPicker: failure mode', () => {
-  it('is only asked for a connected guardrail', async () => {
-    mount();
-    await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(3));
-    expect(screen.queryByText('If the guardrail cannot be reached')).toBeNull();
-  });
-
-  it('changes the failure mode and nothing else', () => {
-    mount({ guardrail: llamaRef, action: 'block' });
-    expect(radio(/Go on without it/).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(radio(/Stop the request/));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({
-      guardrail: { ...llamaRef, onError: 'block' },
-    });
-  });
-
-  it('speaks of the answer for a step after the model', () => {
-    mount({ guardrail: llamaRef, action: 'block' }, true);
-    expect(radio(/Hold the answer back/)).toBeDefined();
-    expect(screen.queryByText('Stop the request')).toBeNull();
+    await screen.findByRole('radio', { name: /Safety/ });
+    for (const option of screen.getAllByRole('radio', { name: /Personal data|Safety/ })) {
+      fireEvent.click(option);
+    }
+    expect(onChange).toHaveBeenCalledTimes(2);
+    for (const [patch] of onChange.mock.calls) {
+      expect(patch.guardrail).toMatchObject({ id: expect.stringMatching(/^g-/) });
+    }
   });
 });

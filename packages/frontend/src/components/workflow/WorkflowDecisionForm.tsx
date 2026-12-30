@@ -20,6 +20,7 @@ import {
 import WorkflowDecisionChoices from './WorkflowDecisionChoices.js';
 import WorkflowDecisionPicker from './WorkflowDecisionPicker.js';
 import { Field, Segmented } from './WorkflowFields.js';
+import { ReadsField } from './WorkflowScopeFields.js';
 
 interface Props {
   node: WorkflowDecisionNode;
@@ -161,6 +162,11 @@ const WorkflowDecisionForm: Component<Props> = (props) => {
       <WorkflowDecisionPicker node={props.node} onChange={props.onChange} />
       <Question node={props.node} onChange={props.onChange} />
       <Show when={!onAnswer()}>
+        <ReadsField
+          label="What the question is asked about"
+          value={props.node.reads}
+          onChange={(reads) => props.onChange({ reads })}
+        />
         <AnswerKind node={props.node} onChange={props.onChange} />
       </Show>
       <Show

@@ -1,7 +1,6 @@
 import { For, Show, createResource, type Component } from 'solid-js';
 import {
   GUARDRAIL_PROVIDER_BY_ID,
-  WORKFLOW_NODE_LABELS,
   isGuardrailProviderId,
   type WorkflowRunResult,
   type WorkflowTraceStep,
@@ -9,13 +8,19 @@ import {
 import { getWorkflowRunOfRequest } from '../../services/api/workflow.js';
 import { decisionStepKind } from '../../services/workflow-decision-display.js';
 import {
-  formatMs,
+  NODE_KIND_LABELS,
   stepBlocked,
   stepHeld,
   stepOutcome,
   stepWarned,
-  stepsCost,
 } from '../../services/workflow-display.js';
+import {
+  formatMs,
+  plural,
+  reviewNote,
+  runErrorText,
+  stepsCost,
+} from '../../services/workflow-run-display.js';
 import '../../styles/workflow-run-steps.css';
 
 interface Props {
@@ -37,7 +42,7 @@ function stageOf(step: WorkflowTraceStep): Stage {
 
 /** The name of a kind of step; a kind this version does not have (an older run) keeps its own. */
 function kindLabel(step: WorkflowTraceStep): string {
-  return (WORKFLOW_NODE_LABELS as Record<string, string | undefined>)[step.type] ?? step.type;
+  return (NODE_KIND_LABELS as Record<string, string | undefined>)[step.type] ?? step.type;
 }
 
 /** What kind of step it is, with the guardrail or the decision model it called. */
@@ -46,9 +51,9 @@ function kindOf(step: WorkflowTraceStep): string {
   const provider = step.detail.guardrail;
   if (step.type === 'decision') return decisionStepKind(step);
   if (step.type !== 'guard') return kind;
-  if (isGuardrailProviderId(provider))
-    return `${kind} · ${GUARDRAIL_PROVIDER_BY_ID[provider].name}`;
-  return `${kind} · Built-in patterns`;
+  return isGuardrailProviderId(provider)
+    ? `${kind} · ${GUARDRAIL_PROVIDER_BY_ID[provider].name}`
+    : kind;
 }
 
 function outcomeOf(step: WorkflowTraceStep, steps: WorkflowTraceStep[]): string | null {
@@ -62,11 +67,13 @@ function costOf(step: WorkflowTraceStep): string | null {
   return typeof cost === 'number' && cost > 0 ? `$${cost.toFixed(5)}` : null;
 }
 
-function summaryOf(result: WorkflowRunResult): string {
+/** "4 steps · steps $0.00012 · 420 ms in steps". */
+export function stepsSummary(result: WorkflowRunResult): string {
   const cost = stepsCost(result);
-  const count = `${result.steps.length} step${result.steps.length === 1 ? '' : 's'}`;
   const time = `${formatMs(result.durationMs)} in steps`;
-  return [count, cost ? `steps ${cost}` : null, time].filter(Boolean).join(' · ');
+  return [plural(result.steps.length, 'step'), cost ? `steps ${cost}` : null, time]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 interface RowProps {
@@ -101,9 +108,34 @@ const StepRow: Component<RowProps> = (props) => (
 );
 
 /**
+ * The steps of one run, in order: what ran before the model, the model, what
+ * ran on the answer. Under them, why the run failed or what became of an
+ * answer held for a person, in plain words.
+ */
+export const WorkflowStepList: Component<{ result: WorkflowRunResult }> = (props) => (
+  <>
+    <ol class="wf-steps__list">
+      <For each={props.result.steps}>
+        {(step, index) => (
+          <StepRow
+            step={step}
+            steps={props.result.steps}
+            index={index()}
+            first={index() === 0 || stageOf(props.result.steps[index() - 1]!) !== stageOf(step)}
+          />
+        )}
+      </For>
+    </ol>
+    <Show when={runErrorText(props.result.error)}>
+      {(error) => <p class="wf-steps__error">{error()}</p>}
+    </Show>
+    <Show when={reviewNote(props.result)}>{(note) => <p class="wf-steps__note">{note()}</p>}</Show>
+  </>
+);
+
+/**
  * Every step a request went through in its key's workflow, in the request's
- * details panel: what ran before the model, the model, what ran on the answer.
- * Renders nothing for a request no workflow handled.
+ * details panel. Renders nothing for a request no workflow handled.
  */
 const WorkflowRunSteps: Component<Props> = (props) => {
   const [run] = createResource(
@@ -117,25 +149,9 @@ const WorkflowRunSteps: Component<Props> = (props) => {
         <section class="wf-steps" data-testid="drawer-workflow-steps" aria-label="Workflow steps">
           <header class="wf-steps__head">
             <span class="wf-steps__title">Workflow</span>
-            <span class="wf-steps__meta">{summaryOf(found().result)}</span>
+            <span class="wf-steps__meta">{stepsSummary(found().result)}</span>
           </header>
-          <ol class="wf-steps__list">
-            <For each={found().result.steps}>
-              {(step, index) => (
-                <StepRow
-                  step={step}
-                  steps={found().result.steps}
-                  index={index()}
-                  first={
-                    index() === 0 || stageOf(found().result.steps[index() - 1]!) !== stageOf(step)
-                  }
-                />
-              )}
-            </For>
-          </ol>
-          <Show when={found().result.error}>
-            {(error) => <p class="wf-steps__error">{error()}</p>}
-          </Show>
+          <WorkflowStepList result={found().result} />
         </section>
       )}
     </Show>
