@@ -36,7 +36,7 @@ describe('PlanPicker', () => {
     expect(screen.getByText('Your data stays on your machine')).toBeDefined();
     expect(screen.getByText('Community support via Discord')).toBeDefined();
     const guide = screen.getByText('Read the self-hosting guide') as HTMLAnchorElement;
-    expect(guide.getAttribute('href')).toBe('https://manifest.build/llm-gateway/docs/self-hosted');
+    expect(guide.getAttribute('href')).toBe('https://manifest.build/docs/self-hosted');
 
     const cta = container.querySelector('.plan-picker__cta') as HTMLButtonElement;
     expect(cta.textContent).toBe('Continue without a subscription');

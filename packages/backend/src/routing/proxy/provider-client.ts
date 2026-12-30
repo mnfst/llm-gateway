@@ -590,7 +590,7 @@ export class ProviderClient {
   ): Promise<{ endpoint: ProviderEndpoint; endpointKey: string }> {
     // Runtime Chat Completions rejects function tools next to reasoning on GPT
     // profiles, so those chat requests go to Runtime Responses instead
-    // (mnfst/llm-gateway#3107). `BEDROCK_RUNTIME_CHAT_VIA_RESPONSES=false` turns it off.
+    // (mnfst/manifest#3107). `BEDROCK_RUNTIME_CHAT_VIA_RESPONSES=false` turns it off.
     const viaResponses =
       isBedrockProvider(provider) &&
       (apiMode === undefined || apiMode === 'chat_completions') &&
@@ -964,7 +964,7 @@ export class ProviderClient {
       // Force upstream streaming for copilot-responses so the SSE collector in
       // handleNonStreamResponse stays the single source of truth. Without this,
       // an explicit `stream: false` from the caller could hand us a plain JSON
-      // body that our SSE parser would silently drop (mnfst/llm-gateway#1849).
+      // body that our SSE parser would silently drop (mnfst/manifest#1849).
       if (endpointKey === 'copilot-responses') {
         requestBody.stream = true;
       }
@@ -981,9 +981,9 @@ export class ProviderClient {
       : null;
     const isBedrockRuntimeGpt = runtimeCapabilities?.chatTokenParameter === 'max_completion_tokens';
     // GPT models on Bedrock Runtime reject `max_tokens`, and reject function
-    // tools next to their default reasoning effort (mnfst/llm-gateway#3065).
+    // tools next to their default reasoning effort (mnfst/manifest#3065).
     // They also get `null` instead of an empty string on assistant tool-call
-    // turns (mnfst/llm-gateway#3213).
+    // turns (mnfst/manifest#3213).
     // Other Bedrock Runtime models keep only the efforts their catalog entry lists.
     const bedrockAcceptsEffort = (effort: unknown) =>
       isBedrockProvider(ctx.provider) && bedrockRuntimeAcceptsChatEffort(ctx.model, effort);

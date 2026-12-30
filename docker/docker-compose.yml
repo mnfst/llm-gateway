@@ -189,7 +189,7 @@ services:
       - SENTRY_RELEASE=${SENTRY_RELEASE:-}
       # Anonymous usage telemetry (opt-out). Set MANIFEST_TELEMETRY_DISABLED=1
       # to disable, or point TELEMETRY_ENDPOINT at your own collector. See
-      # https://manifest.build/llm-gateway/docs/self-hosted/#telemetry for the payload shape.
+      # https://manifest.build/docs/self-hosted/#telemetry for the payload shape.
       - MANIFEST_TELEMETRY_DISABLED=${MANIFEST_TELEMETRY_DISABLED:-0}
       - TELEMETRY_ENDPOINT=${TELEMETRY_ENDPOINT:-}
       # Daily key usage rollup. Reads stay off until backfill parity passes.

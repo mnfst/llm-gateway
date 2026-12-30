@@ -157,7 +157,7 @@ export function SubscriptionPlanEmail(props: SubscriptionPlanEmailProps) {
       <Body style={body}>
         <Container style={container}>
           <Section style={logoSection}>
-            <Img src={logoUrl} alt="Manifest LLM Gateway" width="174" height="32" style={logoImg} />
+            <Img src={logoUrl} alt="Manifest" width="120" height="32" style={logoImg} />
           </Section>
 
           <Section style={card}>
@@ -229,7 +229,7 @@ export function PlanUsageEmail(props: PlanUsageEmailProps) {
       <Body style={body}>
         <Container style={container}>
           <Section style={logoSection}>
-            <Img src={logoUrl} alt="Manifest LLM Gateway" width="174" height="32" style={logoImg} />
+            <Img src={logoUrl} alt="Manifest" width="120" height="32" style={logoImg} />
           </Section>
 
           <Section style={card}>

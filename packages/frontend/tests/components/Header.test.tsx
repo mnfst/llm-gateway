@@ -169,7 +169,7 @@ describe('Header - GitHub star button', () => {
       expect(screen.getByText('Star')).toBeDefined();
     });
     const link = container.querySelector('.header__github-star-btn') as HTMLAnchorElement;
-    expect(link.href).toContain('github.com/mnfst/llm-gateway');
+    expect(link.href).toContain('github.com/mnfst/manifest');
     expect(link.target).toBe('_blank');
     expect(link.rel).toBe('noopener noreferrer');
   });
@@ -299,39 +299,37 @@ describe('Header - docs link', () => {
   it('links agent routing pages to routing docs', () => {
     mockPathname = '/keys/my-agent/routing';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/llm-gateway/');
+    expect(docsHref(container)).toBe('https://manifest.build/docs/llm-gateway/');
   });
 
   it('links the current Limits route to limits docs', () => {
     mockPathname = '/keys/my-agent/guardrails';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/observability/');
+    expect(docsHref(container)).toBe('https://manifest.build/docs/observability/');
   });
 
   it('keeps the legacy Limits route mapped to limits docs', () => {
     mockPathname = '/keys/my-agent/limits';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/observability/');
+    expect(docsHref(container)).toBe('https://manifest.build/docs/observability/');
   });
 
   it('links provider pages to matching provider docs', () => {
     mockPathname = '/providers/subscriptions';
     const subscriptions = render(() => <Header />);
     expect(docsHref(subscriptions.container)).toBe(
-      'https://manifest.build/llm-gateway/docs/providers/subscription-based-providers/',
+      'https://manifest.build/docs/providers/subscription-based-providers/',
     );
 
     mockPathname = '/providers/byok';
     const byok = render(() => <Header />);
     expect(docsHref(byok.container)).toBe(
-      'https://manifest.build/llm-gateway/docs/providers/api-key-providers/',
+      'https://manifest.build/docs/providers/api-key-providers/',
     );
 
     mockPathname = '/providers/local';
     const local = render(() => <Header />);
-    expect(docsHref(local.container)).toBe(
-      'https://manifest.build/llm-gateway/docs/providers/local-models/',
-    );
+    expect(docsHref(local.container)).toBe('https://manifest.build/docs/providers/local-models/');
   });
 
   it.each([
@@ -342,13 +340,13 @@ describe('Header - docs link', () => {
   ])('links %s to its documentation', (pathname, docsPath) => {
     mockPathname = pathname;
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe(`https://manifest.build/llm-gateway/docs/${docsPath}/`);
+    expect(docsHref(container)).toBe(`https://manifest.build/docs/${docsPath}/`);
   });
 
   it('falls back to introduction docs for unmapped pages', () => {
     mockPathname = '/messages';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/introduction/');
+    expect(docsHref(container)).toBe('https://manifest.build/docs/introduction/');
   });
 });
 
