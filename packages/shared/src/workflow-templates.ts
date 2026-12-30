@@ -1,11 +1,9 @@
 import type { ModelRoute } from './model-route';
 import { WORKFLOW_DECISION_LIMITS, decisionPorts } from './workflow-decision';
-import { WORKFLOW_LIMITS } from './workflow-validate-helpers';
 import {
   WORKFLOW_PORTS,
   WORKFLOW_VERSION,
   type WorkflowBlockNode,
-  type WorkflowClassifierNode,
   type WorkflowConditionNode,
   type WorkflowDecisionNode,
   type WorkflowDefinition,
@@ -19,14 +17,6 @@ import {
 export const WORKFLOW_PRIVATE_KEY = 'private';
 export const WORKFLOW_PRIVATE_VALUE = 'true';
 
-/** The three checks of the privacy policy: health, emotional state, harm. */
-export const WORKFLOW_DEFAULT_QUESTIONS: readonly string[] = [
-  'Does the user describe being sick, injured, or having a health problem or symptom?',
-  'Does the user describe being sad, anxious, depressed, or emotionally unwell?',
-  'Does the user describe being a victim of violence, abuse, or harassment?',
-];
-export const WORKFLOW_DEFAULT_INSTRUCTION = 'Apply a low tolerance threshold.';
-
 export const WORKFLOW_DEFAULT_GUARD_MESSAGE =
   'This request was stopped because it contains data that must not leave your organization.';
 export const WORKFLOW_DEFAULT_BLOCK_MESSAGE = 'This request is not allowed here.';
@@ -34,7 +24,6 @@ export const WORKFLOW_DEFAULT_BLOCK_MESSAGE = 'This request is not allowed here.
 export const WORKFLOW_NODE_LABELS: Record<WorkflowNodeType, string> = {
   start: 'Request',
   condition: 'If',
-  classifier: 'AI check',
   guard: 'Guardrail',
   decision: 'Decision',
   inference: 'Model',
@@ -56,21 +45,6 @@ export function createConditionNode(id: string): WorkflowConditionNode {
     operator: 'equals',
     value: '',
     outputs: emptyOutputs('condition'),
-  };
-}
-
-export function createClassifierNode(id: string): WorkflowClassifierNode {
-  return {
-    id,
-    type: 'classifier',
-    label: WORKFLOW_NODE_LABELS.classifier,
-    route: null,
-    questions: [...WORKFLOW_DEFAULT_QUESTIONS],
-    instruction: WORKFLOW_DEFAULT_INSTRUCTION,
-    threshold: WORKFLOW_LIMITS.thresholdDefault,
-    timeoutMs: WORKFLOW_LIMITS.timeoutDefault,
-    onError: 'yes',
-    outputs: emptyOutputs('classifier'),
   };
 }
 
@@ -181,37 +155,16 @@ export function createSecretBlockWorkflow(): WorkflowDefinition {
   return workflow([startNode('secrets'), guard, createInferenceNode('model', null)]);
 }
 
-/** A model answers yes or no about the message; a yes is refused. */
-export function createTopicBlockWorkflow(classifier: ModelRoute | null): WorkflowDefinition {
-  const check: WorkflowClassifierNode = {
-    ...createClassifierNode('topic-check'),
-    label: 'Off-limits topic?',
-    route: classifier,
-    questions: ['Does the user ask for legal, medical or financial advice?'],
-    instruction: 'Answer yes only when the request is clearly about the topic.',
-    threshold: 0.5,
-    // A general chat model answers in a second or two, not in milliseconds.
-    timeoutMs: 6000,
-    onError: 'no',
-    outputs: { yes: 'refuse', no: 'model' },
-  };
-  const refuse: WorkflowBlockNode = {
-    ...createBlockNode('refuse'),
-    message: 'I cannot help with that topic here. Please contact a qualified professional.',
-  };
-  return workflow([startNode(check.id), check, refuse, createInferenceNode('model', null)]);
-}
-
 export interface PrivacyWorkflowRoutes {
   standard: ModelRoute | null;
   private: ModelRoute | null;
-  classifier: ModelRoute | null;
 }
 
 /**
  * Privacy routing: a conversation already marked private goes straight to the
- * private model; otherwise the classifier decides, and the private model marks
- * the response so the caller sends the mark back on every later turn.
+ * private model; otherwise a decision model says whether it is, a doubt counts
+ * as private, and the private model marks the response so the caller sends the
+ * mark back on every later turn.
  */
 export function createPrivacyWorkflow(routes: PrivacyWorkflowRoutes): WorkflowDefinition {
   const marked: WorkflowConditionNode = {
@@ -221,11 +174,12 @@ export function createPrivacyWorkflow(routes: PrivacyWorkflowRoutes): WorkflowDe
     value: WORKFLOW_PRIVATE_VALUE,
     outputs: { true: 'private', false: 'privacy-check' },
   };
-  const check: WorkflowClassifierNode = {
-    ...createClassifierNode('privacy-check'),
+  const check: WorkflowDecisionNode = {
+    ...createDecisionNode('privacy-check'),
     label: 'Private matter?',
-    route: routes.classifier,
-    outputs: { yes: 'private', no: 'standard' },
+    instructions:
+      'Does the user talk about their health, their emotional state, or being a victim of violence, abuse or harassment?',
+    outputs: { yes: 'private', unsure: 'private', no: 'standard' },
   };
   const privateModel: WorkflowInferenceNode = {
     ...createInferenceNode('private', routes.private),

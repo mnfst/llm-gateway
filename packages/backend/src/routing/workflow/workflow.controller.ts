@@ -74,7 +74,7 @@ export class WorkflowController {
 
   /**
    * Runs the steps before the model on a sample message. Steps that ask a
-   * model (AI check, detection) call it for real; the model step does not.
+   * model (detection) call it for real; the model step does not.
    */
   @Post('routing/:agentName/workflow/test')
   @HttpCode(200)

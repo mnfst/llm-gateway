@@ -34,7 +34,6 @@ describe('workflow template list', () => {
     ['policy', ['request', 'policy', 'model', 'answer-policy']],
     ['injection', ['request', 'injection', 'model']],
     ['decision', ['request', 'risk', 'blocked', 'review', 'model']],
-    ['topic', ['request', 'topic-check', 'refuse', 'model']],
     ['privacy', ['request', 'already-private', 'privacy-check', 'private', 'standard']],
   ] as const)('builds the steps of %s', (id, ids) => {
     expect(createWorkflowFromTemplate(id).nodes.map((node) => node.id)).toEqual(ids);
@@ -42,7 +41,7 @@ describe('workflow template list', () => {
 
   it('has a test for the steps of every template', () => {
     expect([...WORKFLOW_TEMPLATE_IDS].sort()).toEqual(
-      ['decision', 'injection', 'masking', 'policy', 'privacy', 'secrets', 'topic'].sort(),
+      ['decision', 'injection', 'masking', 'policy', 'privacy', 'secrets'].sort(),
     );
   });
 
@@ -106,15 +105,16 @@ describe('workflow template list', () => {
     expect(codes('injection')).toEqual(['injection/null/missing_detector']);
   });
 
-  it('asks for the decision model of the template built on one', () => {
+  it('asks for the decision model of the templates built on one', () => {
     expect(codes('decision')).toEqual(['risk/null/missing_decision']);
-  });
-
-  it('asks for the models of the templates that check with one', () => {
-    expect(codes('topic')).toEqual(['topic-check/null/missing_model']);
     expect(codes('privacy')).toEqual([
-      'privacy-check/null/missing_model',
+      'privacy-check/null/missing_decision',
       'private/null/missing_model',
     ]);
+  });
+
+  it('no longer has the template that refused a topic with an AI check', () => {
+    expect(WORKFLOW_TEMPLATE_IDS).not.toContain('topic');
+    expect(WORKFLOW_TEMPLATES).toHaveLength(6);
   });
 });

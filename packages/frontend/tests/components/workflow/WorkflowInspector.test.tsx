@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import {
   createBlockNode,
-  createClassifierNode,
   createConditionNode,
   createDecisionNode,
   createDefaultWorkflow,
@@ -108,7 +107,7 @@ describe('WorkflowInspector: the other steps', () => {
   it.each<[string, WorkflowNode, boolean, RegExp]>([
     ['Guardrail', createGuardNode('g'), false, /Check the request/],
     ['Guardrail', createGuardNode('g'), true, /Check the answer/],
-    ['AI check', createClassifierNode('k'), false, /yes\/no questions/],
+    ['If', createConditionNode('c'), false, /one branch or the other/],
     ['Restore', createRestoreNode('r'), true, /Put the masked values back/],
     ['Block', createBlockNode('b'), false, /Stop the request/],
     ['Model', createInferenceNode('m', null), false, /The model that answers/],
@@ -121,7 +120,7 @@ describe('WorkflowInspector: the other steps', () => {
     expect(tile().children.length).toBeGreaterThan(0);
     // Only a step with two branches that mean the opposite can swap them.
     expect(screen.queryByRole('button', { name: /^Swap/ }) !== null).toBe(
-      node.type === 'classifier',
+      node.type === 'condition',
     );
   });
 
@@ -133,7 +132,6 @@ describe('WorkflowInspector: the other steps', () => {
         ai: { route: null, timeoutMs: 8000, onError: 'block', kinds: ['person'] },
       },
     ],
-    ['an AI check', createClassifierNode('k')],
     ['a model of its own', createInferenceNode('m', route)],
   ])('opens the model picker and passes the changes on for %s', (_name, node) => {
     mount(node);

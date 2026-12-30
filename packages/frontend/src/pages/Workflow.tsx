@@ -107,13 +107,9 @@ function createStepPicker(editor: WorkflowEditor) {
   const choose = (tier: string, model: string, provider: string, authType?: AuthType) => {
     const route = { provider, authType: authType ?? 'api_key', model, keyLabel: null };
     const node = step();
-    const patch =
-      node?.type === 'guard' && node.ai
-        ? { ai: { ...node.ai, route } }
-        : node?.type === 'inference'
-          ? { route, source: 'model' as const }
-          : { route };
-    editor.change(tier.slice(PICKER_PREFIX.length), patch);
+    const id = tier.slice(PICKER_PREFIX.length);
+    if (node?.type === 'guard' && node.ai) editor.change(id, { ai: { ...node.ai, route } });
+    if (node?.type === 'inference') editor.change(id, { route, source: 'model' });
     setStepId(null);
   };
   return { stepId, tierId, tiers, choose, open: setStepId, close: () => setStepId(null) };

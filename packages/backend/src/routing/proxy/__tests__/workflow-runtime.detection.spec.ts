@@ -10,7 +10,7 @@ import type { GuardrailCheckService } from '../../../guardrails/guardrail-check.
 import type { WorkflowRunService } from '../../workflow/workflow-run.service';
 import type { WorkflowService } from '../../workflow/workflow.service';
 import { WorkflowModelError, type WorkflowModelCaller } from '../workflow-model-caller';
-import { WorkflowRuntimeService } from '../workflow-runtime.service';
+import { WorkflowRuntimeService, type WorkflowRequestArgs } from '../workflow-runtime.service';
 
 const chat: ModelRoute = { provider: 'openai', authType: 'api_key', model: 'gpt-4o-mini' };
 const usage = { calls: 1, inputTokens: 30, outputTokens: 1, costUsd: 0.002 };
@@ -21,7 +21,10 @@ describe('WorkflowRuntimeService guardrail that detects with a model', () => {
   const getActive = jest.fn();
   const call = jest.fn();
   let runtime: WorkflowRuntimeService;
-  const begin = (definition: WorkflowDefinition, over: { body: Record<string, unknown> }) => {
+  const begin = (
+    definition: WorkflowDefinition,
+    over: Pick<WorkflowRequestArgs, 'body' | 'signal'>,
+  ) => {
     getActive.mockResolvedValue({ definition });
     return runtime
       .begin({ agentId: 'agent-1', tenantId: 'tenant-1', apiMode: 'chat_completions', ...over })
@@ -59,11 +62,12 @@ describe('WorkflowRuntimeService guardrail that detects with a model', () => {
 
   it('masks what the model of the step finds, asked for this key and tenant', async () => {
     call.mockResolvedValue(names);
-    const execution = await begin(detecting(), { body: user('Jane Doe wrote to me') });
+    const signal = new AbortController().signal;
+    const execution = await begin(detecting(), { body: user('Jane Doe wrote to me'), signal });
 
     expect(call).toHaveBeenCalledTimes(1);
     expect(call.mock.calls[0][0]).toEqual(chat);
-    expect(call.mock.calls[0][2]).toMatchObject({ agentId: 'agent-1', tenantId: 'tenant-1' });
+    expect(call.mock.calls[0][2]).toEqual({ agentId: 'agent-1', tenantId: 'tenant-1', signal });
     expect(execution.body.messages).toEqual([
       expect.objectContaining({ role: 'system' }),
       { role: 'user', content: '[PERSON_1] wrote to me' },

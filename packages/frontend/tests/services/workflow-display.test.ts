@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   createBlockNode,
-  createClassifierNode,
   createConditionNode,
   createDecisionNode,
   createDefaultWorkflow,
@@ -133,7 +132,8 @@ describe('routeModelLabel and nodeSummary', () => {
     expect(nodeSummary(createBlockNode('b'), models)).toBe('Answer with a message');
     expect(nodeSummary(createInferenceNode('m', null), models)).toBe("This key's routing");
     expect(nodeSummary(createInferenceNode('m', route('gpt-x')), models)).toBe('GPT X');
-    expect(nodeSummary(createClassifierNode('k'), models)).toBe('Choose a model');
+    const unset = { ...createInferenceNode('m', null), source: 'model' as const };
+    expect(nodeSummary(unset, models)).toBe('Choose a model');
   });
 });
 

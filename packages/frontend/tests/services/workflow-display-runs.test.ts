@@ -85,15 +85,12 @@ describe('stepOutcome of the built-in patterns', () => {
 });
 
 describe('stepOutcome of the other steps', () => {
-  it('tells what an AI check answered, or why it did not', () => {
-    expect(stepOutcome(step('classifier', { score: 0.934 }, 'yes'))).toBe('0.93 → yes');
-    expect(stepOutcome(step('classifier', { score: null, failed: 'no_answer' }, 'no'))).toBe(
-      'no answer → no',
-    );
-    expect(stepOutcome(step('classifier', { score: null, skipped: 'no_message' }, 'no'))).toBe(
-      'skipped → no',
-    );
-    expect(stepOutcome(step('classifier', { score: null }, 'yes'))).toBe('yes');
+  it('tells the branch taken by a kind of step it does not have', () => {
+    // A run kept from a version that had another kind of step.
+    const unknown = (output: string | null) =>
+      step('classifier' as string as WorkflowTraceStep['type'], { score: 0.93 }, output);
+    expect(stepOutcome(unknown('yes'))).toBe('yes');
+    expect(stepOutcome(unknown(null))).toBeNull();
   });
 
   it('tells a refusal and the restored values, and nothing for the rest', () => {
@@ -149,7 +146,7 @@ describe('a step that holds something for review', () => {
     expect(stepHeld(block, [yes, block])).toBe(false);
     expect(stepBlocked(block, [yes, block])).toBe(true);
     expect(stepOutcome(block, [yes, block])).toBe('blocked');
-    expect(stepHeld(block, [step('classifier', {}, 'unsure'), block])).toBe(false);
+    expect(stepHeld(block, [step('condition', {}, 'unsure'), block])).toBe(false);
     expect(stepHeld(block, [block])).toBe(false);
     expect(stepHeld(block)).toBe(false);
     expect(stepHeld(undefined, [unsure])).toBe(false);

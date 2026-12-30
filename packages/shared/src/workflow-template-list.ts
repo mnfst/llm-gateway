@@ -3,7 +3,6 @@ import {
   createMaskingWorkflow,
   createPrivacyWorkflow,
   createSecretBlockWorkflow,
-  createTopicBlockWorkflow,
 } from './workflow-templates';
 import {
   createDecisionWorkflow,
@@ -17,7 +16,6 @@ export const WORKFLOW_TEMPLATE_IDS = [
   'policy',
   'injection',
   'decision',
-  'topic',
   'privacy',
 ] as const;
 export type WorkflowTemplateId = (typeof WORKFLOW_TEMPLATE_IDS)[number];
@@ -58,14 +56,10 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
       'A decision model rates each request. A clear yes is blocked, a doubt goes to review, the rest goes to the model.',
   },
   {
-    id: 'topic',
-    name: 'Refuse a topic',
-    description: 'A model checks each request against your policy. A match gets a fixed answer.',
-  },
-  {
     id: 'privacy',
     name: 'Private conversations',
-    description: 'A model spots sensitive conversations and sends them to a model you trust.',
+    description:
+      'A decision model spots sensitive conversations and sends them to a model you trust.',
   },
 ];
 
@@ -76,6 +70,5 @@ export function createWorkflowFromTemplate(id: WorkflowTemplateId): WorkflowDefi
   if (id === 'policy') return createPolicyWorkflow();
   if (id === 'injection') return createInjectionWorkflow();
   if (id === 'decision') return createDecisionWorkflow();
-  if (id === 'topic') return createTopicBlockWorkflow(null);
-  return createPrivacyWorkflow({ standard: null, private: null, classifier: null });
+  return createPrivacyWorkflow({ standard: null, private: null });
 }

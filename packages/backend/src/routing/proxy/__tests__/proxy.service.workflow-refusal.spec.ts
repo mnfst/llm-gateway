@@ -75,8 +75,8 @@ describe('ProxyService with a workflow that stops the request', () => {
   it.each([
     [
       'says why',
-      'The "yes" branch of "AI check" is not connected.',
-      'This key\'s workflow could not run. The "yes" branch of "AI check" is not connected.',
+      'The "yes" branch of "Decision" is not connected.',
+      'This key\'s workflow could not run. The "yes" branch of "Decision" is not connected.',
     ],
     ['has no reason to give', null, "This key's workflow could not run."],
   ])('stops a request whose workflow could not run and %s', async (_, error, message) => {

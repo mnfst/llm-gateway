@@ -4,13 +4,11 @@ export const WORKFLOW_LIMITS = {
   value: 128,
   text: 500,
   metadataEntries: 8,
-  questions: 5,
   /** Names and words a guardrail can list, and the length of each. */
   terms: 100,
   term: 80,
   /** A single character would match far too much, so the finder skips it. */
   termMin: 2,
-  thresholdDefault: 0.13,
   timeoutMin: 200,
   timeoutMax: 10_000,
   timeoutDefault: 1_500,

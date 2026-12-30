@@ -11,7 +11,6 @@ import {
   IconMask,
   IconModel,
   IconRestore,
-  IconShield,
 } from './icons.js';
 
 interface Props {
@@ -49,11 +48,6 @@ const CHOICES: Record<AddableNodeType, Omit<Choice, 'type'>> = {
     title: 'Decision',
     hint: 'Ask a decision model, branch on its answer',
     icon: () => <IconDecision size={16} />,
-  },
-  classifier: {
-    title: 'AI check',
-    hint: 'Ask a model a yes/no question',
-    icon: () => <IconShield size={16} />,
   },
   condition: {
     title: 'If',

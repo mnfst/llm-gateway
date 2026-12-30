@@ -4193,7 +4193,6 @@
         "wf-inspector__note",
         "wf-inspector__tile",
         "wf-inspector__tile--block",
-        "wf-inspector__tile--classifier",
         "wf-inspector__tile--condition",
         "wf-inspector__tile--decision",
         "wf-inspector__tile--guard",
@@ -4229,7 +4228,6 @@
         "wf-menu__text",
         "wf-menu__tile",
         "wf-menu__tile--block",
-        "wf-menu__tile--classifier",
         "wf-menu__tile--condition",
         "wf-menu__tile--decision",
         "wf-menu__tile--guard",
@@ -4263,7 +4261,6 @@
       "classes": [
         "wf-node",
         "wf-node--block",
-        "wf-node--classifier",
         "wf-node--condition",
         "wf-node--decision",
         "wf-node--guard",
@@ -4332,14 +4329,6 @@
       "files": [
         "workflow-decision.css",
         "workflow-runs.css"
-      ]
-    },
-    "wf-question": {
-      "classes": [
-        "wf-question"
-      ],
-      "files": [
-        "workflow-inspector.css"
       ]
     },
     "wf-range": {
@@ -5121,8 +5110,8 @@
   "stats": {
     "tokens": 87,
     "darkOverrides": 37,
-    "blocks": 353,
-    "classes": 1686,
+    "blocks": 352,
+    "classes": 1682,
     "canonicalRules": 15,
     "ghostRules": 15
   }

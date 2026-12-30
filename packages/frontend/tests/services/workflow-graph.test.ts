@@ -9,8 +9,9 @@ import {
   createMaskingWorkflow,
   createPrivacyWorkflow,
   createRestoreNode,
-  createTopicBlockWorkflow,
   parseWorkflowDefinition,
+  startNode,
+  workflow,
   type WorkflowDefinition,
   type WorkflowNode,
 } from 'manifest-shared';
@@ -32,7 +33,15 @@ import {
 const node = (definition: WorkflowDefinition, id: string): WorkflowNode =>
   definition.nodes.find((n) => n.id === id)!;
 const ids = (definition: WorkflowDefinition) => definition.nodes.map((n) => n.id);
-const privacy = () => createPrivacyWorkflow({ standard: null, private: null, classifier: null });
+const privacy = () => createPrivacyWorkflow({ standard: null, private: null });
+/** An If step that refuses one branch and sends the other to the model. */
+const gated = () =>
+  workflow([
+    startNode('gate'),
+    { ...createConditionNode('gate'), outputs: { true: 'refuse', false: 'model' } },
+    createBlockNode('refuse'),
+    createInferenceNode('model', null),
+  ]);
 /** The default workflow with its model removed: the request leads nowhere. */
 const open = () => removeNode(createDefaultWorkflow(), 'model');
 
@@ -79,13 +88,12 @@ describe('addableTypes', () => {
     expect(addableTypes(createDefaultWorkflow(), { nodeId: 'request', port: 'next' })).toEqual([
       'guard',
       'decision',
-      'classifier',
       'condition',
     ]);
   });
 
   it('adds the steps that end a path on an open branch', () => {
-    const expected = ['guard', 'decision', 'classifier', 'condition', 'inference', 'block'];
+    const expected = ['guard', 'decision', 'condition', 'inference', 'block'];
     const definition = open();
     expect(addableTypes(definition, { nodeId: 'request', port: 'next' })).toEqual(expected);
     // A branch that points at a step that is gone is open too.
@@ -130,7 +138,6 @@ describe('insertNode', () => {
   it.each<[AddableNodeType, string]>([
     ['guard', 'next'],
     ['decision', 'no'],
-    ['classifier', 'no'],
     ['condition', 'false'],
   ])('keeps what followed behind the "otherwise" output of a %s', (type, port) => {
     const before = createDefaultWorkflow();
@@ -191,7 +198,11 @@ describe('connectPort', () => {
   it('joins an existing model and drops what nothing leads to any more', () => {
     const before = privacy();
     const next = connectPort(before, { nodeId: 'privacy-check', port: 'no' }, 'private');
-    expect(node(next, 'privacy-check').outputs).toEqual({ yes: 'private', no: 'private' });
+    expect(node(next, 'privacy-check').outputs).toEqual({
+      yes: 'private',
+      unsure: 'private',
+      no: 'private',
+    });
     expect(ids(next)).not.toContain('standard');
     expect(ids(before)).toContain('standard');
   });
@@ -216,7 +227,7 @@ describe('removeNode', () => {
   });
 
   it('keeps the "otherwise" branch of a check and drops the other one', () => {
-    const next = removeNode(createTopicBlockWorkflow(null), 'topic-check');
+    const next = removeNode(gated(), 'gate');
     expect(ids(next)).toEqual(['request', 'model']);
     expect(node(next, 'request').outputs.next).toBe('model');
   });
@@ -230,9 +241,13 @@ describe('removeNode', () => {
   it('opens every branch that led to a removed model or Block step', () => {
     const shared = removeNode(privacy(), 'private');
     expect(node(shared, 'already-private').outputs.true).toBeNull();
-    expect(node(shared, 'privacy-check').outputs).toEqual({ yes: null, no: 'standard' });
-    const refused = removeNode(createTopicBlockWorkflow(null), 'refuse');
-    expect(node(refused, 'topic-check').outputs).toEqual({ yes: null, no: 'model' });
+    expect(node(shared, 'privacy-check').outputs).toEqual({
+      yes: null,
+      unsure: null,
+      no: 'standard',
+    });
+    const refused = removeNode(gated(), 'refuse');
+    expect(node(refused, 'gate').outputs).toEqual({ true: null, false: 'model' });
   });
 
   it('never removes the request step, nor a step that does not exist', () => {
@@ -270,8 +285,8 @@ describe('updateNode, swapBranches and the readers', () => {
   });
 
   it('swaps two branches, open ones included', () => {
-    const topic = swapBranches(createTopicBlockWorkflow(null), 'topic-check');
-    expect(node(topic, 'topic-check').outputs).toEqual({ yes: 'model', no: 'refuse' });
+    const swapped = swapBranches(gated(), 'gate');
+    expect(node(swapped, 'gate').outputs).toEqual({ true: 'model', false: 'refuse' });
     const { definition, nodeId } = insertNode(
       createDefaultWorkflow(),
       { nodeId: 'request', port: 'next' },

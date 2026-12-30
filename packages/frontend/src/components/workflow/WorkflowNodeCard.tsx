@@ -27,7 +27,6 @@ import {
   IconModel,
   IconRequest,
   IconRestore,
-  IconShield,
 } from './icons.js';
 
 interface Props {
@@ -47,7 +46,6 @@ interface Props {
 const KIND_ICONS: Record<Exclude<WorkflowNodeType, 'inference'>, () => JSX.Element> = {
   start: () => <IconRequest size={18} />,
   condition: () => <IconBranch size={18} />,
-  classifier: () => <IconShield size={18} />,
   guard: () => <IconMask size={18} />,
   decision: () => <IconDecision size={18} />,
   restore: () => <IconRestore size={18} />,

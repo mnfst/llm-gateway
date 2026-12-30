@@ -93,14 +93,14 @@ describe('WorkflowService', () => {
         {
           nodeId: 'check',
           port: null,
-          code: 'missing_model',
-          message: 'AI check: choose the model that answers',
+          code: 'missing_decision',
+          message: 'Decision: choose the decision model that answers',
         },
         {
           nodeId: 'check',
           port: 'yes',
           code: 'dangling_output',
-          message: 'AI check: connect the "yes" branch',
+          message: 'Decision: connect the "yes" branch',
         },
       ]);
     });
@@ -191,11 +191,11 @@ describe('WorkflowService', () => {
     it('answers the first thing to fix when a workflow that is on is incomplete', async () => {
       m.findOne.mockResolvedValue(rowOf({ enabled: true, definition: twoIssues }));
       expect(await m.service.getActive('agent-1')).toEqual({
-        problem: 'AI check: choose the model that answers',
+        problem: 'Decision: choose the decision model that answers',
       });
       expect(warn).toHaveBeenCalledWith(
         'Workflow of agent=agent-1 is switched on but incomplete ' +
-          '(AI check: choose the model that answers); its requests are stopped',
+          '(Decision: choose the decision model that answers); its requests are stopped',
       );
     });
 

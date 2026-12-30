@@ -4,7 +4,6 @@ import { workflowIssues } from '../src/workflow-issues';
 import {
   WORKFLOW_NODE_LABELS,
   createBlockNode,
-  createClassifierNode,
   createConditionNode,
   createDecisionNode,
   createDefaultWorkflow,
@@ -14,7 +13,6 @@ import {
   createPrivacyWorkflow,
   createRestoreNode,
   createSecretBlockWorkflow,
-  createTopicBlockWorkflow,
   startNode,
   workflow,
 } from '../src/workflow-templates';
@@ -26,10 +24,9 @@ describe('workflow templates', () => {
   it.each([
     ['masking', createMaskingWorkflow(), ['request', 'mask', 'model', 'restore']],
     ['secrets', createSecretBlockWorkflow(), ['request', 'secrets', 'model']],
-    ['topic', createTopicBlockWorkflow(null), ['request', 'topic-check', 'refuse', 'model']],
     [
       'privacy',
-      createPrivacyWorkflow({ standard: null, private: null, classifier: null }),
+      createPrivacyWorkflow({ standard: null, private: null }),
       ['request', 'already-private', 'privacy-check', 'private', 'standard'],
     ],
   ] as const)('builds the steps of %s', (_name, definition, ids) => {
@@ -43,10 +40,52 @@ describe('workflow templates', () => {
   it('names the model of a step created with one', () => {
     expect(createInferenceNode('m', route)).toMatchObject({ source: 'model', route });
   });
+});
 
-  it('gives each step its own copy of the default questions', () => {
-    createClassifierNode('a').questions.push('changed');
-    expect(createClassifierNode('b').questions).not.toContain('changed');
+describe('createPrivacyWorkflow', () => {
+  const other = { ...route, model: 'trusted' };
+  const definition = createPrivacyWorkflow({ standard: route, private: other });
+  const byId = new Map(definition.nodes.map((node) => [node.id, node]));
+
+  it('sends a conversation already marked private straight to the private model', () => {
+    expect(byId.get('already-private')).toMatchObject({
+      type: 'condition',
+      source: 'metadata',
+      key: 'private',
+      value: 'true',
+      outputs: { true: 'private', false: 'privacy-check' },
+    });
+  });
+
+  it('asks a decision model, and sends a yes and a doubt to the private model', () => {
+    expect(byId.get('privacy-check')).toEqual({
+      ...createDecisionNode('privacy-check'),
+      label: 'Private matter?',
+      instructions: expect.stringMatching(/^Does the user .+\?$/),
+      outputs: { yes: 'private', unsure: 'private', no: 'standard' },
+    });
+    expect(byId.get('privacy-check')).toMatchObject({ decision: null, kind: 'predicate' });
+  });
+
+  it('marks the answer of the private model, and names both models', () => {
+    expect(byId.get('private')).toMatchObject({
+      source: 'model',
+      route: other,
+      metadata: { private: 'true' },
+    });
+    expect(byId.get('standard')).toMatchObject({ source: 'model', route, metadata: {} });
+  });
+
+  it('keeps the private step on a model of its own while none is chosen', () => {
+    const empty = createPrivacyWorkflow({ standard: null, private: null });
+    expect(empty.nodes.find((node) => node.id === 'private')).toMatchObject({
+      source: 'model',
+      route: null,
+    });
+    expect(empty.nodes.find((node) => node.id === 'standard')).toMatchObject({
+      source: 'routing',
+      route: null,
+    });
   });
 });
 
@@ -54,7 +93,6 @@ describe('workflow steps', () => {
   const created: WorkflowNode[] = [
     startNode('next'),
     createConditionNode('c'),
-    createClassifierNode('a'),
     createGuardNode('g'),
     createDecisionNode('d'),
     createDecisionNode('e', 'response'),

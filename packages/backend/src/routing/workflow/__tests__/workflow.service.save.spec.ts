@@ -74,13 +74,16 @@ describe('WorkflowService.save', () => {
   it('saves an unfinished draft while the workflow is off, and says what is left', async () => {
     const state = await m.service.save('agent-1', 'tenant-1', twoIssues, false);
     expect(state.enabled).toBe(false);
-    expect(state.issues.map((issue) => issue.code)).toEqual(['missing_model', 'dangling_output']);
+    expect(state.issues.map((issue) => issue.code)).toEqual([
+      'missing_decision',
+      'dangling_output',
+    ]);
     expect(m.saveRow).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     ['one', oneIssue, 'If: choose which metadata to check.'],
-    ['several', twoIssues, 'AI check: choose the model that answers (and 1 more).'],
+    ['several', twoIssues, 'Decision: choose the decision model that answers (and 1 more).'],
   ])('refuses to switch on a workflow with %s thing(s) to fix', async (_, draft, problem) => {
     const failure = m.service.save('agent-1', 'tenant-1', draft, true);
     await expect(failure).rejects.toBeInstanceOf(BadRequestException);

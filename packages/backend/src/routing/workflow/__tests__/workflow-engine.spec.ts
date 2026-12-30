@@ -1,6 +1,5 @@
 import {
   createBlockNode,
-  createClassifierNode,
   createConditionNode,
   createDefaultWorkflow,
   createGuardNode,
@@ -19,8 +18,9 @@ import { runWorkflow } from '../workflow-engine';
 import type { WorkflowInput } from '../workflow-steps';
 
 const route = (model: string): ModelRoute => ({ provider: 'openai', authType: 'api_key', model });
-const routes = { standard: route('std'), private: route('priv'), classifier: route('judge') };
+const routes = { standard: route('std'), private: route('priv') };
 const usage = { calls: 1, inputTokens: 10, outputTokens: 1, costUsd: 0.5 };
+const ref = { id: 'conn-1', provider: 'vercel_ai_gateway' as const, model: null, timeoutMs: 1000 };
 
 const inputOf = (content: string, over: Partial<WorkflowInput> = {}): WorkflowInput => ({
   metadata: {},
@@ -42,11 +42,10 @@ const flow = (...nodes: WorkflowNode[]): WorkflowDefinition => ({
 });
 
 describe('workflow engine', () => {
-  const classify = jest.fn();
   const detect = jest.fn();
   const check = jest.fn();
   const decide = jest.fn();
-  const deps = { classify, detect, check, decide };
+  const deps = { detect, check, decide };
   const path = (steps: { nodeId: string; output: string | null }[]) =>
     steps.map((step) => `${step.nodeId}:${step.output}`);
 
@@ -126,7 +125,14 @@ describe('workflow engine', () => {
   });
 
   describe('branches', () => {
-    const privacy = createPrivacyWorkflow(routes);
+    const template = createPrivacyWorkflow(routes);
+    /** The privacy template, its decision model picked. */
+    const privacy: WorkflowDefinition = {
+      ...template,
+      nodes: template.nodes.map((node) =>
+        node.type === 'decision' ? { ...node, decision: ref } : node,
+      ),
+    };
 
     it('takes the true branch of a condition on metadata, and returns the metadata', async () => {
       const input = inputOf('hi', { metadata: { private: 'True' } });
@@ -135,7 +141,7 @@ describe('workflow engine', () => {
       expect(result.steps[1].detail).toEqual({ source: 'metadata', key: 'private', matched: true });
       expect(result.route).toEqual(routes.private);
       expect(result.metadata).toEqual({ private: 'true' });
-      expect(classify).not.toHaveBeenCalled();
+      expect(decide).not.toHaveBeenCalled();
     });
 
     it('reads a header for a condition on a header', async () => {
@@ -169,76 +175,63 @@ describe('workflow engine', () => {
     });
 
     it.each([
-      [0.131, 'yes', 'private'],
-      [0.13, 'no', 'standard'],
-    ])('compares the score %d with the threshold: %s', async (score, output, model) => {
-      classify.mockResolvedValue({ score, scores: [score, 0], usage });
-      const { result } = await runWorkflow(privacy, inputOf(' I feel ill '), deps);
-      expect(classify).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'privacy-check', route: routes.classifier }),
+      [0.95, 'yes', 'private'],
+      [0.5, 'unsure', 'private'],
+      [0.1, 'no', 'standard'],
+    ])('follows the branch of a decision of %d: %s', async (probability, output, model) => {
+      const answer = { type: 'predicate', name: 'decision', probability };
+      decide.mockResolvedValue({ answer, model: 'judge', tokens: 11 });
+      const { result } = await runWorkflow(privacy, inputOf('I feel ill'), deps);
+      expect(decide).toHaveBeenCalledWith(
+        ref,
+        expect.objectContaining({ type: 'predicate' }),
         'I feel ill',
       );
+      expect(path(result.steps)[2]).toBe(`privacy-check:${output}`);
+      expect(result.steps[2].detail).toMatchObject({
+        probability,
+        verdict: output,
+        model: 'judge',
+      });
       expect(result.inferenceNodeId).toBe(model);
-      expect(result.steps[2]).toMatchObject({
-        output,
-        detail: {
-          score,
-          verdict: output,
-          model: 'judge',
-          tokens: 11,
-          scores: `${score.toFixed(3)}, 0.000`,
-        },
-      });
-      expect(result.usage).toEqual(usage);
-    });
-
-    it('cuts a long message before it is classified', async () => {
-      classify.mockResolvedValue({ score: 0 });
-      await runWorkflow(privacy, inputOf('x'.repeat(30_000)), deps);
-      expect(classify.mock.calls[0][1]).toHaveLength(24_000);
-    });
-
-    it('answers no without a call when the user wrote nothing', async () => {
-      const { result } = await runWorkflow(privacy, inputOf('  '), deps);
-      expect(result.steps[2]).toMatchObject({ output: 'no', detail: { skipped: 'no_message' } });
-      expect(classify).not.toHaveBeenCalled();
-    });
-
-    it.each([[NaN], [-0.1], [1.1], ['1']])('fails on the unusable score %p', async (score) => {
-      classify.mockResolvedValue({ score });
-      const { result } = await runWorkflow(privacy, inputOf('hi'), deps);
-      expect(result.steps[2]).toMatchObject({ output: 'yes', detail: { failed: 'unreadable' } });
-    });
-
-    it('takes the failure branch when the model fails, without leaking the message', async () => {
-      classify.mockRejectedValue(new Error('Bad key sk-123'));
-      const { result } = await runWorkflow(privacy, inputOf('hi'), deps);
-      expect(result.steps[2]).toMatchObject({
-        output: 'yes',
-        detail: { score: null, verdict: 'yes', failed: 'error' },
-      });
       expect(result.outcome).toBe('model');
     });
 
-    it('takes the failure branch when no model is chosen', async () => {
-      const definition = createPrivacyWorkflow({ ...routes, classifier: null });
-      const { result } = await runWorkflow(definition, inputOf('hi'), deps);
-      expect(result.steps[2].detail).toMatchObject({ failed: 'no_model', model: null });
+    it('takes the unsure branch when the decision fails, without leaking the message', async () => {
+      decide.mockRejectedValue(new Error('Bad key sk-123'));
+      const { result } = await runWorkflow(privacy, inputOf('hi'), deps);
+      expect(result.steps[2]).toMatchObject({
+        output: 'unsure',
+        detail: { verdict: 'unsure', failed: 'error' },
+      });
+      expect(result.inferenceNodeId).toBe('private');
+    });
+
+    it('takes the unsure branch when no decision model is chosen', async () => {
+      const { result } = await runWorkflow(template, inputOf('hi'), deps);
+      expect(result.steps[2].detail).toMatchObject({ failed: 'no_decision_model', model: null });
+      expect(result.inferenceNodeId).toBe('private');
+      expect(decide).not.toHaveBeenCalled();
     });
   });
 
   it('adds up the usage of the steps; one unknown price makes the cost unknown', async () => {
-    classify
-      .mockResolvedValueOnce({ score: 0, usage })
-      .mockResolvedValueOnce({ score: 0, usage: { ...usage, costUsd: null } })
-      .mockResolvedValueOnce({ score: 0, usage });
-    const check = (id: string, next: string) => ({
-      ...createClassifierNode(id),
-      route: routes.classifier,
-      outputs: { yes: null, no: next },
+    detect
+      .mockResolvedValueOnce({ values: [], usage })
+      .mockResolvedValueOnce({ values: [], usage: { ...usage, costUsd: null } })
+      .mockResolvedValueOnce({ values: [], usage });
+    const guard = (id: string, next: string) => ({
+      ...createGuardNode(id),
+      ai: {
+        route: route('finder'),
+        kinds: ['person' as const],
+        timeoutMs: 1000,
+        onError: 'block' as const,
+      },
+      outputs: { next },
     });
     const model = createInferenceNode('model', null);
-    const definition = flow(check('a', 'b'), check('b', 'c'), check('c', 'model'), model);
+    const definition = flow(guard('a', 'b'), guard('b', 'c'), guard('c', 'model'), model);
     const { result } = await runWorkflow(definition, inputOf('hi'), deps);
     expect(result.usage).toEqual({ calls: 3, inputTokens: 30, outputTokens: 3, costUsd: null });
   });

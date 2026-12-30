@@ -172,15 +172,33 @@ describe('WorkflowRunSteps', () => {
     await mount(
       record(
         [
-          step({ type: 'classifier', durationMs: 900, detail: { score: 0.2, costUsd: 0.0004 } }),
-          step({ type: 'classifier', durationMs: 0, detail: { score: 0.2, costUsd: 0 } }),
+          step({ durationMs: 900, detail: { found: 0, costUsd: 0.0004 } }),
+          step({ durationMs: 0, detail: { found: 0, costUsd: 0 } }),
         ],
         { usage: { calls: 2, inputTokens: 1, outputTokens: 1, costUsd: 0.0004 }, durationMs: 900 },
       ),
     );
     expect(column('time')).toEqual(['$0.00040 · 900 ms', '0 ms']);
-    expect(column('name')).toEqual(['AI check', 'AI check']);
+    expect(column('name')).toEqual(['Guardrail', 'Guardrail']);
     expect(meta()).toBe('2 steps · steps $0.00040 · 900 ms in steps');
+  });
+
+  it('shows a kind of step it does not have by its name and the branch it took', async () => {
+    // A run kept from a version that had another kind of step.
+    const old = 'classifier' as string as WorkflowTraceStep['type'];
+    await mount(
+      record([
+        step({ type: old, label: 'Off-limits topic?', output: 'no', detail: { score: 0.2 } }),
+        step({ type: old, output: 'yes', detail: { failed: 'timeout' } }),
+        step({ type: old, phase: 'response', output: null }),
+      ]),
+    );
+    expect(column('stage')).toEqual(['Before the model', '', 'After the model']);
+    expect(column('name')).toEqual(['Off-limits topic?', 'classifier', 'classifier']);
+    expect(column('kind')).toEqual(['classifier', 'classifier', 'classifier']);
+    expect(column('outcome')).toEqual(['no', 'yes', '']);
+    expect(rows()[0]!.className).not.toMatch(/--(warn|review|blocked)/);
+    expect(rows()[1]!.classList.contains('wf-steps__row--warn')).toBe(true);
   });
 
   it("names the key's routing, and says why a run broke", async () => {

@@ -1,5 +1,10 @@
 import { For, Show, type Component } from 'solid-js';
-import type { WorkflowRunRecord, WorkflowRunResult, WorkflowTraceStep } from 'manifest-shared';
+import type {
+  WorkflowNodeType,
+  WorkflowRunRecord,
+  WorkflowRunResult,
+  WorkflowTraceStep,
+} from 'manifest-shared';
 import type { AvailableModel } from '../../services/api.js';
 import { formatTime } from '../../services/formatters.js';
 import {
@@ -28,14 +33,12 @@ const STATUS: Record<WorkflowRunResult['outcome'], { label: string; tone: string
   error: { label: 'Could not run', tone: 'error' },
 };
 
-/** Steps that decided or changed something; where a run ended is its status. */
-const TOLD: ReadonlySet<WorkflowTraceStep['type']> = new Set([
-  'condition',
-  'classifier',
-  'guard',
-  'decision',
-  'restore',
-]);
+/**
+ * Steps with nothing to tell: where a run started and where it ended (its
+ * status and its model say that). Every other step decided or changed
+ * something, a kind this version does not have (an older run) included.
+ */
+const SILENT: ReadonlySet<string> = new Set<WorkflowNodeType>(['start', 'inference', 'block']);
 
 function told(step: WorkflowTraceStep, steps: WorkflowTraceStep[]): string {
   const outcome = stepOutcome(step, steps) ?? step.output ?? '';
@@ -80,7 +83,7 @@ const RunRow: Component<RowProps> = (props) => {
       <td class="wf-run__time">{formatTime(props.run.created_at)}</td>
       <td>
         <span class="tag-chips">
-          <For each={result().steps.filter((step) => TOLD.has(step.type))}>
+          <For each={result().steps.filter((step) => !SILENT.has(step.type))}>
             {(step) => (
               <span
                 class="tag-chip wf-run__step"

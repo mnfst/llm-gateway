@@ -35,9 +35,14 @@ function stageOf(step: WorkflowTraceStep): Stage {
   return step.phase === 'response' ? 'after' : 'before';
 }
 
+/** The name of a kind of step; a kind this version does not have (an older run) keeps its own. */
+function kindLabel(step: WorkflowTraceStep): string {
+  return (WORKFLOW_NODE_LABELS as Record<string, string | undefined>)[step.type] ?? step.type;
+}
+
 /** What kind of step it is, with the guardrail or the decision model it called. */
 function kindOf(step: WorkflowTraceStep): string {
-  const kind = WORKFLOW_NODE_LABELS[step.type];
+  const kind = kindLabel(step);
   const provider = step.detail.guardrail;
   if (step.type === 'decision') return decisionStepKind(step);
   if (step.type !== 'guard') return kind;
@@ -85,7 +90,7 @@ const StepRow: Component<RowProps> = (props) => (
   >
     <span class="wf-steps__stage">{props.first ? STAGE_LABELS[stageOf(props.step)] : ''}</span>
     <span class="wf-steps__num">{props.index + 1}</span>
-    <span class="wf-steps__name">{props.step.label || WORKFLOW_NODE_LABELS[props.step.type]}</span>
+    <span class="wf-steps__name">{props.step.label || kindLabel(props.step)}</span>
     <span class="wf-steps__kind">{kindOf(props.step)}</span>
     <span class="wf-steps__outcome">{outcomeOf(props.step, props.steps) ?? ''}</span>
     <span class="wf-steps__time">

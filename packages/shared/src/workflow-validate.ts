@@ -2,7 +2,6 @@ import { GUARDRAIL_CHECK_PROVIDER_IDS } from './guardrails';
 import { isModelRoute, type ModelRoute } from './model-route';
 import {
   WORKFLOW_AI_ENTITY_KINDS,
-  WORKFLOW_CLASSIFIER_FAILURE_OUTPUTS,
   WORKFLOW_CONDITION_OPERATORS,
   WORKFLOW_CONDITION_SOURCES,
   WORKFLOW_GUARD_ACTIONS,
@@ -101,27 +100,6 @@ function parseCondition(base: NodeBase, raw: RawNode, what: string): NodeOf<'con
   };
 }
 
-function parseClassifier(base: NodeBase, raw: RawNode, what: string): NodeOf<'classifier'> {
-  const { timeoutMin, timeoutMax, timeoutDefault, thresholdDefault } = WORKFLOW_LIMITS;
-  // A workflow saved with a single `question` is still read.
-  const questions = Array.isArray(raw.questions) ? raw.questions : [raw.question];
-  return {
-    ...base,
-    type: 'classifier',
-    route: parseRoute(raw.route, what),
-    questions: listOf(
-      questions,
-      WORKFLOW_LIMITS.questions,
-      WORKFLOW_LIMITS.text,
-      `${what} question`,
-    ),
-    instruction: text(raw.instruction, WORKFLOW_LIMITS.text, `${what} instruction`),
-    threshold: clampNumber(raw.threshold, 0, 1, thresholdDefault),
-    timeoutMs: Math.round(clampNumber(raw.timeoutMs, timeoutMin, timeoutMax, timeoutDefault)),
-    onError: oneOf(raw.onError, WORKFLOW_CLASSIFIER_FAILURE_OUTPUTS, `${what} failure branch`),
-  };
-}
-
 function parseAiDetection(value: unknown, what: string): NodeOf<'guard'>['ai'] {
   if (value === undefined || value === null) return null;
   const raw = asRecord(value, `${what} detection model`);
@@ -192,7 +170,6 @@ function parseNode(value: unknown): WorkflowNode {
   }
   const base: NodeBase = { id, label, outputs: parseOutputs(raw.outputs, type) };
   if (type === 'condition') return parseCondition(base, raw, what);
-  if (type === 'classifier') return parseClassifier(base, raw, what);
   if (type === 'guard') return parseGuard(base, raw, what);
   if (type === 'inference') return parseInference(base, raw, what);
   if (type === 'block') {

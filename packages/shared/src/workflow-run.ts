@@ -23,7 +23,7 @@ export interface WorkflowTraceStep {
  */
 export type WorkflowOutcome = 'model' | 'blocked' | 'review' | 'error';
 
-/** Tokens and cost of the model calls the steps themselves made (AI check, detection). */
+/** Tokens and cost of the model calls the steps themselves made (detection). */
 export interface WorkflowStepUsage {
   calls: number;
   inputTokens: number;

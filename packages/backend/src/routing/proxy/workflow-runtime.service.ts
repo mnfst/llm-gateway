@@ -17,33 +17,10 @@ import { failedWorkflow, runWorkflow, type WorkflowWalk } from '../workflow/work
 import { addMaskNotice } from '../workflow/workflow-mask-notice';
 import { WorkflowRequestTexts } from '../workflow/workflow-body-text';
 import { workflowHeaders, workflowMetadata } from '../workflow/workflow-request';
-import {
-  buildClassifierRequest,
-  buildPlainClassifierRequest,
-  scoreFromChatCompletion,
-} from '../workflow/workflow-classifier';
-import type {
-  RoutedClassifierNode,
-  StepUsage,
-  WorkflowClassification,
-} from '../workflow/workflow-steps';
 import type { ProxyApiMode } from './proxy-types';
 import { decisionAsk, guardrailCheck } from './workflow-connected';
-import { sumUsage, WorkflowDetector } from './workflow-detector';
-import {
-  WorkflowModelCaller,
-  WorkflowModelError,
-  type ModelCallContext,
-} from './workflow-model-caller';
-
-/**
- * Classifier models that answer in one token with log-probabilities, which
- * gives a score from 0 to 1. Any other model is asked in plain words: a
- * one-token request makes a general chat model slow, or leaves it mute.
- */
-const SCORING_CLASSIFIERS = /shieldstral/i;
-/** A model that does not take the classifier request (log-probabilities, one token) answers these. */
-const UNSUPPORTED_REQUEST_STATUSES = new Set([400, 404, 422]);
+import { WorkflowDetector } from './workflow-detector';
+import { WorkflowModelCaller, type ModelCallContext } from './workflow-model-caller';
 
 export interface WorkflowRequestArgs {
   agentId: string;
@@ -79,8 +56,8 @@ export interface WorkflowExecution {
 
 /**
  * Runs a key's workflow for the proxy. Lives in the proxy module because the
- * steps that ask a model (AI check, detection) call a provider through the
- * regular forwarding path.
+ * step that asks a model (detection) calls a provider through the regular
+ * forwarding path.
  */
 @Injectable()
 export class WorkflowRuntimeService {
@@ -90,7 +67,7 @@ export class WorkflowRuntimeService {
   constructor(
     private readonly workflows: WorkflowService,
     private readonly runs: WorkflowRunService,
-    private readonly models: WorkflowModelCaller,
+    models: WorkflowModelCaller,
     private readonly guardrails: GuardrailCheckService,
     private readonly decisions: DecisionService,
   ) {
@@ -212,7 +189,6 @@ export class WorkflowRuntimeService {
       texts,
     };
     const walk = await runWorkflow(definition, input, {
-      classify: (node, message) => this.classify(node, message, context),
       detect: (node, list) => this.detector.detect(node, list, context),
       ...this.connected(args.tenantId),
     });
@@ -235,43 +211,5 @@ export class WorkflowRuntimeService {
       // no saved parameter overrides, so the canvas is the whole configuration.
       explicit_model_override: true,
     };
-  }
-
-  /** One call per question, in parallel; the step goes by the highest score. */
-  private async classify(
-    node: RoutedClassifierNode,
-    message: string,
-    context: ModelCallContext,
-  ): Promise<WorkflowClassification> {
-    const answers = await Promise.all(
-      node.questions.map((question) => this.ask(node, question, message, context)),
-    );
-    const scores = answers.map((answer) => answer.score);
-    return { score: Math.max(...scores), scores, usage: sumUsage(answers.map((a) => a.usage)) };
-  }
-
-  private async ask(
-    node: RoutedClassifierNode,
-    question: string,
-    message: string,
-    context: ModelCallContext,
-  ): Promise<{ score: number; usage: StepUsage }> {
-    const { route, instruction } = node;
-    const model = this.models.modelId(route);
-    if (SCORING_CLASSIFIERS.test(route.model)) {
-      try {
-        const request = buildClassifierRequest(model, instruction, question, message);
-        const answer = await this.models.call(route, request, context);
-        return { score: scoreFromChatCompletion(answer.json), usage: answer.usage };
-      } catch (error) {
-        const refused =
-          error instanceof WorkflowModelError && UNSUPPORTED_REQUEST_STATUSES.has(error.status);
-        if (!refused && !(error instanceof Error && error.message === 'unreadable')) throw error;
-      }
-    }
-    // A general chat model: ask in plain words, read yes or no from its text.
-    const plain = buildPlainClassifierRequest(model, instruction, question, message);
-    const answer = await this.models.call(route, plain, context);
-    return { score: scoreFromChatCompletion(answer.json), usage: answer.usage };
   }
 }

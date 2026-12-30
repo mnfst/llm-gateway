@@ -65,9 +65,6 @@ function configIssues(node: WorkflowNode, afterModel: boolean, report: Report): 
     if (node.operator !== 'exists' && node.value === '') {
       report('missing_value', 'enter the value to compare with');
     }
-  } else if (node.type === 'classifier') {
-    if (!node.route) report('missing_model', 'choose the model that answers');
-    if (node.questions.length === 0) report('missing_question', 'write the question to ask');
   } else if (node.type === 'guard') {
     guardIssues(node, afterModel, report);
   } else if (node.type === 'decision') {

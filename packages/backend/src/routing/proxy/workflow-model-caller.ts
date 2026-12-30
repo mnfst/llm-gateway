@@ -32,7 +32,7 @@ export class WorkflowModelError extends Error {
 }
 
 /**
- * One non-streaming call to a model, for a workflow step (AI check, detection).
+ * One non-streaming call to a model, for a workflow step (detection).
  * Uses the same credentials, endpoints and format conversions as a routed
  * request, and reports what the call used.
  */

@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createBlockNode,
+  createConditionNode,
   createDecisionWorkflow,
   createDefaultWorkflow,
+  createInferenceNode,
   createMaskingWorkflow,
   createPrivacyWorkflow,
-  createTopicBlockWorkflow,
+  startNode,
+  workflow,
   type WorkflowDefinition,
 } from 'manifest-shared';
 import {
@@ -21,7 +25,15 @@ import { insertNode, removeNode } from '../../src/services/workflow-graph';
 
 const mapOf = (definition: WorkflowDefinition): NodeMap =>
   new Map(definition.nodes.map((n) => [n.id, n]));
-const privacy = () => createPrivacyWorkflow({ standard: null, private: null, classifier: null });
+const privacy = () => createPrivacyWorkflow({ standard: null, private: null });
+/** An If step that refuses one branch and sends the other to the model. */
+const gated = () =>
+  workflow([
+    startNode('gate'),
+    { ...createConditionNode('gate'), outputs: { true: 'refuse', false: 'model' } },
+    createBlockNode('refuse'),
+    createInferenceNode('model', null),
+  ]);
 const gridOf = (definition: WorkflowDefinition) => {
   const nodes = mapOf(definition);
   const grid = assignColumns(definition, nodes);
@@ -124,10 +136,10 @@ describe('assignRows', () => {
   });
 
   it('puts the first branch on top and centres a step on its branches', () => {
-    const grid = gridOf(createTopicBlockWorkflow(null));
+    const grid = gridOf(gated());
     expect(grid.row.get('refuse')).toBe(0);
     expect(grid.row.get('model')).toBe(1);
-    expect(grid.row.get('topic-check')).toBe(0.5);
+    expect(grid.row.get('gate')).toBe(0.5);
     expect(grid.row.get('request')).toBe(0.5);
     expect(grid.rows).toBe(2);
   });
@@ -142,14 +154,14 @@ describe('assignRows', () => {
   });
 
   it('keeps the rows a tall step needs when its branches share one', () => {
-    const definition = createTopicBlockWorkflow(null);
-    definition.nodes.find((n) => n.id === 'topic-check')!.outputs = { yes: 'model', no: 'model' };
+    const definition = gated();
+    definition.nodes.find((n) => n.id === 'gate')!.outputs = { true: 'model', false: 'model' };
     const nodes = mapOf(definition);
     const tall = assignColumns(definition, nodes);
-    assignRows(definition, nodes, tall, (node) => (node.id === 'topic-check' ? 3 : 1));
+    assignRows(definition, nodes, tall, (node) => (node.id === 'gate' ? 3 : 1));
     expect(tall.rows).toBe(3);
     expect(tall.row.get('model')).toBe(0);
-    expect(tall.row.get('topic-check')).toBe(1);
+    expect(tall.row.get('gate')).toBe(1);
     // Without it, the step takes the one row of the model.
     expect(gridOf(definition).rows).toBe(1);
   });

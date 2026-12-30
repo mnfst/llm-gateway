@@ -4,28 +4,21 @@ import {
   evaluateWorkflowCondition,
   findWorkflowNode,
   type MaskVault,
-  type WorkflowClassifierNode,
   type WorkflowConditionNode,
   type WorkflowDefinition,
   type WorkflowInferenceNode,
   type WorkflowNode,
   type WorkflowPhase,
   type WorkflowRunResult,
-  type WorkflowTraceDetail,
   type WorkflowTraceStep,
 } from 'manifest-shared';
-import { lastUserText } from './workflow-body-text';
 import { runDecision } from './workflow-decision';
 import { runGuard } from './workflow-guard';
 import { answerContext, runConnectedGuard, type ConnectedGuardNode } from './workflow-guardrail';
-import { WORKFLOW_MESSAGE_MAX_CHARS } from './workflow-request';
 import {
   failureReason,
-  usageDetail,
-  withTimeout,
   type StepOutcome,
   type StepUsage,
-  type WorkflowClassify,
   type WorkflowDeps,
   type WorkflowInput,
 } from './workflow-steps';
@@ -52,34 +45,6 @@ function runCondition(node: WorkflowConditionNode, input: WorkflowInput): StepOu
     output: matched ? 'true' : 'false',
     detail: { source: node.source, key: node.key, matched },
   };
-}
-
-async function runClassifier(
-  node: WorkflowClassifierNode,
-  input: WorkflowInput,
-  classify: WorkflowClassify,
-): Promise<StepOutcome> {
-  const base = { threshold: node.threshold, model: node.route?.model ?? null };
-  const message = lastUserText(input.texts.read()).slice(0, WORKFLOW_MESSAGE_MAX_CHARS);
-  if (message === '') {
-    return { output: 'no', detail: { ...base, score: null, verdict: 'no', skipped: 'no_message' } };
-  }
-  try {
-    const route = node.route;
-    if (!route) throw new Error('no_model');
-    const answer = await withTimeout(classify({ ...node, route }, message), node.timeoutMs);
-    const { score, scores, usage } = answer;
-    if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 1) {
-      throw new Error('unreadable');
-    }
-    const verdict = score > node.threshold ? 'yes' : 'no';
-    const detail: WorkflowTraceDetail = { ...base, score, verdict, ...usageDetail(usage) };
-    if (scores) detail.scores = scores.map((s) => s.toFixed(3)).join(', ');
-    return { output: verdict, detail, usage };
-  } catch (error) {
-    const detail = { ...base, score: null, verdict: node.onError, failed: failureReason(error) };
-    return { output: node.onError, detail };
-  }
 }
 
 const AFTER_MODEL_TYPES: ReadonlySet<string> = new Set(['restore', 'guard', 'decision']);
@@ -160,7 +125,6 @@ class Walk {
 
   private runStep(node: WorkflowNode): Promise<StepOutcome> | StepOutcome {
     if (node.type === 'condition') return runCondition(node, this.input);
-    if (node.type === 'classifier') return runClassifier(node, this.input, this.deps.classify);
     if (node.type === 'guard') {
       return node.guardrail
         ? runConnectedGuard(node as ConnectedGuardNode, this.input, this.vault, this.deps.check)

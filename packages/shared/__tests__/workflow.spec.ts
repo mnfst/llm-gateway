@@ -18,7 +18,6 @@ import {
 import { WORKFLOW_DECISION_PREDICATE_PORTS } from '../src/workflow-decision';
 import {
   createBlockNode,
-  createClassifierNode,
   createConditionNode,
   createDecisionNode,
   createDefaultWorkflow,
@@ -39,7 +38,6 @@ const choice = (values: string[], over: Partial<WorkflowDecisionNode> = {}) => (
 const steps: WorkflowNode[] = [
   startNode('next'),
   createConditionNode('c'),
-  createClassifierNode('a'),
   createGuardNode('g'),
   createDecisionNode('d'),
   createDecisionNode('d', 'response'),

@@ -1,6 +1,6 @@
 import {
-  createClassifierNode,
   createConditionNode,
+  createDecisionNode,
   createDefaultWorkflow,
   createMaskingWorkflow,
   type WorkflowDefinition,
@@ -31,10 +31,11 @@ export const oneIssue = through({
   operator: 'exists',
   outputs: { true: 'model', false: 'model' },
 });
-/** Two things to fix: the AI check has no model, and its "yes" branch goes nowhere. */
+/** Two things to fix: the Decision step has no model, and its "yes" branch goes nowhere. */
 export const twoIssues = through({
-  ...createClassifierNode('check'),
-  outputs: { yes: null, no: 'model' },
+  ...createDecisionNode('check'),
+  instructions: 'Is it risky?',
+  outputs: { yes: null, unsure: 'model', no: 'model' },
 });
 export const rowOf = (over: Partial<AgentWorkflow>): AgentWorkflow =>
   Object.assign(new AgentWorkflow(), {

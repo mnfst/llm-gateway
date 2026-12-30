@@ -4,7 +4,6 @@ import type {
   GuardrailCheckResult,
   KnownValue,
   ModelRoute,
-  WorkflowClassifierNode,
   WorkflowDecisionRef,
   WorkflowGuardAiDetection,
   WorkflowGuardNode,
@@ -29,22 +28,6 @@ export interface StepUsage {
   /** Null when the price of the model is unknown. */
   costUsd: number | null;
 }
-
-/** A classifier step whose model has been chosen. */
-export type RoutedClassifierNode = WorkflowClassifierNode & { route: ModelRoute };
-
-/** What the classifier answered: the highest "yes" probability, and the one of each question. */
-export interface WorkflowClassification {
-  score: number;
-  scores?: number[];
-  usage?: StepUsage;
-}
-
-/** Asks the classifier model the step's yes/no questions about a message. */
-export type WorkflowClassify = (
-  node: RoutedClassifierNode,
-  message: string,
-) => Promise<WorkflowClassification>;
 
 /** A guardrail whose detection model has been chosen. */
 export type GuardWithAi = WorkflowGuardNode & {
@@ -91,7 +74,6 @@ export type WorkflowDecide = (
 
 /** The calls a workflow makes outside itself: to a model, a guardrail or a decision model. */
 export interface WorkflowDeps {
-  classify: WorkflowClassify;
   detect: WorkflowDetect;
   check: WorkflowGuardrailCheck;
   decide: WorkflowDecide;

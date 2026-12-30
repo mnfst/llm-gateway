@@ -12,7 +12,7 @@ import { routeIcon } from './RouteLabel.js';
 import WorkflowConditionForm from './WorkflowConditionForm.js';
 import WorkflowDecisionForm from './WorkflowDecisionForm.js';
 import { Field } from './WorkflowFields.js';
-import { WorkflowClassifierForm, WorkflowInferenceForm } from './WorkflowModelForms.js';
+import { WorkflowInferenceForm } from './WorkflowModelForms.js';
 import { WorkflowBlockForm, WorkflowGuardForm, WorkflowRestoreNote } from './WorkflowGuardForm.js';
 import {
   IconAlert,
@@ -24,7 +24,6 @@ import {
   IconModel,
   IconRequest,
   IconRestore,
-  IconShield,
   IconSwap,
   IconTrash,
 } from './icons.js';
@@ -60,7 +59,6 @@ function tile(node: WorkflowNode, customProviders: CustomProviderData[]): JSX.El
     );
   }
   if (node.type === 'condition') return <IconBranch size={18} />;
-  if (node.type === 'classifier') return <IconShield size={18} />;
   if (node.type === 'guard') return <IconMask size={18} />;
   if (node.type === 'decision') return <IconDecision size={18} />;
   if (node.type === 'restore') return <IconRestore size={18} />;
@@ -115,15 +113,6 @@ const InspectorForm: Component<Props> = (props) => (
     </Match>
     <Match when={props.node.type === 'condition'}>
       <WorkflowConditionForm node={props.node as NodeOf<'condition'>} onChange={props.onChange} />
-    </Match>
-    <Match when={props.node.type === 'classifier'}>
-      <WorkflowClassifierForm
-        node={props.node as NodeOf<'classifier'>}
-        models={props.models}
-        customProviders={props.customProviders}
-        onPickModel={props.onPickModel}
-        onChange={props.onChange}
-      />
     </Match>
     <Match when={props.node.type === 'inference'}>
       <WorkflowInferenceForm

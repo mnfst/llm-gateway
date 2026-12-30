@@ -1,6 +1,5 @@
 import {
   createBlockNode,
-  createClassifierNode,
   createConditionNode,
   createDecisionNode,
   createGuardNode,
@@ -14,7 +13,7 @@ import {
 
 /** Step types a user can add. The request step is fixed. */
 export type AddableNodeType =
-  'condition' | 'classifier' | 'guard' | 'decision' | 'block' | 'inference' | 'restore';
+  'condition' | 'guard' | 'decision' | 'block' | 'inference' | 'restore';
 
 export interface PortRef {
   nodeId: string;
@@ -40,7 +39,6 @@ export function newNodeId(definition: WorkflowDefinition): string {
 
 function createNode(type: AddableNodeType, id: string, onAnswer: boolean): WorkflowNode {
   if (type === 'condition') return createConditionNode(id);
-  if (type === 'classifier') return createClassifierNode(id);
   // After the model a guardrail can only stop the answer.
   if (type === 'guard' && onAnswer) {
     return {
@@ -98,7 +96,7 @@ export function addableTypes(definition: WorkflowDefinition, at: PortRef): Addab
     return chain.some((node) => node.type === 'restore') ? onAnswer : [...onAnswer, 'restore'];
   }
   const target = nodeById(definition, parent.outputs[at.port] ?? '');
-  const before: AddableNodeType[] = ['guard', 'decision', 'classifier', 'condition'];
+  const before: AddableNodeType[] = ['guard', 'decision', 'condition'];
   return target ? before : [...before, 'inference', 'block'];
 }
 
@@ -118,7 +116,7 @@ export function pruneUnreachable(definition: WorkflowDefinition): WorkflowDefini
 
 /**
  * Adds a step on a branch. Whatever the branch pointed to stays reachable
- * through the new step's "otherwise" output (false / no / next). A model or a
+ * through the new step's "otherwise" output (false / next). A model or a
  * Block step ends the path, so it is only added where nothing follows.
  */
 export function insertNode(
@@ -192,7 +190,7 @@ export function updateNode(
   return patch.outputs ? pruneUnreachable(next) : next;
 }
 
-/** Swaps the two outputs of an If or AI check step. */
+/** Swaps the two outputs of a step with two branches (an If step). */
 export function swapBranches(definition: WorkflowDefinition, id: string): WorkflowDefinition {
   const node = nodeById(definition, id);
   if (!node) return definition;

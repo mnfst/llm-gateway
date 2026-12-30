@@ -97,14 +97,6 @@
   color: hsl(var(--primary));
 }
 
-.wf-node--classifier .wf-node__tile,
-.wf-inspector__tile--classifier,
-.wf-menu__tile--classifier {
-  border-color: transparent;
-  background: hsl(var(--surface-tint));
-  color: hsl(var(--primary));
-}
-
 /* Guardrail and Restore: the steps that protect data. */
 .wf-node--guard .wf-node__tile,
 .wf-node--restore .wf-node__tile,

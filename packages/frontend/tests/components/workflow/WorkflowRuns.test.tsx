@@ -151,6 +151,18 @@ describe('WorkflowRuns', () => {
     expect(texts(rows()[0]!)).toEqual(['Private?: true', 'Private?: ', 'condition: false']);
   });
 
+  it('names the branch taken by a kind of step it does not have', () => {
+    // A run kept from a version that had another kind of step.
+    const old = step({
+      type: 'classifier' as string as WorkflowTraceStep['type'],
+      label: 'Off-limits topic?',
+      detail: { score: 0.1 },
+    });
+    mount([run('old', [start, old, { ...old, label: '', output: 'yes' }, model])]);
+    expect(texts(rows()[0]!)).toEqual(['Off-limits topic?: no', 'classifier: yes']);
+    expect(pills(rows()[0]!)[0]!.className).toBe('tag-chip wf-run__step');
+  });
+
   it('selects a request to light its path, and lets go of it', () => {
     mount(RUNS, 'held');
     const [held, refused] = rows();

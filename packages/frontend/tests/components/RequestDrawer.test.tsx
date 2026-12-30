@@ -139,9 +139,10 @@ describe('RequestDrawer', () => {
             durationMs: 4,
           },
           {
+            // A step kept from a version that had another kind of step.
             nodeId: 'check',
             type: 'classifier',
-            label: '',
+            label: 'Off-limits topic?',
             phase: 'request',
             output: 'no',
             detail: { failed: 'timeout' },
@@ -182,7 +183,7 @@ describe('RequestDrawer', () => {
     expect(rows.map((row) => cell(row, 'name'))).toEqual([
       'Request',
       'Mask personal data',
-      'AI check',
+      'Off-limits topic?',
       'Block',
       'Restore data',
     ]);
@@ -195,6 +196,7 @@ describe('RequestDrawer', () => {
     ]);
     expect(cell(rows[1], 'kind')).toBe('Guardrail · Built-in patterns');
     expect(cell(rows[1], 'outcome')).toBe('2 masked');
+    expect(cell(rows[2], 'outcome')).toBe('no');
     expect(rows[2].classList.contains('wf-steps__row--warn')).toBe(true);
     expect(rows[3].classList.contains('wf-steps__row--blocked')).toBe(true);
     expect(cell(rows[4], 'outcome')).toBe('2 restored');

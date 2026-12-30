@@ -53,11 +53,12 @@ describe('workflowPathHeader', () => {
       step({ nodeId: 'request' }),
       step({ nodeId: 'mask', type: 'guard' }),
       step({ nodeId: 'known', type: 'condition', output: 'false' }),
-      step({ nodeId: 'check', type: 'classifier', output: 'yes' }),
+      step({ nodeId: 'check', type: 'decision', output: 'no' }),
+      step({ nodeId: 'unset', type: 'condition', output: null }),
       step({ nodeId: 'model', type: 'inference' }),
       step({ nodeId: 'restore', type: 'restore', phase: 'response' }),
     ];
-    expect(workflowPathHeader({ steps })).toBe('request>mask>known:false>check:yes>model');
+    expect(workflowPathHeader({ steps })).toBe('request>mask>known:false>check:no>unset>model');
     expect(workflowPathHeader({ steps: [] })).toBe('');
   });
 });

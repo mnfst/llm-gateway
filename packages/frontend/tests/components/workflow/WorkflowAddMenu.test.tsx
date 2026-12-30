@@ -20,7 +20,7 @@ const mount = (types: AddableNodeType[], connectable: WorkflowNode[] = []) =>
       onClose={onClose}
     />
   ));
-const OPEN_BRANCH: AddableNodeType[] = ['guard', 'classifier', 'condition', 'inference', 'block'];
+const OPEN_BRANCH: AddableNodeType[] = ['guard', 'decision', 'condition', 'inference', 'block'];
 const titles = () =>
   [...document.querySelectorAll('.wf-menu__title')].map((element) => element.textContent);
 const heading = () => document.querySelector('.wf-menu__heading')!.textContent;
@@ -32,7 +32,7 @@ describe('WorkflowAddMenu', () => {
   it('offers the given steps in their order, at the given place', () => {
     mount(OPEN_BRANCH);
     expect(heading()).toBe('Add a step');
-    expect(titles()).toEqual(['Guardrail', 'AI check', 'If', 'Model', 'Block']);
+    expect(titles()).toEqual(['Guardrail', 'Decision', 'If', 'Model', 'Block']);
     expect(screen.getByText('Mask, remove or block sensitive data')).toBeDefined();
     const menu = screen.getByRole('menu', { name: 'Add a step' });
     expect(menu.style.left).toBe('12px');
@@ -55,8 +55,8 @@ describe('WorkflowAddMenu', () => {
   });
 
   it('offers a Decision step before the model, to branch on its answer', () => {
-    mount(['guard', 'decision', 'classifier', 'condition']);
-    expect(titles()).toEqual(['Guardrail', 'Decision', 'AI check', 'If']);
+    mount(['guard', 'decision', 'condition']);
+    expect(titles()).toEqual(['Guardrail', 'Decision', 'If']);
     expect(screen.getByText('Ask a decision model, branch on its answer')).toBeDefined();
     fireEvent.click(screen.getByRole('menuitem', { name: /^Decision/ }));
     expect(onPick).toHaveBeenCalledExactlyOnceWith('decision');
@@ -76,8 +76,8 @@ describe('WorkflowAddMenu', () => {
 
   it('picks a step', () => {
     mount(OPEN_BRANCH);
-    fireEvent.click(screen.getByRole('menuitem', { name: /^AI check/ }));
-    expect(onPick).toHaveBeenCalledExactlyOnceWith('classifier');
+    fireEvent.click(screen.getByRole('menuitem', { name: /^If/ }));
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('condition');
     expect(onConnect).not.toHaveBeenCalled();
   });
 
@@ -94,7 +94,7 @@ describe('WorkflowAddMenu', () => {
   });
 
   it('offers no existing model where a branch cannot end', () => {
-    mount(['guard', 'classifier', 'condition'], [createInferenceNode('m1', route)]);
+    mount(['guard', 'decision', 'condition'], [createInferenceNode('m1', route)]);
     expect(screen.queryByText('Or send to an existing model')).toBeNull();
   });
 

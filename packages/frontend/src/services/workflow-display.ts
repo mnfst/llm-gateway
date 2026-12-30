@@ -21,7 +21,6 @@ import {
 export const NODE_KIND_LABELS: Record<WorkflowNodeType, string> = {
   start: 'Request',
   condition: 'If',
-  classifier: 'AI check',
   guard: 'Guardrail',
   decision: 'Decision',
   inference: 'Model',
@@ -32,7 +31,6 @@ export const NODE_KIND_LABELS: Record<WorkflowNodeType, string> = {
 export const NODE_KIND_HINTS: Record<WorkflowNodeType, string> = {
   start: 'Every request sent to this key starts here.',
   condition: 'Take one branch or the other, based on what the request carries.',
-  classifier: 'Ask a model yes/no questions about the last user message.',
   guard: 'Check the request with a guardrail, then mask, remove or stop what it finds.',
   decision: 'Ask a decision model a question about the request, and branch on its answer.',
   inference: 'The model that answers the request.',
@@ -143,7 +141,7 @@ function guardOutcome(step: WorkflowTraceStep): string {
 }
 
 /**
- * Short outcome shown on a step after a run, e.g. "0.93 → yes" or "3 masked".
+ * Short outcome shown on a step after a run, e.g. "Yes · 97%" or "3 masked".
  * `steps` is the run the step belongs to: it tells a refusal from a review.
  */
 export function stepOutcome(
@@ -158,12 +156,8 @@ export function stepOutcome(
     const restored = typeof step.detail.restored === 'number' ? step.detail.restored : 0;
     return `${restored} restored`;
   }
-  if (step.type !== 'classifier') return null;
-  const { failed, skipped, score } = step.detail;
-  if (typeof failed === 'string') return `${failed.replace(/_/g, ' ')} → ${step.output}`;
-  if (typeof skipped === 'string') return `skipped → ${step.output}`;
-  if (typeof score === 'number') return `${score.toFixed(2)} → ${step.output}`;
-  return step.output;
+  // A kind of step this version does not have (a run kept from another one): the branch it took.
+  return step.type in NODE_KIND_LABELS ? null : step.output;
 }
 
 export function stepFailed(step: WorkflowTraceStep | undefined): boolean {

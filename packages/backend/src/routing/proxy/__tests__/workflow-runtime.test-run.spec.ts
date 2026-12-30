@@ -17,7 +17,7 @@ import type { WorkflowModelCaller } from '../workflow-model-caller';
 import { WorkflowRuntimeService } from '../workflow-runtime.service';
 
 const route = (model: string): ModelRoute => ({ provider: 'openai', authType: 'api_key', model });
-const routes = { standard: route('std'), private: route('priv'), classifier: route('judge') };
+const routes = { standard: route('std'), private: route('priv') };
 const context = { agentId: 'agent-1', tenantId: 'tenant-1' };
 const noExtra = { metadata: {}, headers: {} };
 

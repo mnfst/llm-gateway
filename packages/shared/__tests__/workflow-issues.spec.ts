@@ -10,13 +10,11 @@ import { workflowIssues } from '../src/workflow-issues';
 import { createWorkflowFromTemplate } from '../src/workflow-template-list';
 import {
   createBlockNode,
-  createClassifierNode,
   createConditionNode,
   createGuardNode,
   createInferenceNode,
   createPrivacyWorkflow,
   createRestoreNode,
-  createTopicBlockWorkflow,
 } from '../src/workflow-templates';
 
 const route: ModelRoute = { provider: 'openai', authType: 'api_key', model: 'm' };
@@ -37,15 +35,25 @@ describe('workflowIssues', () => {
     expect(workflowIssues(createWorkflowFromTemplate(id))).toEqual([]);
   });
 
-  it('asks for the models of the templates that need one, and is happy with them', () => {
-    expect(codes(createWorkflowFromTemplate('topic'))).toEqual(['topic-check/null/missing_model']);
+  it('asks the privacy template for its decision model and its private model only', () => {
     expect(codes(createWorkflowFromTemplate('privacy'))).toEqual([
-      'privacy-check/null/missing_model',
+      'privacy-check/null/missing_decision',
       'private/null/missing_model',
     ]);
-    expect(codes(createTopicBlockWorkflow(route))).toEqual([]);
-    const routes = { standard: route, private: route, classifier: route };
-    expect(codes(createPrivacyWorkflow(routes))).toEqual([]);
+    expect(codes(createPrivacyWorkflow({ standard: route, private: route }))).toEqual([
+      'privacy-check/null/missing_decision',
+    ]);
+    const template = createPrivacyWorkflow({ standard: null, private: route });
+    const decision = {
+      id: 'conn-1',
+      provider: 'vercel_ai_gateway' as const,
+      model: null,
+      timeoutMs: 1000,
+    };
+    const nodes = template.nodes.map((node) =>
+      node.type === 'decision' ? { ...node, decision } : node,
+    );
+    expect(codes({ ...template, nodes })).toEqual([]);
   });
 
   it('reports branches that lead nowhere, naming the step by its type without a label', () => {
@@ -70,12 +78,6 @@ describe('workflowIssues', () => {
     expect(codes(flow(node, model))).toEqual(['c/null/missing_key', 'c/null/missing_value']);
     const exists = { ...node, key: 'k', operator: 'exists' as const };
     expect(codes(flow(exists, model))).toEqual([]);
-  });
-
-  it('asks for the question of an AI check', () => {
-    const outputs = { yes: 'm', no: 'm' };
-    const node = { ...createClassifierNode('c'), route, questions: [], outputs };
-    expect(codes(flow(node, model))).toEqual(['c/null/missing_question']);
   });
 
   it('asks a guardrail what to look for, its model and its answer', () => {

@@ -104,7 +104,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (353 BEM blocks, 1686 classes)
+## Blocks (352 BEM blocks, 1682 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -425,16 +425,15 @@ wf-guardrail (workflow-guardrail.css): wf-guardrail wf-guardrail--on wf-guardrai
 wf-guardrails (workflow-guardrail.css): wf-guardrails
 wf-icon-button (workflow-canvas.css): wf-icon-button
 wf-input (workflow-inspector.css): wf-input wf-input--area
-wf-inspector (workflow-decision.css, workflow-inspector.css, workflow-steps.css, workflow.css): wf-inspector wf-inspector__body wf-inspector__footer wf-inspector__header wf-inspector__heading wf-inspector__hint wf-inspector__issues wf-inspector__kind wf-inspector__note wf-inspector__tile wf-inspector__tile--block wf-inspector__tile--classifier wf-inspector__tile--condition wf-inspector__tile--decision wf-inspector__tile--guard wf-inspector__tile--restore wf-inspector__tile--start
+wf-inspector (workflow-decision.css, workflow-inspector.css, workflow-steps.css, workflow.css): wf-inspector wf-inspector__body wf-inspector__footer wf-inspector__header wf-inspector__heading wf-inspector__hint wf-inspector__issues wf-inspector__kind wf-inspector__note wf-inspector__tile wf-inspector__tile--block wf-inspector__tile--condition wf-inspector__tile--decision wf-inspector__tile--guard wf-inspector__tile--restore wf-inspector__tile--start
 wf-issues (workflow.css): wf-issues wf-issues__item wf-issues__label wf-issues__more
-wf-menu (workflow-decision.css, workflow-panels.css, workflow-steps.css, workflow.css): wf-menu wf-menu__heading wf-menu__heading--divided wf-menu__hint wf-menu__hint--wrap wf-menu__item wf-menu__text wf-menu__tile wf-menu__tile--block wf-menu__tile--classifier wf-menu__tile--condition wf-menu__tile--decision wf-menu__tile--guard wf-menu__tile--inference wf-menu__tile--link wf-menu__tile--restore wf-menu__title
+wf-menu (workflow-decision.css, workflow-panels.css, workflow-steps.css, workflow.css): wf-menu wf-menu__heading wf-menu__heading--divided wf-menu__hint wf-menu__hint--wrap wf-menu__item wf-menu__text wf-menu__tile wf-menu__tile--block wf-menu__tile--condition wf-menu__tile--decision wf-menu__tile--guard wf-menu__tile--inference wf-menu__tile--link wf-menu__tile--restore wf-menu__title
 wf-model-button (workflow-inspector.css): wf-model-button wf-model-button--empty wf-model-button__action wf-model-button__icon wf-model-button__meta wf-model-button__name wf-model-button__text
-wf-node (workflow-decision.css, workflow-steps.css, workflow.css): wf-node wf-node--block wf-node--classifier wf-node--condition wf-node--decision wf-node--guard wf-node--held wf-node--private wf-node--restore wf-node--selected wf-node--start wf-node--traced wf-node__badge wf-node__badge--blocked wf-node__badge--issue wf-node__badge--ok wf-node__badge--warn wf-node__handle wf-node__handle--in wf-node__handle--out wf-node__outcome wf-node__outcome--blocked wf-node__outcome--warn wf-node__summary wf-node__text wf-node__tile wf-node__title
+wf-node (workflow-decision.css, workflow-steps.css, workflow.css): wf-node wf-node--block wf-node--condition wf-node--decision wf-node--guard wf-node--held wf-node--private wf-node--restore wf-node--selected wf-node--start wf-node--traced wf-node__badge wf-node__badge--blocked wf-node__badge--issue wf-node__badge--ok wf-node__badge--warn wf-node__handle wf-node__handle--in wf-node__handle--out wf-node__outcome wf-node__outcome--blocked wf-node__outcome--warn wf-node__summary wf-node__text wf-node__tile wf-node__title
 wf-overlay (workflow-canvas.css): wf-overlay
 wf-page (workflow-inspector.css, workflow.css): wf-page
 wf-pair (workflow-inspector.css): wf-pair wf-pair__equals
 wf-preview (workflow-decision.css, workflow-runs.css): wf-preview wf-preview__count wf-preview__text wf-preview__text--blocked wf-preview__text--review
-wf-question (workflow-inspector.css): wf-question
 wf-range (workflow-inspector.css): wf-range
 wf-route-letter (workflow-steps.css): wf-route-letter
 wf-run (workflow-runs.css): wf-run wf-run__duration wf-run__model wf-run__model-name wf-run__status wf-run__step wf-run__step--blocked wf-run__step--warn wf-run__time

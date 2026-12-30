@@ -247,7 +247,7 @@ describe('runDecisionOnAnswer', () => {
 
 describe('a workflow with a Decision step', () => {
   const decide = jest.fn();
-  const deps = { classify: jest.fn(), detect: jest.fn(), check: jest.fn(), decide };
+  const deps = { detect: jest.fn(), check: jest.fn(), decide };
   const flow = (...nodes: WorkflowNode[]): WorkflowDefinition => ({
     version: 1,
     start: 'request',

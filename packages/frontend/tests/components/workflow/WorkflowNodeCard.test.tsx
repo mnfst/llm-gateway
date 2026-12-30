@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import {
   createBlockNode,
-  createClassifierNode,
   createConditionNode,
   createDecisionNode,
   createDefaultWorkflow,
@@ -158,7 +157,7 @@ describe('WorkflowNodeCard: the other steps', () => {
   });
 
   it.each<[string, WorkflowNode, string]>([
-    ['AI check', createClassifierNode('k'), 'Choose a model'],
+    ['If', createConditionNode('c'), 'Not set up yet'],
     ['Guardrail', createGuardNode('g'), 'Mask emails, phones, cards +1'],
     ['Restore', createRestoreNode('r'), 'Masked values go back in'],
   ])('draws a %s step with its icon and what it does', (kind, node, summary) => {

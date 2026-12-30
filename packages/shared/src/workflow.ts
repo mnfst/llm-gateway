@@ -15,7 +15,7 @@ import type { WorkflowDetectorId } from './workflow-detectors';
  *
  *   request -> steps before the model -> model -> steps after the model -> response
  *
- * Before the model, a step can branch (If, AI check), change the request
+ * Before the model, a step can branch (If, Decision), change the request
  * (Guardrail: mask or remove sensitive data) or end it (Guardrail or Block:
  * answer with a message, no provider is called). The model step names what
  * answers. After the model, a step changes the answer (Restore: put masked
@@ -30,7 +30,6 @@ export const WORKFLOW_METADATA_HEADER_PREFIX = 'x-manifest-metadata-';
 export const WORKFLOW_NODE_TYPES = [
   'start',
   'condition',
-  'classifier',
   'guard',
   'decision',
   'inference',
@@ -53,9 +52,6 @@ export type WorkflowConditionSource = (typeof WORKFLOW_CONDITION_SOURCES)[number
 
 export const WORKFLOW_CONDITION_OPERATORS = ['equals', 'contains', 'exists'] as const;
 export type WorkflowConditionOperator = (typeof WORKFLOW_CONDITION_OPERATORS)[number];
-
-export const WORKFLOW_CLASSIFIER_FAILURE_OUTPUTS = ['yes', 'no'] as const;
-export type WorkflowClassifierFailureOutput = (typeof WORKFLOW_CLASSIFIER_FAILURE_OUTPUTS)[number];
 
 /**
  * What a guardrail does with what it finds:
@@ -87,7 +83,6 @@ export type WorkflowModelSource = (typeof WORKFLOW_MODEL_SOURCES)[number];
 export const WORKFLOW_PORTS: Record<WorkflowNodeType, readonly string[]> = {
   start: ['next'],
   condition: ['true', 'false'],
-  classifier: ['yes', 'no'],
   guard: ['next'],
   decision: WORKFLOW_DECISION_PREDICATE_PORTS,
   inference: ['next'],
@@ -102,7 +97,6 @@ export const WORKFLOW_PORTS: Record<WorkflowNodeType, readonly string[]> = {
 export const WORKFLOW_PASSTHROUGH_PORT: Record<WorkflowNodeType, string | null> = {
   start: 'next',
   condition: 'false',
-  classifier: 'no',
   guard: 'next',
   decision: 'no',
   inference: 'next',
@@ -130,24 +124,6 @@ export interface WorkflowConditionNode extends WorkflowNodeBase {
   key: string;
   operator: WorkflowConditionOperator;
   value: string;
-}
-
-export interface WorkflowClassifierNode extends WorkflowNodeBase {
-  type: 'classifier';
-  /** Model that answers the question with yes or no. */
-  route: ModelRoute | null;
-  /**
-   * Yes/no questions about the message, asked in parallel. The step answers
-   * "yes" when the highest score of any of them is above the threshold.
-   */
-  questions: string[];
-  /** Context and strictness given to the classifier. */
-  instruction: string;
-  /** The "yes" branch is taken when the score is above this value (0 to 1). */
-  threshold: number;
-  timeoutMs: number;
-  /** Branch taken when the classifier fails or times out. */
-  onError: WorkflowClassifierFailureOutput;
 }
 
 /** A model that reads the conversation and lists the values a pattern cannot find. */
@@ -213,7 +189,6 @@ export interface WorkflowBlockNode extends WorkflowNodeBase {
 export type WorkflowNode =
   | WorkflowStartNode
   | WorkflowConditionNode
-  | WorkflowClassifierNode
   | WorkflowGuardNode
   | WorkflowDecisionNode
   | WorkflowInferenceNode

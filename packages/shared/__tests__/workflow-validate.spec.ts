@@ -34,7 +34,6 @@ const condition = {
   key: 'k',
   value: 'v',
 };
-const classifier = { type: 'classifier', onError: 'no' };
 const guard = { type: 'guard', action: 'mask' };
 
 describe('parseWorkflowDefinition', () => {
@@ -65,6 +64,13 @@ describe('parseWorkflowDefinition', () => {
 
     it('refuses an unknown step type', () => {
       expect(nodeError({ type: 'magic' })).toContain('Step "n" type must be one of: start');
+    });
+
+    it('refuses a saved AI check step, a type that no longer exists', () => {
+      const saved = { type: 'classifier', route, questions: ['Is it?'], onError: 'no' };
+      expect(nodeError(saved)).toBe(
+        'Step "n" type must be one of: start, condition, guard, decision, inference, restore, block',
+      );
     });
 
     it('refuses more steps than the limit', () => {
@@ -125,41 +131,6 @@ describe('parseWorkflowDefinition', () => {
       });
       expect(nodeError({ ...condition, key: 'a.b' })).toContain('not a valid metadata name');
       expect(nodeError({ ...condition, operator: 'like' })).toContain('operator must be one of');
-    });
-  });
-
-  describe('classifier', () => {
-    it('fills in the defaults', () => {
-      expect(parseNode(classifier)).toMatchObject({
-        route: null,
-        questions: [],
-        instruction: '',
-        threshold: WORKFLOW_LIMITS.thresholdDefault,
-        timeoutMs: WORKFLOW_LIMITS.timeoutDefault,
-      });
-    });
-
-    it('reads the former single question', () => {
-      expect(parseNode({ ...classifier, question: ' Is it? ' })).toMatchObject({
-        questions: ['Is it?'],
-      });
-    });
-
-    it('keeps numbers within their limits and drops empty questions', () => {
-      const node = { ...classifier, questions: ['a', ' '], threshold: 4, timeoutMs: 1 };
-      expect(parseNode(node)).toMatchObject({ questions: ['a'], threshold: 1, timeoutMs: 200 });
-      expect(parseNode({ ...classifier, threshold: NaN })).toMatchObject({ threshold: 0.13 });
-      expect(nodeError({ ...classifier, questions: Array(6).fill('q') })).toContain('at most 5');
-    });
-
-    it('keeps only the fields of a route', () => {
-      expect(parseNode({ ...classifier, route: { ...route, extra: 1 } })).toMatchObject({
-        route: { ...route, keyLabel: null },
-      });
-      expect(parseNode({ ...classifier, route: { ...route, keyLabel: 'a' } })).toMatchObject({
-        route: { ...route, keyLabel: 'a' },
-      });
-      expect(nodeError({ ...classifier, route: { model: 'm' } })).toContain('invalid model');
     });
   });
 
@@ -250,7 +221,7 @@ describe('parseWorkflowDefinition', () => {
       [{ ai: 'yes' }, 'detection model must be an object'],
       [{ ai: { kinds: ['pet'], onError: 'block' } }, 'kind must be one of'],
       [{ ai: {} }, 'failure mode must be one of'],
-      [{ terms: Array(101).fill('ab') }, 'at most 100 entries'],
+      [{ terms: Array(WORKFLOW_LIMITS.terms + 1).fill('ab') }, 'at most 100 entries'],
       [{ terms: ['Jane', ' X '] }, 'word is shorter than 2 characters'],
       [{ message: 'x'.repeat(501) }, 'longer than 500'],
     ])('refuses %j', (over, error) => {
@@ -263,6 +234,17 @@ describe('parseWorkflowDefinition', () => {
       expect(parseNode({ type: 'inference' })).toMatchObject({ source: 'routing', metadata: {} });
       expect(parseNode({ type: 'inference', route })).toMatchObject({ source: 'model' });
       expect(nodeError({ type: 'inference', source: 'magic' })).toContain('model must be one of');
+    });
+
+    it('keeps only the fields of a route', () => {
+      const inference = { type: 'inference' };
+      expect(parseNode({ ...inference, route: { ...route, extra: 1 } })).toMatchObject({
+        route: { ...route, keyLabel: null },
+      });
+      expect(parseNode({ ...inference, route: { ...route, keyLabel: 'a' } })).toMatchObject({
+        route: { ...route, keyLabel: 'a' },
+      });
+      expect(nodeError({ ...inference, route: { model: 'm' } })).toContain('invalid model');
     });
 
     it('cleans metadata and refuses what a header cannot carry', () => {
