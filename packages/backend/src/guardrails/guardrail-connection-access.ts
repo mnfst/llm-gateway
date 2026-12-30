@@ -54,8 +54,18 @@ export function callSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal
 
 /** Failures a second try can get past: no answer in time, or a service that is briefly away. */
 const RETRYABLE_REASON = /^(timeout|network|http_(408|429|5\d\d))$/;
-/** Part of the time limit after which a call that has not answered gets a second try beside it. */
+/**
+ * A call that has not answered gets a second try beside it after this part of
+ * the time limit, and never later than SECOND_TRY_LATEST_MS: a hosted model
+ * that answers in under a second most of the time takes ten now and then.
+ */
 const SECOND_TRY_AFTER = 0.4;
+export const SECOND_TRY_LATEST_MS = 2500;
+
+/** How long a silent call waits for its second try. */
+export function secondTryDelay(timeoutMs: number): number {
+  return Math.min(timeoutMs * SECOND_TRY_AFTER, SECOND_TRY_LATEST_MS);
+}
 
 function isRetryable(error: unknown): boolean {
   return error instanceof GuardrailCheckError && RETRYABLE_REASON.test(error.reason);
@@ -100,7 +110,7 @@ export function callWithSecondTry<T>(
         },
       );
     };
-    const timer = setTimeout(attempt, timeoutMs * SECOND_TRY_AFTER);
+    const timer = setTimeout(attempt, secondTryDelay(timeoutMs));
     attempt();
   });
 }

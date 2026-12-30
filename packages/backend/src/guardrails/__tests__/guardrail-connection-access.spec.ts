@@ -1,5 +1,5 @@
 import { GuardrailCheckError } from '../guardrail-check.types';
-import { callSignal, callWithSecondTry } from '../guardrail-connection-access';
+import { callSignal, callWithSecondTry, secondTryDelay } from '../guardrail-connection-access';
 
 const failure = (reason: string) => new GuardrailCheckError(reason);
 /** A call that never answers, and fails as a client does when its signal fires. */
@@ -69,6 +69,13 @@ describe('callWithSecondTry', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(70);
     expect(call).toHaveBeenCalledTimes(2);
     expect(signals[0].aborted).toBe(true);
+  });
+
+  it('waits a part of the limit for the second try, and never long', () => {
+    expect(secondTryDelay(200)).toBe(80);
+    expect(secondTryDelay(5000)).toBe(2000);
+    expect(secondTryDelay(15_000)).toBe(2500);
+    expect(secondTryDelay(60_000)).toBe(2500);
   });
 
   it('lets a slow first try answer while the second one runs', async () => {
