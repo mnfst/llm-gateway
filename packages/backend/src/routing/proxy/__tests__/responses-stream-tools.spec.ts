@@ -181,7 +181,7 @@ describe('Responses streaming tool calls', () => {
 
   it('falls back to data.type when SSE blocks omit the event: header', () => {
     const sse = [
-      'data: {"type":"response.output_text.delta","delta":"Data "}',
+      'data: {"type":"response.output_text.delta",\ndata: "delta":"Data "}',
       'data:{"type":"response.output_text.delta","delta":"only"}',
       'data: {"type":"response.completed","response":{"id":"resp_data_only","status":"completed","output":[]}}',
     ].join('\n\n');

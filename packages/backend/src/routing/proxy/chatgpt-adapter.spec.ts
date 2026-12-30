@@ -1071,7 +1071,7 @@ describe('chatgpt-adapter', () => {
 
     it('falls back to data.type when SSE blocks omit the event: header', () => {
       const sse = [
-        'data: {"type":"response.output_text.delta","delta":"Fallback "}',
+        'data: {"type":"response.output_text.delta",\ndata: "delta":"Fallback "}',
         'data:{"type":"response.output_text.delta","delta":"text"}',
         'data: {"type":"response.completed","response":{"output":[],"usage":{"input_tokens":3,"output_tokens":2,"total_tokens":5}}}',
       ].join('\n\n');
