@@ -1,5 +1,11 @@
 # manifest
 
+## 6.36.4
+
+### Patch Changes
+
+- 1bbdf6c: The CLI is now published to npm without an access token, under both of its names (`manifest` and `mnfst-gateway-cli`).
+
 ## 6.36.3
 
 ### Patch Changes
