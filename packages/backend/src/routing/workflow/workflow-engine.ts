@@ -13,7 +13,6 @@ import {
   type WorkflowTraceStep,
 } from 'manifest-shared';
 import { runDecision } from './workflow-decision';
-import { runGuard } from './workflow-guard';
 import { answerContext, runConnectedGuard, type ConnectedGuardNode } from './workflow-guardrail';
 import {
   failureReason,
@@ -36,8 +35,17 @@ export interface WorkflowWalk {
   answerSteps?: Map<string, WorkflowTraceStep>;
 }
 
+const CONDITION_VALUES: Record<
+  WorkflowConditionNode['source'],
+  (input: WorkflowInput) => Record<string, string>
+> = {
+  metadata: (input) => input.metadata,
+  header: (input) => input.headers,
+  tag: (input) => input.tags,
+};
+
 function runCondition(node: WorkflowConditionNode, input: WorkflowInput): StepOutcome {
-  const values = node.source === 'metadata' ? input.metadata : input.headers;
+  const values = CONDITION_VALUES[node.source](input);
   // Own entries only: a key named `constructor` must not find the one every object has.
   const actual = Object.hasOwn(values, node.key) ? values[node.key] : undefined;
   const matched = evaluateWorkflowCondition(node, actual);
@@ -60,7 +68,8 @@ function stepsAfter(definition: WorkflowDefinition, model: WorkflowInferenceNode
   return after;
 }
 
-function addUsage(total: WorkflowRunResult['usage'], usage: StepUsage | undefined): void {
+/** Adds what one step's calls to a connected service consumed to the run's total. */
+export function addUsage(total: WorkflowRunResult['usage'], usage: StepUsage | undefined): void {
   if (!usage) return;
   total.calls += usage.calls;
   total.inputTokens += usage.inputTokens;
@@ -126,9 +135,8 @@ class Walk {
   private runStep(node: WorkflowNode): Promise<StepOutcome> | StepOutcome {
     if (node.type === 'condition') return runCondition(node, this.input);
     if (node.type === 'guard') {
-      return node.guardrail
-        ? runConnectedGuard(node as ConnectedGuardNode, this.input, this.vault, this.deps.check)
-        : runGuard(node, this.input, this.vault, this.deps.detect);
+      if (!node.guardrail) throw new Error('no_guardrail');
+      return runConnectedGuard(node as ConnectedGuardNode, this.input, this.vault, this.deps.check);
     }
     if (node.type === 'decision') return runDecision(node, this.input, this.deps.decide);
     if (node.type === 'block') return { output: null, blocked: node.message, detail: {} };

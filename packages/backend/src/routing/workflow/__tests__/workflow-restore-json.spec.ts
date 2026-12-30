@@ -7,7 +7,7 @@ describe('restoreJson', () => {
   beforeEach(() => {
     vault = createMaskVault();
     placeholderFor(vault, 'EMAIL', 'jane@acme.com');
-    placeholderFor(vault, 'NAME', 'Ana "Boss"\nSouza');
+    placeholderFor(vault, 'PERSON', 'Ana "Boss"\nSouza');
   });
 
   it('restores strings at any depth, in place, and counts each placeholder', () => {
@@ -15,7 +15,7 @@ describe('restoreJson', () => {
       id: 'x',
       created: 12,
       nothing: null,
-      choices: [{ message: { content: 'Hi [EMAIL_1], [EMAIL_1] and [NAME_1]' } }],
+      choices: [{ message: { content: 'Hi [EMAIL_1], [EMAIL_1] and [PERSON_1]' } }],
     };
     expect(restoreJson(answer, vault)).toBe(3);
     expect(answer).toEqual({
@@ -27,7 +27,7 @@ describe('restoreJson', () => {
   });
 
   it('escapes the value inside JSON text arguments, so they still parse', () => {
-    const call = { function: { name: 'send', arguments: '{"to":"[NAME_1]"}' } };
+    const call = { function: { name: 'send', arguments: '{"to":"[PERSON_1]"}' } };
     expect(restoreJson(call, vault)).toBe(1);
     expect(JSON.parse(call.function.arguments)).toEqual({ to: 'Ana "Boss"\nSouza' });
   });
@@ -74,7 +74,10 @@ describe('restoreJson', () => {
   });
 
   it('writes plain values in a tool_use input, whatever its fields are named', () => {
-    const input = { arguments: '[NAME_1]', deep: { type: 'thinking', partial_json: ['[NAME_1]'] } };
+    const input = {
+      arguments: '[PERSON_1]',
+      deep: { type: 'thinking', partial_json: ['[PERSON_1]'] },
+    };
     const block = { type: 'tool_use', input };
     expect(restoreJson(block, vault)).toBe(2);
     expect(block.input).toEqual({

@@ -5,11 +5,18 @@ import { cleanCategories, isRecord, postJson, unreadable } from './guardrail-htt
 
 const INTERVENED = 'GUARDRAIL_INTERVENED';
 
-/** Where an assessment lists what it found: [policy, list, field that names the item]. */
-const ASSESSMENT_LISTS: ReadonlyArray<readonly [string, string, string]> = [
+/** A word of the guardrail's own list was found. The word itself may come from the text: it is not kept. */
+export const CUSTOM_WORD = 'Custom word';
+
+/**
+ * Where an assessment lists what it found: [policy, list, field that names
+ * the item]. Null: the item is named by what matched in the text, so the
+ * category is a fixed label instead.
+ */
+const ASSESSMENT_LISTS: ReadonlyArray<readonly [string, string, string | null]> = [
   ['topicPolicy', 'topics', 'name'],
   ['contentPolicy', 'filters', 'type'],
-  ['wordPolicy', 'customWords', 'match'],
+  ['wordPolicy', 'customWords', null],
   ['wordPolicy', 'managedWordLists', 'type'],
   ['sensitiveInformationPolicy', 'piiEntities', 'type'],
   ['sensitiveInformationPolicy', 'regexes', 'name'],
@@ -28,7 +35,9 @@ export function bedrockCategories(assessments: unknown): string[] {
       const policy = assessment[policyKey];
       const items: unknown = isRecord(policy) ? policy[listKey] : undefined;
       if (!Array.isArray(items)) continue;
-      for (const item of items as unknown[]) if (acted(item)) found.push(item[nameKey]);
+      for (const item of items as unknown[]) {
+        if (acted(item)) found.push(nameKey === null ? CUSTOM_WORD : item[nameKey]);
+      }
     }
   }
   return cleanCategories(found);

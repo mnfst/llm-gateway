@@ -93,7 +93,6 @@ describe('shapeWorkflows', () => {
       condition: 1,
       guard_before: 2,
       guard_redact: 1,
-      guard_service: 1,
       fail_open: 1,
       decision_before: 1,
       decision_choice: 1,
@@ -106,14 +105,13 @@ describe('shapeWorkflows', () => {
       guard_after: 1,
       guard_block: 1,
       guard_mask: 1,
-      guard_patterns: 1,
     });
+    // The masking template has no guardrail yet: it names no service.
     expect(shape.workflows_by_service).toEqual({
       presidio: 1,
       vercel_ai_gateway: 1,
       openai_decisions: 1,
       other: 1,
-      builtin: 1,
     });
     // The step's own model wins over the connection's; one the catalogue does not name is `other`.
     expect(shape.workflows_by_decision_model).toEqual({ 'typesafe-ai:jev': 1, other: 1 });
@@ -138,23 +136,118 @@ describe('shapeWorkflows', () => {
     }
   });
 
-  it('reads a model detection and its failure mode on a step without a service', () => {
-    const guard: WorkflowGuardNode = {
+  it('reads the failure mode of a guardrail, and only the action of a step without one', () => {
+    const guard = (over: Partial<WorkflowGuardNode>): WorkflowGuardNode => ({
       ...createGuardNode('names'),
-      ai: { route: null, kinds: ['person'], timeoutMs: 2000, onError: 'continue' },
       outputs: { next: 'model' },
-    };
-    const strict = { ...guard, ai: { ...guard.ai!, onError: 'block' as const } };
+      ...over,
+    });
+    const ref = { id: 'c-1', provider: 'lakera_guard' as const, timeoutMs: 2000 };
     const flow = (node: WorkflowGuardNode) =>
       workflow([startNode('names'), node, createInferenceNode('model', null)]);
+    // An older draft, saved when the gateway had patterns and a detection model of its own.
+    const older = {
+      ...guard({ action: 'redact' }),
+      detectors: ['email'],
+      ai: { onError: 'continue' },
+    };
 
-    const shape = shapeWorkflows([{ definition: flow(guard) }, { definition: flow(strict) }], []);
+    const shape = shapeWorkflows(
+      [
+        {
+          definition: flow(guard({ guardrail: { ...ref, onError: 'continue' }, action: 'block' })),
+        },
+        { definition: flow(guard({ guardrail: { ...ref, onError: 'block' }, action: 'block' })) },
+        { definition: flow(older) },
+      ],
+      [],
+    );
 
-    expect(shape.workflows_by_trait).toMatchObject({
-      guard_ai: 2,
-      guard_patterns: 2,
+    expect(shape.workflows_by_trait).toEqual({
+      guard_before: 3,
+      guard_block: 2,
+      guard_redact: 1,
       fail_open: 1,
     });
+    expect(shape.workflows_by_service).toEqual({ lakera_guard: 2 });
+  });
+
+  it('says how a step before the model reads the request, and never what it reads', () => {
+    const ref = {
+      id: 'c-1',
+      provider: 'lakera_guard' as const,
+      timeoutMs: 2000,
+      onError: 'block' as const,
+    };
+    const tagged = {
+      ...createConditionNode('tier'),
+      source: 'tag' as const,
+      key: 'secret-tag-name',
+      value: 'secret-tag-value',
+      outputs: { true: 'guard', false: 'ask' },
+    };
+    const guard: WorkflowGuardNode = {
+      ...createGuardNode('guard'),
+      guardrail: ref,
+      action: 'block',
+      reads: 'latest',
+      files: 'block',
+      outputs: { next: 'ask' },
+    };
+    const ask: WorkflowDecisionNode = {
+      ...createDecisionNode('ask'),
+      reads: 'conversation',
+      outputs: { yes: null, unsure: null, no: 'model' },
+    };
+    // On the answer the same settings do nothing: an answer is text, and is read whole.
+    const after: WorkflowGuardNode = { ...guard, id: 'after', outputs: { next: 'check' } };
+    const check: WorkflowDecisionNode = {
+      ...createDecisionNode('check', 'response'),
+      reads: 'conversation',
+    };
+    const flow = (nodes: WorkflowDefinition['nodes']) => ({ definition: workflow(nodes) });
+    const model = createInferenceNode('model', null);
+
+    const shape = shapeWorkflows(
+      [
+        flow([startNode('tier'), tagged, guard, ask, model]),
+        flow([startNode('model'), { ...model, outputs: { next: 'after' } }, after, check]),
+        // The defaults: a header or the metadata, the whole conversation, files let through.
+        flow([
+          startNode('if'),
+          { ...createConditionNode('if'), outputs: { true: 'guard', false: 'ask' } },
+          { ...guard, reads: 'conversation', files: 'pass' },
+          { ...ask, reads: 'latest' },
+          model,
+        ]),
+        // A step without a guardrail cannot run: its settings are not counted.
+        flow([
+          startNode('guard'),
+          { ...guard, guardrail: null, outputs: { next: 'model' } },
+          model,
+        ]),
+      ],
+      [],
+    );
+
+    expect(shape.workflows_by_trait).toMatchObject({
+      condition: 2,
+      condition_tag: 1,
+      guard_files_block: 1,
+      guard_reads_latest: 1,
+      decision_reads_conversation: 1,
+      guard_before: 3,
+      guard_after: 1,
+      decision_before: 2,
+      decision_after: 1,
+    });
+    expect(JSON.stringify(shape)).not.toContain('secret');
+  });
+
+  it('no longer has a trait for the checks the gateway did by itself', () => {
+    for (const trait of ['guard_service', 'guard_patterns', 'guard_ai']) {
+      expect(WORKFLOW_TRAITS).not.toContain(trait);
+    }
   });
 
   it('leaves a decision step without a decision model out of the services', () => {
@@ -192,18 +285,20 @@ describe('shapeWorkflows', () => {
     expect(shape.workflows_by_trait).toEqual({
       guard_before: 1,
       guard_mask: 1,
-      guard_patterns: 1,
       restore: 1,
     });
   });
 });
 
 describe('keys of the report', () => {
-  it('names a service by its catalogue id, the built-in patterns and anything else', () => {
+  it('names a service by its catalogue id, and anything else as other', () => {
     expect(serviceKey('lakera_guard')).toBe('lakera_guard');
-    expect(serviceKey(null)).toBe('builtin');
-    expect(serviceKey('builtin')).toBe('builtin');
     expect(serviceKey('https://internal.example/guard')).toBe('other');
+    // A step of a run that named no service, and the name the gateway's own patterns had.
+    expect(serviceKey(null)).toBe('other');
+    expect(serviceKey(undefined)).toBe('other');
+    expect(serviceKey('')).toBe('other');
+    expect(serviceKey('builtin')).toBe('other');
   });
 
   it('names a decision model only when the catalogue does', () => {

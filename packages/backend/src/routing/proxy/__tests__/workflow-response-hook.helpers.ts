@@ -66,6 +66,10 @@ export class FakeResponse extends EventEmitter {
     this.writableEnded = true;
     return this;
   }
+  destroy() {
+    this.destroyed = true;
+    return this;
+  }
   get asExpress(): ExpressResponse {
     return this as unknown as ExpressResponse;
   }

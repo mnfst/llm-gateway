@@ -3,13 +3,13 @@ import {
   WORKFLOW_DECISION_UNSURE,
   decisionPorts,
   type WorkflowDecisionSettings,
+  type WorkflowReads,
 } from './workflow-decision';
 import type { GuardrailProviderId } from './guardrails';
 import type { ModelRoute } from './model-route';
-import type { WorkflowDetectorId } from './workflow-detectors';
 
 /**
- * Request workflow (proof of concept).
+ * Request workflow.
  *
  * A workflow is a small graph a request walks, one path at a time:
  *
@@ -47,7 +47,8 @@ export const WORKFLOW_RESPONSE_NODE_TYPES: readonly WorkflowNodeType[] = ['resto
 /** Step types that work on the request (before the model) and on the answer (after it). */
 export const WORKFLOW_BOTH_PHASES_NODE_TYPES: readonly WorkflowNodeType[] = ['guard', 'decision'];
 
-export const WORKFLOW_CONDITION_SOURCES = ['metadata', 'header'] as const;
+/** `tag` reads a tag of the key: the caller cannot change it, unlike a header or the metadata. */
+export const WORKFLOW_CONDITION_SOURCES = ['metadata', 'header', 'tag'] as const;
 export type WorkflowConditionSource = (typeof WORKFLOW_CONDITION_SOURCES)[number];
 
 export const WORKFLOW_CONDITION_OPERATORS = ['equals', 'contains', 'exists'] as const;
@@ -63,13 +64,20 @@ export type WorkflowConditionOperator = (typeof WORKFLOW_CONDITION_OPERATORS)[nu
 export const WORKFLOW_GUARD_ACTIONS = ['mask', 'redact', 'block'] as const;
 export type WorkflowGuardAction = (typeof WORKFLOW_GUARD_ACTIONS)[number];
 
-/** What a guardrail does when its detection model fails: stop the request, or let it through. */
+/** What a step does when its guardrail cannot answer: stop the request, or let it through. */
 export const WORKFLOW_GUARD_FAILURE_MODES = ['block', 'continue'] as const;
 export type WorkflowGuardFailureMode = (typeof WORKFLOW_GUARD_FAILURE_MODES)[number];
 
-/** Kinds of values a detection model is asked to find. */
-export const WORKFLOW_AI_ENTITY_KINDS = ['person', 'organization', 'address'] as const;
-export type WorkflowAiEntityKind = (typeof WORKFLOW_AI_ENTITY_KINDS)[number];
+/**
+ * A guardrail reads text. What it does with a request that carries an image,
+ * a sound or a file it is not shown: let it through (`pass`), or stop it (`block`).
+ */
+export const WORKFLOW_GUARD_FILE_MODES = ['pass', 'block'] as const;
+export type WorkflowGuardFileMode = (typeof WORKFLOW_GUARD_FILE_MODES)[number];
+
+/** Answer of a Guardrail step that stops a request for a file it cannot read. */
+export const WORKFLOW_UNREAD_FILES_MESSAGE =
+  'This request carries an image or a file that could not be checked, so it was stopped.';
 
 /** Which model a model step uses: the key's own routing, or one chosen on the step. */
 export const WORKFLOW_MODEL_SOURCES = ['routing', 'model'] as const;
@@ -126,18 +134,7 @@ export interface WorkflowConditionNode extends WorkflowNodeBase {
   value: string;
 }
 
-/** A model that reads the conversation and lists the values a pattern cannot find. */
-export interface WorkflowGuardAiDetection {
-  route: ModelRoute | null;
-  kinds: WorkflowAiEntityKind[];
-  timeoutMs: number;
-  onError: WorkflowGuardFailureMode;
-}
-
-/**
- * A guardrail of the account's Guardrails page (Llama Guard, Presidio…), which
- * a Guardrail step calls instead of the gateway's own patterns.
- */
+/** The guardrail of the account's Guardrails page (Llama Guard, Presidio…) a Guardrail step calls. */
 export interface WorkflowGuardrailRef {
   /** Id of the connection. */
   id: string;
@@ -149,15 +146,16 @@ export interface WorkflowGuardrailRef {
 
 export interface WorkflowGuardNode extends WorkflowNodeBase {
   type: 'guard';
-  /** The connected guardrail that checks the text. Null: the built-in patterns below. */
+  /** The connected guardrail that checks the text. Null until one is picked: the step cannot run. */
   guardrail: WorkflowGuardrailRef | null;
-  /** Built-in pattern detectors switched on. */
-  detectors: WorkflowDetectorId[];
-  /** Exact names or words to treat as sensitive, whatever their shape. */
-  terms: string[];
-  /** Optional: a model finds names, organizations or addresses. */
-  ai: WorkflowGuardAiDetection | null;
   action: WorkflowGuardAction;
+  /**
+   * Before the model: what the guardrail reads. Masking and removing always
+   * read the whole conversation, or a value of an earlier turn would leave.
+   */
+  reads: WorkflowReads;
+  /** Before the model: a request with an image or a file the guardrail cannot read. Absent: `pass`. */
+  files?: WorkflowGuardFileMode;
   /** Answer sent to the caller when the action is `block`. */
   message: string;
 }

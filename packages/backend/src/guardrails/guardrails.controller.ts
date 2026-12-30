@@ -10,14 +10,16 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { GuardrailConnection, GuardrailTestResult } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { GuardrailCheckService } from './guardrail-check.service';
 import { GuardrailsService } from './guardrails.service';
+import { SERVICE_TEST_THROTTLE, ServiceCallGate } from './service-call-gate';
 
 /** A tenant comes with the first key: before that, there is no connection to find. */
 function existingTenant(ctx: TenantContext): string {
-  if (!ctx.tenantId) throw new NotFoundException('Guardrail not found');
+  if (!ctx.tenantId) throw new NotFoundException('Connection not found');
   return ctx.tenantId;
 }
 
@@ -30,6 +32,7 @@ export class GuardrailsController {
   constructor(
     private readonly guardrails: GuardrailsService,
     private readonly checks: GuardrailCheckService,
+    private readonly gate: ServiceCallGate,
   ) {}
 
   @Get()
@@ -42,7 +45,7 @@ export class GuardrailsController {
     @TenantCtx() ctx: TenantContext,
     @Body() body: Record<string, unknown>,
   ): Promise<GuardrailConnection> {
-    if (!ctx.tenantId) throw new BadRequestException('Create a key before connecting a guardrail.');
+    if (!ctx.tenantId) throw new BadRequestException('Create a key before connecting a service.');
     return this.guardrails.create(ctx.tenantId, body);
   }
 
@@ -67,11 +70,14 @@ export class GuardrailsController {
    */
   @Post(':id/test')
   @HttpCode(200)
-  test(
+  @Throttle(SERVICE_TEST_THROTTLE)
+  async test(
     @TenantCtx() ctx: TenantContext,
     @Param('id') id: string,
     @Body() body: Record<string, unknown>,
   ): Promise<GuardrailTestResult> {
-    return this.checks.test(existingTenant(ctx), id, body);
+    const tenantId = existingTenant(ctx);
+    await this.gate.assertAllowed(ctx);
+    return this.checks.test(tenantId, id, body);
   }
 }

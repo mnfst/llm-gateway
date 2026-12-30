@@ -1,11 +1,7 @@
 import { createMaskVault } from 'manifest-shared';
 import type { ProxyApiMode } from '../../proxy/proxy-types';
-import {
-  blockedAnswerJson,
-  blockedAnswerStream,
-  readAnswerText,
-  readStreamAnswerText,
-} from '../workflow-answer';
+import { readAnswerText, readStreamAnswerText } from '../workflow-answer';
+import { blockedAnswerJson, blockedAnswerStream } from '../workflow-blocked-answer';
 import { createStreamRestoreFilter } from '../workflow-response';
 
 type Json = Record<string, unknown>;

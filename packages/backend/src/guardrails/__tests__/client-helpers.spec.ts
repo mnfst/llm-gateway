@@ -1,6 +1,6 @@
 import { mapInBatches } from '../clients/batches';
 import { ignoredCategories, isIgnored, numberSetting } from '../clients/client-settings';
-import { cutText, splitText } from '../clients/text-chunks';
+import { cutText, splitText, splitTextOverlapping } from '../clients/text-chunks';
 
 describe('ignoreCategories setting', () => {
   it('reads comma-separated names, trimmed and without case', () => {
@@ -53,6 +53,44 @@ describe('text chunks', () => {
     expect(cutText('abcdef', 4)).toBe('abcd');
     expect(cutText('ab', 4)).toBe('ab');
     expect(cutText('ab', 0)).toBe('');
+  });
+});
+
+describe('overlapping windows', () => {
+  it('answers a text that fits as one window', () => {
+    expect(splitTextOverlapping('abc', 10, 2)).toEqual(['abc']);
+    expect(splitTextOverlapping('abcdefghij', 10, 2)).toEqual(['abcdefghij']);
+  });
+
+  it('starts each window before the end of the one before, up to the end of the text', () => {
+    expect(splitTextOverlapping('abcdefghijklmnopqrstuvwxyz', 10, 2)).toEqual([
+      'abcdefghij',
+      'ijklmnopqr',
+      'qrstuvwxyz',
+    ]);
+    expect(splitTextOverlapping('abcdefghijk', 10, 2)).toEqual(['abcdefghij', 'ijk']);
+  });
+
+  it('holds whole in one window whatever is shorter than the overlap', () => {
+    const text = Array.from({ length: 400 }, (_, index) => String(index).padStart(4, '0')).join('');
+    const windows = splitTextOverlapping(text, 100, 20);
+    for (let at = 0; at + 20 <= text.length; at += 7) {
+      const value = text.slice(at, at + 20);
+      expect(windows.some((window) => window.includes(value))).toBe(true);
+    }
+    expect(windows.every((window) => window.length <= 100)).toBe(true);
+  });
+
+  it('cuts like plain parts without an overlap', () => {
+    expect(splitTextOverlapping('abcdefg', 3, 0)).toEqual(splitText('abcdefg', 3));
+  });
+
+  it('never cuts an emoji in two, at the end or at the start of a window', () => {
+    expect(splitTextOverlapping('ab😀cd', 3, 1)).toEqual(['ab', 'b😀', '😀c', 'cd']);
+  });
+
+  it('still moves on when the overlap would start a window where the last one started', () => {
+    expect(splitTextOverlapping('😀😀', 2, 1)).toEqual(['😀', '😀']);
   });
 });
 

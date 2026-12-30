@@ -46,7 +46,11 @@ export const DECISION_MODELS: readonly DecisionModelInfo[] = [
   { id: 'typesafe-ai/jev-1.16.0', name: 'Jev 1.16.0', maker: 'typesafe-ai' },
 ];
 
-const ASKS = ['Yes or no', 'Choice', 'Score'];
+/**
+ * What a Decision step can ask. The services also answer a score, on
+ * `POST /v1/decisions` only: no step asks for one, so no card promises it.
+ */
+const ASKS = ['Yes or no', 'Choice'];
 
 function modelField(
   initial: string | undefined,
@@ -56,7 +60,7 @@ function modelField(
   return { key: 'model', label: 'Model', kind: 'text', required: true, initial, options, help };
 }
 
-/** The decision model services of the catalogue. They all answer the same typed questions. */
+/** The decision model services of the catalogue. They all answer the same kinds of question. */
 export const DECISION_CATALOG: readonly GuardrailProviderDef[] = [
   {
     id: 'vercel_ai_gateway',
@@ -82,7 +86,7 @@ export const DECISION_CATALOG: readonly GuardrailProviderDef[] = [
     id: 'openai_decisions',
     name: 'OpenAI Decisions',
     vendor: 'OpenAI',
-    tagline: 'The Decisions API of OpenAI, on GPT-6 Luna. Reads text and images.',
+    tagline: 'The Decisions API of OpenAI, on GPT-6 Luna.',
     detects: ASKS,
     categories: ['decision'],
     hosting: 'api',

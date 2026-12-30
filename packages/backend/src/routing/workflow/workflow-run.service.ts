@@ -3,10 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
 import type { WorkflowRunRecord, WorkflowRunResult } from 'manifest-shared';
+import { utcNow } from '../../common/utils/postgres-sql';
 import { WorkflowRun } from '../../entities/workflow-run.entity';
 
-/** Newest runs kept per agent; older ones are deleted as new ones arrive. */
-export const WORKFLOW_RUNS_KEPT = 5000;
 export const WORKFLOW_RUNS_LIST_MAX = 50;
 export const WORKFLOW_RUNS_LIST_DEFAULT = 20;
 
@@ -14,9 +13,9 @@ export const WORKFLOW_RUNS_LIST_DEFAULT = 20;
 const CREATED_AT_ISO = `to_char(run.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
 /**
- * Rolling history of the path each request took through a key's workflow.
- * A run holds counts and verdicts, never the text of a message or a value a
- * guardrail found in it.
+ * History of the path each request took through a key's workflow. A run
+ * holds counts and verdicts, never the text of a message or a value a
+ * guardrail found in it. WorkflowRunRetentionService deletes the old ones.
  */
 @Injectable()
 export class WorkflowRunService {
@@ -41,9 +40,8 @@ export class WorkflowRunService {
         agent_id: agentId,
         request_id: requestId ?? null,
         result,
-        created_at: new Date().toISOString(),
+        created_at: utcNow,
       });
-      await this.prune(agentId);
     } catch (error) {
       this.logger.warn(`Failed to record workflow run for agent=${agentId}: ${error}`);
     }
@@ -79,16 +77,5 @@ export class WorkflowRunService {
       .addSelect('run.request_id', 'request_id')
       .addSelect('run.result', 'result')
       .addSelect(CREATED_AT_ISO, 'created_at');
-  }
-
-  private async prune(agentId: string): Promise<void> {
-    const stale = await this.repo.find({
-      select: { id: true },
-      where: { agent_id: agentId },
-      order: { created_at: 'DESC' },
-      skip: WORKFLOW_RUNS_KEPT,
-      take: WORKFLOW_RUNS_LIST_MAX,
-    });
-    if (stale.length > 0) await this.repo.delete(stale.map((run) => run.id));
   }
 }

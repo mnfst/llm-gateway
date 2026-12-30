@@ -43,6 +43,7 @@ import { Agent } from '../entities/agent.entity';
 import { resolveMcpOperator } from './mcp-auth';
 import { buildMcpServer } from './mcp-server.factory';
 import { McpToolDeps } from './tool-deps';
+import { McpWorkflowServices } from './workflow-services';
 import { RouteModelParamsService } from '../routing/model-params/route-model-params.service';
 
 /**
@@ -97,6 +98,7 @@ export class McpController {
     private readonly routeTest: RouteTestService,
     private readonly listViews: ListViewsService,
     private readonly pageLayouts: PageLayoutsService,
+    private readonly workflowServices: McpWorkflowServices,
   ) {}
 
   private deps(): McpToolDeps {
@@ -130,6 +132,7 @@ export class McpController {
       tenantProviderRepo: this.tenantProviderRepo,
       agentEnabledProviderRepo: this.agentEnabledProviderRepo,
       agentRepo: this.agentRepo,
+      ...this.workflowServices.toolDeps(),
     };
   }
 

@@ -47,13 +47,17 @@ describe('createPolicyWorkflow', () => {
   it('blocks on both sides, with an answer for each, and waits for a guardrail', () => {
     const [request, answer] = guards(definition);
     for (const guard of [request, answer]) {
-      expect(guard).toMatchObject({ guardrail: null, detectors: [], terms: [], ai: null });
+      expect(guard.guardrail).toBeNull();
       expect(guard.action).toBe('block');
       expect(guard.message).not.toBe('');
     }
     expect(request.label).toBe('Denied topics');
     expect(answer.label).toBe('Check the answer');
     expect(request.message).not.toBe(answer.message);
+    expect(workflowIssues(definition).map((issue) => [issue.nodeId, issue.code])).toEqual([
+      ['policy', 'missing_guardrail'],
+      ['answer-policy', 'missing_guardrail'],
+    ]);
   });
 
   it.each(guardrails.map((def) => def.id))('is complete once %s does the checks', (provider) => {
@@ -75,7 +79,6 @@ describe('createInjectionWorkflow', () => {
       id: 'injection',
       label: 'Prompt injection',
       guardrail: null,
-      detectors: [],
       action: 'block',
       outputs: { next: 'model' },
     });
@@ -118,7 +121,7 @@ describe('createDecisionWorkflow', () => {
   it('refuses a clear yes and a doubt with two different answers', () => {
     const blocked = findWorkflowNode(definition, 'blocked');
     const review = findWorkflowNode(definition, 'review');
-    expect(blocked).toMatchObject({ type: 'block', label: 'Block' });
+    expect(blocked).toMatchObject({ type: 'block', label: 'Refuse' });
     expect(review).toMatchObject({ type: 'block', label: 'Review' });
     expect(review).toMatchObject({ message: expect.stringContaining('review by a person') });
     expect(blocked).not.toMatchObject({ message: (review as { message: string }).message });

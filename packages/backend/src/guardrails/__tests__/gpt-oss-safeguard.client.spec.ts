@@ -29,9 +29,10 @@ function args(overrides: Partial<GuardrailClientArgs> = {}): GuardrailClientArgs
 describe('gpt-oss-safeguard client', () => {
   it('sends the policy as the system prompt and reads the verdict', async () => {
     const call = args();
+    // The model words the rule itself, and may quote the text: a fixed label is kept instead.
     expect(await checkWithGptOssSafeguard(call)).toEqual({
       flagged: true,
-      categories: ['legal advice'],
+      categories: ['Policy violation'],
       entities: [],
     });
     const [url, init] = (call.fetchFn as jest.Mock).mock.calls[0];
@@ -77,9 +78,11 @@ describe('gpt-oss-safeguard client', () => {
     });
     expect(parseSafeguardAnswer('{"violation": true, "rule": "  "}')).toEqual({
       flagged: true,
-      categories: [],
+      categories: ['Policy violation'],
       entities: [],
     });
+    const quoting = parseSafeguardAnswer('{"violation": 1, "rule": "card 4111 1111 was shared"}');
+    expect(JSON.stringify(quoting)).not.toContain('4111');
     expect(parseSafeguardAnswer('```json\n{"violation": 1}\n```').flagged).toBe(true);
   });
 
@@ -105,5 +108,22 @@ describe('gpt-oss-safeguard client', () => {
     expect(firstJsonObject('{not json} but {"ok": 1}')).toEqual({ ok: 1 });
     expect(firstJsonObject('{"never": "closed"')).toBeNull();
     expect(firstJsonObject('nothing')).toBeNull();
+  });
+
+  it('reads the start of a long answer only', () => {
+    const verdict = '{"violation": 1}';
+    const padding = 'x'.repeat(8_000 - verdict.length);
+    expect(firstJsonObject(`${padding}${verdict}`)).toEqual({ violation: 1 });
+    expect(firstJsonObject(`x${padding}${verdict}`)).toBeNull();
+    expect(() => parseSafeguardAnswer(`x${padding}${verdict}`)).toThrow('unreadable');
+  });
+
+  it('tries the first 40 opening braces of an answer, and stops there', () => {
+    const verdict = '{"violation": 0}';
+    expect(firstJsonObject(`${'{'.repeat(39)}${verdict}`)).toEqual({ violation: 0 });
+    expect(firstJsonObject(`${'{'.repeat(40)}${verdict}`)).toBeNull();
+    const started = Date.now();
+    expect(firstJsonObject('{'.repeat(1_000_000))).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 });

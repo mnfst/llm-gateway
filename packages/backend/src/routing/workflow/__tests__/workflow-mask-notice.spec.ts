@@ -15,13 +15,36 @@ describe('addMaskNotice', () => {
       expect(first.content).toBe('rules');
     });
 
-    it('puts a system message first when the text cannot be added to one', () => {
-      const parts = { role: 'system', content: [{ type: 'text', text: 'rules' }] };
-      for (const messages of [[user], [parts, user]]) {
+    it.each(['system', 'developer'])(
+      'adds a text part to a first %s message written in parts',
+      (role) => {
+        const part = { type: 'text', text: 'rules', cache_control: { type: 'ephemeral' } };
+        const first = { role, content: [part] };
+        const body: Json = { messages: [first, user] };
+        addMaskNotice(body, 'chat_completions');
+        expect(body.messages).toEqual([
+          { role, content: [part, { type: 'text', text: MASK_NOTICE }] },
+          user,
+        ]);
+        expect(first.content).toEqual([part]);
+      },
+    );
+
+    it('puts a system message first when there is none to add the text to', () => {
+      const empty = { role: 'system', content: null };
+      for (const messages of [[user], [empty, user], [user, { role: 'system', content: 'late' }]]) {
         const body: Json = { messages };
         addMaskNotice(body, 'chat_completions');
         expect(body.messages).toEqual([{ role: 'system', content: MASK_NOTICE }, ...messages]);
       }
+    });
+
+    // Good test: a model that takes its instructions as `developer` refuses a `system` message.
+    it('writes the note as developer in a conversation that has a developer message', () => {
+      const messages = [user, null, { role: 'developer', content: 'late rules' }];
+      const body: Json = { messages };
+      addMaskNotice(body, 'chat_completions');
+      expect(body.messages).toEqual([{ role: 'developer', content: MASK_NOTICE }, ...messages]);
     });
 
     it('creates the messages of a body without any', () => {

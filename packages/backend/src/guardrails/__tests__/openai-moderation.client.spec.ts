@@ -101,6 +101,15 @@ describe('OpenAI Moderation client', () => {
     expect(() => parseModerationAnswer(answer)).toThrow('unreadable');
   });
 
+  it('refuses an answer that skipped a text, rather than letting that text through', async () => {
+    const one = json({ results: [result({ hate: false })] });
+    const call = args({ fetchFn: jest.fn().mockResolvedValue(one) });
+    await expect(checkWithOpenAiModeration(call)).rejects.toMatchObject({ reason: 'unreadable' });
+    const answer = { results: [result({ hate: false }), result({ hate: false })] };
+    expect(() => parseModerationAnswer(answer, new Set(), 3)).toThrow('unreadable');
+    expect(parseModerationAnswer(answer, new Set(), 2).flagged).toBe(false);
+  });
+
   it('passes on the status of a refused call', async () => {
     const fetchFn = jest.fn().mockResolvedValue(json({ error: { message: 'bad key' } }, 401));
     await expect(checkWithOpenAiModeration(args({ fetchFn }))).rejects.toMatchObject({

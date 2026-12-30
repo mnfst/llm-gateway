@@ -14,12 +14,11 @@ import { GuardrailConnection } from '../../entities/guardrail-connection.entity'
 import { GuardrailCheckError } from '../guardrail-check.types';
 import {
   callWithSecondTry,
-  connectionAccess,
   globalFetch,
   isKnownConnection,
-  loadConnection,
   type KnownConnection,
 } from '../guardrail-connection-access';
+import { GuardrailConnectionStore } from '../guardrail-connection-store';
 import { DECISION_CLIENTS } from './clients';
 import { resolveDecisionRoute } from './decision-model-routes';
 
@@ -35,6 +34,8 @@ export interface DecisionAsk {
 export interface DecisionOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** A test from the dashboard: the circuit breaker is neither read nor fed. */
+  probe?: boolean;
 }
 
 type DecisionConnection = KnownConnection & { provider: DecisionProviderId };
@@ -52,6 +53,7 @@ export class DecisionService {
   constructor(
     @InjectRepository(GuardrailConnection)
     private readonly connections: Repository<GuardrailConnection>,
+    private readonly store: GuardrailConnectionStore,
   ) {}
 
   /**
@@ -65,7 +67,7 @@ export class DecisionService {
     ask: DecisionAsk,
     options: DecisionOptions = {},
   ): Promise<DecisionResponse> {
-    const row = await loadConnection(this.connections, tenantId, connectionId);
+    const row = await this.store.load(tenantId, connectionId);
     if (!isDecisionConnection(row)) throw new GuardrailCheckError('not_found');
     return this.ask(row, ask.model, ask, options);
   }
@@ -96,13 +98,24 @@ export class DecisionService {
     ask: Pick<DecisionAsk, 'input' | 'questions'>,
     options: DecisionOptions,
   ): Promise<DecisionResponse> {
-    const { settings, apiKey } = await connectionAccess(row);
+    if (!options.probe) this.store.assertAvailable(row.id);
+    const { settings, apiKey } = await this.store.accessOf(row);
     const modelId = (model ?? '').trim() || (settings.model ?? '').trim();
     if (modelId === '') throw new GuardrailCheckError('invalid_settings');
     const client = DECISION_CLIENTS[row.provider];
     const request = { model: modelId, input: ask.input, questions: ask.questions };
-    return callWithSecondTry(options.timeoutMs ?? this.timeoutMs, options.signal, (signal) =>
-      client({ settings, apiKey, request, signal, fetchFn: globalFetch }),
-    );
+    try {
+      const response = await callWithSecondTry(
+        options.timeoutMs ?? this.timeoutMs,
+        options.signal,
+        (signal) => client({ settings, apiKey, request, signal, fetchFn: globalFetch }),
+      );
+      if (!options.probe) this.store.succeeded(row.id);
+      return response;
+    } catch (error) {
+      // A caller that went away is not a failure of the service.
+      if (!options.probe && !options.signal?.aborted) this.store.failed(row.id, error);
+      throw error;
+    }
   }
 }

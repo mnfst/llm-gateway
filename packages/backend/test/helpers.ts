@@ -47,6 +47,7 @@ import { ListView } from '../src/entities/list-view.entity';
 import { PageLayout } from '../src/entities/page-layout.entity';
 import { AgentWorkflow } from '../src/entities/agent-workflow.entity';
 import { WorkflowRun } from '../src/entities/workflow-run.entity';
+import { WorkflowReview } from '../src/entities/workflow-review.entity';
 import { GuardrailConnection } from '../src/entities/guardrail-connection.entity';
 import { AuthModule } from '../src/auth/auth.module';
 import { HealthModule } from '../src/health/health.module';
@@ -105,6 +106,7 @@ const entities = [
   PageLayout,
   AgentWorkflow,
   WorkflowRun,
+  WorkflowReview,
   GuardrailConnection,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';

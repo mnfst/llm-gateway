@@ -2,16 +2,15 @@ import { GuardrailCheckError } from '../guardrail-check.types';
 import {
   cleanCategories,
   isRecord,
+  MAX_ANSWER_BYTES,
   postJson,
+  readJson,
   withoutTrailingSlash,
 } from '../clients/guardrail-http';
+import { reasonOf } from './guardrail-test-helpers';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const reason = async (run: Promise<unknown>) =>
-  run.then(
-    () => 'no error',
-    (error: unknown) => (error instanceof GuardrailCheckError ? error.reason : `other: ${error}`),
-  );
+const reason = reasonOf;
 
 describe('postJson', () => {
   const signal = () => new AbortController().signal;
@@ -138,6 +137,64 @@ describe('postJson', () => {
         postJson({ fetchFn: cut, url: 'https://guard.test', body: {}, signal: controller.signal }),
       ),
     ).toBe('timeout');
+  });
+});
+
+describe('readJson', () => {
+  const encoder = new TextEncoder();
+  /** An answer whose body comes in the given chunks, then goes on for ever when `endless`. */
+  function streamed(chunks: string[], endless = false) {
+    const cancel = jest.fn();
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent < chunks.length) controller.enqueue(encoder.encode(chunks[sent++]));
+        else if (endless) controller.enqueue(encoder.encode('x'.repeat(65_536)));
+        else controller.close();
+      },
+      cancel,
+    });
+    return { response: new Response(body), cancel };
+  }
+
+  it('reads an answer that comes in several parts', async () => {
+    const { response } = streamed(['{"flagged": tr', 'ue, "name": "caf', 'é"}']);
+    expect(await readJson(response)).toEqual({ flagged: true, name: 'café' });
+  });
+
+  it('reads an answer of exactly the largest size, and refuses one byte more', async () => {
+    const answer = (bytes: number) => `"${'x'.repeat(bytes - 2)}"`;
+    const largest = await readJson(new Response(answer(MAX_ANSWER_BYTES)));
+    expect(largest).toHaveLength(MAX_ANSWER_BYTES - 2);
+    await expect(readJson(new Response(answer(MAX_ANSWER_BYTES + 1)))).rejects.toThrow(
+      'answer_too_large',
+    );
+  });
+
+  it('stops reading an answer that never ends, and reports it as unreadable', async () => {
+    const { response, cancel } = streamed(['{"flagged": "'], true);
+    const fetchFn = jest.fn().mockResolvedValue(response);
+    const signal = new AbortController().signal;
+    expect(await reason(postJson({ fetchFn, url: 'https://guard.test', body: {}, signal }))).toBe(
+      'unreadable',
+    );
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('refuses a long answer even when its stream cannot be dropped', async () => {
+    const read = jest
+      .fn()
+      .mockResolvedValue({ done: false, value: new Uint8Array(MAX_ANSWER_BYTES + 1) });
+    const cancel = jest.fn().mockRejectedValue(new Error('already closed'));
+    const response = { body: { getReader: () => ({ read, cancel }) } } as unknown as Response;
+    await expect(readJson(response)).rejects.toThrow('answer_too_large');
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('reads an answer that has no stream to count', async () => {
+    const response = { body: null, json: async () => ({ fine: true }) } as unknown as Response;
+    expect(await readJson(response)).toEqual({ fine: true });
   });
 });
 

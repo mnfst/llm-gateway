@@ -4,6 +4,7 @@ import {
   WORKFLOW_DECISION_KINDS,
   WORKFLOW_DECISION_LIMITS,
   WORKFLOW_DECISION_PLACES,
+  WORKFLOW_READS,
   WORKFLOW_DECISION_UNSURE,
   decisionPorts,
   type WorkflowDecisionChoice,
@@ -63,6 +64,7 @@ export function parseDecisionSettings(raw: Raw, what: string): WorkflowDecisionS
       raw.place === undefined
         ? 'request'
         : oneOf(raw.place, WORKFLOW_DECISION_PLACES, `${what} place`),
+    reads: raw.reads === undefined ? 'latest' : oneOf(raw.reads, WORKFLOW_READS, `${what} scope`),
     kind: oneOf(raw.kind, WORKFLOW_DECISION_KINDS, `${what} question type`),
     instructions: text(raw.instructions, limits.instructions, `${what} question`),
     yesAt,

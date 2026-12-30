@@ -1,9 +1,5 @@
 import type { WorkflowDefinition } from './workflow';
-import {
-  createMaskingWorkflow,
-  createPrivacyWorkflow,
-  createSecretBlockWorkflow,
-} from './workflow-templates';
+import { createMaskingWorkflow, createPrivacyWorkflow } from './workflow-templates';
 import {
   createDecisionWorkflow,
   createInjectionWorkflow,
@@ -12,7 +8,6 @@ import {
 
 export const WORKFLOW_TEMPLATE_IDS = [
   'masking',
-  'secrets',
   'policy',
   'injection',
   'decision',
@@ -31,12 +26,7 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     id: 'masking',
     name: 'Mask personal data',
     description:
-      'Emails, phone numbers, cards and bank accounts are replaced before the request leaves, and put back in the answer.',
-  },
-  {
-    id: 'secrets',
-    name: 'Block secrets',
-    description: 'A request that carries an API key, a token or a card number is refused.',
+      'A data protection guardrail finds personal data. It is replaced before the request leaves, and put back in the answer.',
   },
   {
     id: 'policy',
@@ -66,7 +56,6 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
 /** A fresh copy of a template. The model steps follow the key's routing until one is chosen. */
 export function createWorkflowFromTemplate(id: WorkflowTemplateId): WorkflowDefinition {
   if (id === 'masking') return createMaskingWorkflow();
-  if (id === 'secrets') return createSecretBlockWorkflow();
   if (id === 'policy') return createPolicyWorkflow();
   if (id === 'injection') return createInjectionWorkflow();
   if (id === 'decision') return createDecisionWorkflow();

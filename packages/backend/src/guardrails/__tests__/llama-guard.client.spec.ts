@@ -61,12 +61,13 @@ describe('Llama Guard client', () => {
     });
   });
 
-  it('names the categories of an unsafe verdict, and keeps an unknown code', () => {
+  it('names the categories of an unsafe verdict, and never repeats what the model wrote', () => {
     expect(parseLlamaGuardAnswer('\n\nunsafe\nS1, s10,S99,S1')).toEqual({
       flagged: true,
-      categories: ['Violent Crimes', 'Hate', 'S99'],
+      categories: ['Violent Crimes', 'Hate', 'Other'],
       entities: [],
     });
+    expect(parseLlamaGuardAnswer('unsafe\nmy card is 4111, S77').categories).toEqual(['Other']);
     expect(parseLlamaGuardAnswer('unsafe')).toEqual({
       flagged: true,
       categories: [],

@@ -13,10 +13,14 @@ import { OtlpModule } from '../otlp/otlp.module';
 import { TagsModule } from '../tags/tags.module';
 import { ListViewsModule } from '../list-views/list-views.module';
 import { PageLayoutsModule } from '../page-layouts/page-layouts.module';
+import { GuardrailsModule } from '../guardrails/guardrails.module';
+import { ProxyModule } from '../routing/proxy/proxy.module';
+import { WorkflowModule } from '../routing/workflow/workflow.module';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { Agent } from '../entities/agent.entity';
 import { McpController } from './mcp.controller';
+import { McpWorkflowServices } from './workflow-services';
 
 /**
  * The remote MCP server. It owns no data of its own — every tool calls the same
@@ -39,7 +43,12 @@ import { McpController } from './mcp.controller';
     TagsModule,
     ListViewsModule,
     PageLayoutsModule,
+    // Workflows, guardrails and decision models: the services of their REST controllers.
+    GuardrailsModule,
+    WorkflowModule,
+    ProxyModule,
   ],
   controllers: [McpController],
+  providers: [McpWorkflowServices],
 })
 export class McpModule {}

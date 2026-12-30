@@ -4,6 +4,7 @@ import {
   WORKFLOW_DECISION_LIMITS,
   WORKFLOW_DECISION_PREDICATE_PORTS,
   WORKFLOW_DECISION_UNSURE,
+  WORKFLOW_READS,
   decisionOutput,
   decisionPorts,
   decisionQuestion,
@@ -13,6 +14,7 @@ import {
 const settings = (over: Partial<WorkflowDecisionSettings> = {}): WorkflowDecisionSettings => ({
   decision: null,
   place: 'request',
+  reads: 'latest',
   kind: 'predicate',
   instructions: 'Is it risky?',
   yesAt: 0.8,
@@ -60,6 +62,12 @@ describe('decision limits', () => {
       expect(WORKFLOW_DECISION_CHOICE_RE.test(name)).toBe(false);
     },
   );
+});
+
+describe('what a step reads of the request', () => {
+  it('is the whole conversation, or what is new since the user last wrote', () => {
+    expect(WORKFLOW_READS).toEqual(['conversation', 'latest']);
+  });
 });
 
 describe('decisionPorts', () => {
@@ -182,9 +190,22 @@ describe('decisionOutput', () => {
   describe('a choice', () => {
     const node = settings({ kind: 'choice', choices: options('billing', 'support') });
 
-    it('takes the branch of the option picked, trusted when the model gives no confidence', () => {
-      expect(decisionOutput(node, picks('billing'))).toBe('billing');
-      expect(decisionOutput(node, picks('support'))).toBe('support');
+    it('takes the branch of the option picked, when the model is confident enough', () => {
+      expect(decisionOutput(node, picks('billing', { confidence: 0.9 }))).toBe('billing');
+      expect(decisionOutput(node, picks('support', { confidence: 0.9 }))).toBe('support');
+    });
+
+    // Good test: a model that gives no confidence cannot be held to a minimum, so its pick is
+    // only followed by a step that asks for none.
+    it('is unsure about a pick that comes with no confidence, unless the step asks for none', () => {
+      expect(decisionOutput(node, picks('billing'))).toBe('unsure');
+      expect(decisionOutput(node, picks('billing', { probabilities: [] }))).toBe('unsure');
+      const other = [{ value: 'support', probability: 0.1 }];
+      expect(decisionOutput(node, picks('billing', { probabilities: other }))).toBe('unsure');
+      const lax = { ...node, minConfidence: 0 };
+      expect(decisionOutput(lax, picks('billing'))).toBe('billing');
+      expect(decisionOutput(lax, picks('billing', { probabilities: other }))).toBe('billing');
+      expect(decisionOutput(lax, picks('sales'))).toBe('unsure');
     });
 
     it.each([
@@ -220,12 +241,6 @@ describe('decisionOutput', () => {
       );
     });
 
-    it('trusts a pick whose probability is not in the list', () => {
-      const probabilities = [{ value: 'support', probability: 0.1 }];
-      expect(decisionOutput(node, picks('billing', { probabilities }))).toBe('billing');
-      expect(decisionOutput(node, picks('billing', { probabilities: [] }))).toBe('billing');
-    });
-
     it('takes any pick when no confidence is asked for', () => {
       const lax = { ...node, minConfidence: 0 };
       expect(decisionOutput(lax, picks('billing', { confidence: 0 }))).toBe('billing');
@@ -246,7 +261,8 @@ describe('decisionOutput', () => {
 
     it('reads a true/false answer as the option of that name', () => {
       const flags = settings({ kind: 'choice', choices: options('true', 'false') });
-      expect(decisionOutput(flags, picks(true))).toBe('true');
+      expect(decisionOutput(flags, picks(true, { confidence: 1 }))).toBe('true');
+      expect(decisionOutput(flags, picks(true))).toBe('unsure');
       expect(decisionOutput(flags, picks(false, { confidence: 0.2 }))).toBe('unsure');
       const probabilities = [
         { value: true, probability: 0.3 },
@@ -254,7 +270,7 @@ describe('decisionOutput', () => {
       ];
       expect(decisionOutput(flags, picks(false, { probabilities }))).toBe('false');
       expect(decisionOutput(flags, picks(true, { probabilities }))).toBe('unsure');
-      expect(decisionOutput(node, picks(true))).toBe('unsure');
+      expect(decisionOutput(node, picks(true, { confidence: 1 }))).toBe('unsure');
     });
 
     it.each([
@@ -267,7 +283,8 @@ describe('decisionOutput', () => {
     });
 
     it('is unsure about everything while it has no option', () => {
-      expect(decisionOutput(settings({ kind: 'choice' }), picks('billing'))).toBe('unsure');
+      const empty = settings({ kind: 'choice', minConfidence: 0 });
+      expect(decisionOutput(empty, picks('billing', { confidence: 1 }))).toBe('unsure');
     });
   });
 

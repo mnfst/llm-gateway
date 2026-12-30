@@ -1,4 +1,5 @@
 import type { IngestEventBusService } from '../../../common/services/ingest-event-bus.service';
+import { settlePendingWork } from '../../../common/utils/pending-work';
 import { ProxyController } from '../proxy.controller';
 import { ProxyMessageRecorder } from '../proxy-message-recorder';
 import type { ProxyRequestOptions } from '../proxy-types';
@@ -6,7 +7,7 @@ import { ReasoningContentCache } from '../reasoning-content-cache';
 import { ThinkingBlockCache } from '../thinking-block-cache';
 import { ThoughtSignatureCache } from '../thought-signature-cache';
 import type { WorkflowRuntimeService } from '../workflow-runtime.service';
-import { executionOf, restore } from './workflow-response-hook.helpers';
+import { executionOf, guard, restore } from './workflow-response-hook.helpers';
 
 /** The answer of the provider, which repeats the placeholder the request carried. */
 const providerAnswer = () => ({
@@ -164,6 +165,47 @@ describe('ProxyController with the workflow of a key', () => {
     close();
     expect(finish).toHaveBeenCalledTimes(1);
     expect(finish).toHaveBeenCalledWith(execution, 1);
+  });
+
+  // Good test: the model answered, but the caller got the message of a step instead. The
+  // Requests log must say so, or a withheld answer would read as a success.
+  it('records as failed a request whose answer a step placed after the model stopped', async () => {
+    serveThroughWorkflow(executionOf(guard));
+    checkAnswer.mockImplementation(async (held: ReturnType<typeof executionOf>) => {
+      Object.assign(held.walk.result, {
+        outcome: 'blocked',
+        blocked: { nodeId: 'guard', message: 'Withheld.' },
+      });
+      return 'Withheld.';
+    });
+    const { res, json } = mockResponse();
+    const controller = controllerWith(runtime);
+    const failed = jest.spyOn(recorder, 'recordAnswerWithheld').mockResolvedValue(undefined);
+    await controller.chatCompletions(request() as never, res as never);
+    await settlePendingWork(1000);
+
+    expect(json).toHaveBeenCalledTimes(1);
+    expect(json.mock.calls[0][0].choices[0].message.content).toBe('Withheld.');
+    const { requestId } = proxyRequest.mock.calls[0][0] as ProxyRequestOptions;
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(failed).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 'tenant-1', agentId: 'agent-1' }),
+      requestId,
+      { errorCode: 'M205', errorMessage: 'Withheld.' },
+    );
+  });
+
+  it('fails no request whose answer the steps let out', async () => {
+    serveThroughWorkflow(executionOf(guard));
+    checkAnswer.mockResolvedValue(null);
+    const { res, json } = mockResponse();
+    const controller = controllerWith(runtime);
+    const failed = jest.spyOn(recorder, 'recordAnswerWithheld').mockResolvedValue(undefined);
+    await controller.chatCompletions(request() as never, res as never);
+    await settlePendingWork(1000);
+
+    expect(json).toHaveBeenCalledWith(providerAnswer());
+    expect(failed).not.toHaveBeenCalled();
   });
 
   it('leaves the response alone when the gateway runs without the workflow runtime', async () => {

@@ -7,20 +7,20 @@ import {
   type WorkflowDefinition,
   type WorkflowTestResult,
 } from 'manifest-shared';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import type { ResolveResponse } from '../dto/resolve-response';
 import { WorkflowService } from '../workflow/workflow.service';
 import { WorkflowRunService } from '../workflow/workflow-run.service';
+import { WorkflowReviewService, type HeldAnswer } from '../workflow/workflow-review.service';
 import { DecisionService } from '../../guardrails/decisions/decision.service';
 import { GuardrailCheckService } from '../../guardrails/guardrail-check.service';
 import { checkAnswer, completeWorkflow } from '../workflow/workflow-answer-steps';
 import { failedWorkflow, runWorkflow, type WorkflowWalk } from '../workflow/workflow-engine';
 import { addMaskNotice } from '../workflow/workflow-mask-notice';
-import { WorkflowRequestTexts } from '../workflow/workflow-body-text';
+import { WorkflowRequestTexts } from '../workflow/workflow-request-texts';
 import { workflowHeaders, workflowMetadata } from '../workflow/workflow-request';
 import type { ProxyApiMode } from './proxy-types';
 import { decisionAsk, guardrailCheck } from './workflow-connected';
-import { WorkflowDetector } from './workflow-detector';
-import { WorkflowModelCaller, type ModelCallContext } from './workflow-model-caller';
 
 export interface WorkflowRequestArgs {
   agentId: string;
@@ -30,6 +30,8 @@ export interface WorkflowRequestArgs {
   routingBody?: Record<string, unknown>;
   apiMode: ProxyApiMode;
   headers?: IncomingHttpHeaders;
+  /** Tags of the key, for the conditions that read one. */
+  tags?: Record<string, string>;
   requestId?: string;
   signal?: AbortSignal;
 }
@@ -52,27 +54,27 @@ export interface WorkflowExecution {
   agentId: string;
   requestId?: string;
   finished: boolean;
+  /**
+   * Set while an answer is held for the steps placed after the model: settles
+   * once the caller has the answer, or the message that replaces it.
+   */
+  answered?: Promise<void>;
+  /** The answer is Manifest's own message (no provider key, a limit…): nothing of a model to check. */
+  ownAnswer?: boolean;
 }
 
-/**
- * Runs a key's workflow for the proxy. Lives in the proxy module because the
- * step that asks a model (detection) calls a provider through the regular
- * forwarding path.
- */
+/** Runs a key's workflow for the proxy: the steps before the model, then the ones on its answer. */
 @Injectable()
 export class WorkflowRuntimeService {
   private readonly logger = new Logger(WorkflowRuntimeService.name);
-  private readonly detector: WorkflowDetector;
 
   constructor(
     private readonly workflows: WorkflowService,
     private readonly runs: WorkflowRunService,
-    models: WorkflowModelCaller,
     private readonly guardrails: GuardrailCheckService,
     private readonly decisions: DecisionService,
-  ) {
-    this.detector = new WorkflowDetector(models);
-  }
+    private readonly reviews: WorkflowReviewService,
+  ) {}
 
   /**
    * The steps before the model, for one proxy request. Null when the key has
@@ -105,15 +107,44 @@ export class WorkflowRuntimeService {
    * Returns the message to send instead when one of them stops it or holds it
    * for a review, null otherwise.
    */
-  checkAnswer(execution: WorkflowExecution, text: string): Promise<string | null> {
-    return checkAnswer(execution.walk, text, this.connected(execution.tenantId));
+  checkAnswer(
+    execution: WorkflowExecution,
+    text: string,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    return checkAnswer(execution.walk, text, this.connected(execution.tenantId, signal));
   }
 
-  /** The calls to the services the account connected. */
-  private connected(tenantId: string) {
+  /**
+   * Keeps the answer a step held for a person, under the id the caller was
+   * given. False when it could not be kept: the answer is then only stopped.
+   */
+  async keepForReview(
+    execution: WorkflowExecution,
+    id: string,
+    apiMode: ProxyApiMode,
+    answer: HeldAnswer,
+  ): Promise<boolean> {
+    const nodeId = execution.walk.result.blocked?.nodeId;
+    if (!nodeId) return false;
+    const kept = await this.reviews.keep({
+      id,
+      tenantId: execution.tenantId,
+      agentId: execution.agentId,
+      requestId: execution.requestId,
+      nodeId,
+      apiMode,
+      answer,
+    });
+    if (kept) execution.walk.result.reviewId = id;
+    return kept;
+  }
+
+  /** The calls to the services the account connected, dropped when the caller is gone. */
+  private connected(tenantId: string, signal?: AbortSignal) {
     return {
-      check: guardrailCheck(this.guardrails, tenantId),
-      decide: decisionAsk(this.decisions, tenantId),
+      check: guardrailCheck(this.guardrails, tenantId, signal),
+      decide: decisionAsk(this.decisions, tenantId, signal),
     };
   }
 
@@ -140,12 +171,9 @@ export class WorkflowRuntimeService {
     if (execution.finished) return;
     execution.finished = true;
     completeWorkflow(execution.walk, restored);
-    void this.runs.record(
-      execution.tenantId,
-      execution.agentId,
-      execution.requestId,
-      execution.walk.result,
-    );
+    const { tenantId, agentId, requestId, walk } = execution;
+    // The response is over: the write is tracked so a shutdown waits for it.
+    void trackPendingWork(this.runs.record(tenantId, agentId, requestId, walk.result));
   }
 
   /**
@@ -155,7 +183,7 @@ export class WorkflowRuntimeService {
    */
   async test(
     definition: WorkflowDefinition,
-    context: ModelCallContext,
+    context: Pick<WorkflowRequestArgs, 'agentId' | 'tenantId' | 'tags'>,
     message: string,
     extra: { metadata: Record<string, string>; headers: Record<string, string> },
   ): Promise<WorkflowTestResult> {
@@ -178,20 +206,13 @@ export class WorkflowRuntimeService {
   private async walk(definition: WorkflowDefinition, args: WorkflowRequestArgs) {
     const texts = new WorkflowRequestTexts(args.body, args.routingBody, args.apiMode);
     const headers = workflowHeaders(args.headers);
-    const context: ModelCallContext = {
-      agentId: args.agentId,
-      tenantId: args.tenantId,
-      signal: args.signal,
-    };
     const input = {
       metadata: workflowMetadata(args.routingBody ?? args.body, headers),
       headers,
+      tags: args.tags ?? {},
       texts,
     };
-    const walk = await runWorkflow(definition, input, {
-      detect: (node, list) => this.detector.detect(node, list, context),
-      ...this.connected(args.tenantId),
-    });
+    const walk = await runWorkflow(definition, input, this.connected(args.tenantId, args.signal));
     if (walk.result.error) {
       this.logger.warn(`Workflow of agent=${args.agentId} failed: ${walk.result.error}`);
     }

@@ -8,14 +8,19 @@ function reasonOf(error: unknown): Error {
   return new Error(error instanceof GuardrailCheckError ? error.reason : 'error');
 }
 
-/** Calls a guardrail of the account. A failure comes back as a short reason. */
+/**
+ * Calls a guardrail of the account. A failure comes back as a short reason.
+ * `signal` drops the call when the caller of the request is gone.
+ */
 export function guardrailCheck(
   guardrails: GuardrailCheckService,
   tenantId: string,
+  signal?: AbortSignal,
 ): WorkflowGuardrailCheck {
   return async (ref, question) => {
     try {
-      return await guardrails.check(tenantId, ref.id, question, { timeoutMs: ref.timeoutMs });
+      const options = { timeoutMs: ref.timeoutMs, signal };
+      return await guardrails.check(tenantId, ref.id, question, options);
     } catch (error) {
       throw reasonOf(error);
     }
@@ -23,15 +28,24 @@ export function guardrailCheck(
 }
 
 /** Asks a decision model of the account one question. A failure comes back as a short reason. */
-export function decisionAsk(decisions: DecisionService, tenantId: string): WorkflowDecide {
+export function decisionAsk(
+  decisions: DecisionService,
+  tenantId: string,
+  signal?: AbortSignal,
+): WorkflowDecide {
   return async (ref, question, input) => {
     try {
       const ask = { model: ref.model, input, questions: [question] };
-      const response = await decisions.decide(tenantId, ref.id, ask, { timeoutMs: ref.timeoutMs });
+      const options = { timeoutMs: ref.timeoutMs, signal };
+      const response = await decisions.decide(tenantId, ref.id, ask, options);
       return {
         answer: response.answers[0] ?? null,
         model: response.model || ref.model,
         tokens: response.usage?.total_tokens,
+        usage: response.usage && {
+          inputTokens: response.usage.input_tokens,
+          outputTokens: response.usage.output_tokens,
+        },
       };
     } catch (error) {
       throw reasonOf(error);

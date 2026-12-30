@@ -86,4 +86,12 @@ describe('guardrail catalogue (services that check a text)', () => {
       for (const field of def.fields) expect(field.options).toBeUndefined();
     }
   });
+
+  // A guardrail is given text and answers flagged or not: a card that speaks
+  // of images, files, documents or a rating promises what no step does.
+  it.each(GUARDRAIL_CATALOG)('$id promises nothing a step cannot do', (def) => {
+    expect([def.tagline, ...def.detects].join(' ')).not.toMatch(
+      /image|file|document|\brates?\b|\bscores?\b/i,
+    );
+  });
 });

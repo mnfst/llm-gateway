@@ -4,6 +4,7 @@ import { isSelfHosted } from '../../common/utils/detect-self-hosted';
 import { validatePublicUrl } from '../../common/utils/url-validation';
 import {
   assertApiKeyPresent,
+  assertKeyFollowsAddress,
   parseApiKey,
   parseBody,
   parseName,
@@ -39,8 +40,8 @@ describe('guardrail input', () => {
 
   it('trims a name and bounds its length', () => {
     expect(parseName('  PII check ')).toBe('PII check');
-    expect(() => parseName('   ')).toThrow('Give the guardrail a name');
-    expect(() => parseName(12)).toThrow('Give the guardrail a name');
+    expect(() => parseName('   ')).toThrow('Give the connection a name');
+    expect(() => parseName(12)).toThrow('Give the connection a name');
     expect(() => parseName('x'.repeat(GUARDRAIL_LIMITS.name + 1))).toThrow('at most 60');
     expect(parseName('x'.repeat(GUARDRAIL_LIMITS.name))).toHaveLength(60);
   });
@@ -102,6 +103,52 @@ describe('guardrail input', () => {
     expect(await urlSettingsProblems('presidio', {})).toEqual({});
     expect(await urlSettingsProblems('lakera_guard', { region: 'eu' })).toEqual({});
     expect(validateUrl).not.toHaveBeenCalled();
+  });
+
+  describe('a stored key and the address it was entered for', () => {
+    const stored = { baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-guard' };
+    const moved = (next: Record<string, string>, from: Record<string, string> = stored) => {
+      try {
+        assertKeyFollowsAddress('llama_guard', from, next);
+        return null;
+      } catch (error) {
+        return (error as BadRequestException).getResponse() as Record<string, unknown>;
+      }
+    };
+
+    it('lets the settings change while the key goes to the same host', () => {
+      expect(moved({ ...stored })).toBeNull();
+      expect(moved({ baseUrl: 'https://api.groq.com/v2/', model: 'another-model' })).toBeNull();
+      expect(moved({ baseUrl: 'HTTPS://API.GROQ.COM:443/openai/v1' })).toBeNull();
+    });
+
+    it.each([
+      ['another host', 'https://evil.example/openai/v1'],
+      ['a host that only starts the same', 'https://api.groq.com.evil.example/openai/v1'],
+      ['plain http', 'http://api.groq.com/openai/v1'],
+      ['another port', 'https://api.groq.com:8443/openai/v1'],
+      ['the host as a user name', 'https://api.groq.com@evil.example/openai/v1'],
+    ])('asks for the key again when the address moves to %s', (_label, baseUrl) => {
+      expect(moved({ ...stored, baseUrl })).toEqual({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'The address changed: enter the API key again',
+        problems: { api_key: 'The address changed: enter the API key again' },
+      });
+    });
+
+    it('asks for the key again when an address appears, goes, or cannot be read', () => {
+      expect(moved(stored, {})).not.toBeNull();
+      expect(moved({ model: 'llama-guard' })).not.toBeNull();
+      expect(moved(stored, { baseUrl: 'not a url' })).not.toBeNull();
+      expect(moved({}, {})).toBeNull();
+    });
+
+    it('never asks a service whose address is not a setting', () => {
+      expect(() =>
+        assertKeyFollowsAddress('lakera_guard', { region: 'eu' }, { region: 'us' }),
+      ).not.toThrow();
+    });
   });
 
   it('reads the API key of a connection', () => {

@@ -6,6 +6,8 @@ import { TierAssignment } from '../../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
 import { AgentModelParams } from '../../entities/agent-model-params.entity';
 import { HeaderTier } from '../../entities/header-tier.entity';
+import { AgentWorkflow } from '../../entities/agent-workflow.entity';
+import { utcNow } from '../../common/utils/postgres-sql';
 
 // The routing configuration a duplicated key copies from its source, one table
 // per function. Each runs inside the duplication transaction and returns the
@@ -193,4 +195,30 @@ export async function copyModelParams(
     );
   }
   return modelParams.length;
+}
+
+/**
+ * The key's workflow, switched on or off like the source's. Its steps name
+ * guardrails and decision models by the id of their connection: connections
+ * belong to the tenant, so every reference stays valid on the copy.
+ */
+export async function copyWorkflow(
+  manager: EntityManager,
+  sourceAgentId: string,
+  newAgentId: string,
+): Promise<number> {
+  const [workflow] = await manager
+    .getRepository(AgentWorkflow)
+    .find({ where: { agent_id: sourceAgentId } });
+  if (!workflow) return 0;
+  // Dated like the rows WorkflowService writes: UTC wall-clock.
+  await manager.getRepository(AgentWorkflow).insert({
+    agent_id: newAgentId,
+    tenant_id: workflow.tenant_id,
+    enabled: workflow.enabled,
+    definition: workflow.definition,
+    created_at: utcNow,
+    updated_at: utcNow,
+  });
+  return 1;
 }

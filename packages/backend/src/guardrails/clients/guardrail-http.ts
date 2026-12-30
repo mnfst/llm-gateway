@@ -2,6 +2,8 @@ import { GuardrailCheckError, type GuardrailFetch } from '../guardrail-check.typ
 
 const MAX_CATEGORIES = 50;
 const MAX_CATEGORY_CHARS = 120;
+/** Largest answer read from a connected service: a verdict or a list of values is small. */
+export const MAX_ANSWER_BYTES = 1_048_576;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -68,8 +70,32 @@ export async function postJson(args: PostJsonArgs): Promise<unknown> {
     throw new GuardrailCheckError(`http_${response.status}`);
   }
   try {
-    return await response.json();
+    return await readJson(response);
   } catch {
     throw new GuardrailCheckError(args.signal.aborted ? 'timeout' : 'unreadable');
   }
+}
+
+/**
+ * The JSON of an answer, read up to MAX_ANSWER_BYTES: an endpoint the account
+ * chose must not be able to fill the memory of the gateway. Throws on a longer
+ * answer and on one that is not JSON.
+ */
+export async function readJson(response: Response): Promise<unknown> {
+  const reader = response.body?.getReader();
+  // No stream to count (an empty answer): nothing to cap.
+  if (!reader) return response.json();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_ANSWER_BYTES) {
+      void reader.cancel().catch(() => undefined);
+      throw new Error('answer_too_large');
+    }
+    chunks.push(value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }

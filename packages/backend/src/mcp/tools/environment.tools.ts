@@ -5,6 +5,7 @@ import { authOrigin } from '../../auth/auth.instance';
 import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { ok, result } from '../tool-result';
+import { WORKFLOW_REVIEW_MCP_RULE } from './workflow-review.tools';
 
 /** The masked stand-in for an agent key in setup text — never a shell substitution. */
 function maskedKeyRef(slug: string): string {
@@ -132,6 +133,8 @@ export function registerGuideTool(server: McpServer): void {
           'Model params (reasoning effort, temperature, …): manifest_routing_params_get lists what a tier route accepts and what is saved; manifest_routing_params_set saves values that override what the agent sends on routed requests (model "auto" or a matching custom-tier header). Address the route by tier ("default" or a custom tier name) and model.',
           'Verify end-to-end with manifest_routing_test — it sends one real request through the selected platform surface.',
           'A connection that is active with zero cached models is unusable; run manifest_provider_refresh.',
+          'Workflows (steps around the model call of a key): manifest_guardrail_catalog lists the guardrails and decision models that can be connected and manifest_guardrail_connect connects one; manifest_workflow_get reads the workflow of a key, manifest_workflow_update saves it or switches it on (send the updated_at you read), manifest_workflow_test runs its steps on a message and manifest_workflow_runs shows the path past requests took.',
+          `Answers held for a person: manifest_workflow_review_list lists them. ${WORKFLOW_REVIEW_MCP_RULE}`,
         ],
       }),
   );

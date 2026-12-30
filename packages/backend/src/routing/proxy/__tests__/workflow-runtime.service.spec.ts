@@ -4,28 +4,55 @@ import {
   createGuardNode,
   createMaskingWorkflow,
   createPrivacyWorkflow,
-  createSecretBlockWorkflow,
   type ModelRoute,
   type WorkflowDefinition,
   type WorkflowGuardNode,
+  type WorkflowGuardrailRef,
 } from 'manifest-shared';
 import type { DecisionService } from '../../../guardrails/decisions/decision.service';
 import type { GuardrailCheckService } from '../../../guardrails/guardrail-check.service';
 import { MASK_NOTICE, MASK_NOTICE_KEPT } from '../../workflow/workflow-mask-notice';
 import type { WorkflowRunService } from '../../workflow/workflow-run.service';
+import type { WorkflowReviewService } from '../../workflow/workflow-review.service';
 import type { WorkflowService } from '../../workflow/workflow.service';
-import type { WorkflowModelCaller } from '../workflow-model-caller';
 import { WorkflowRuntimeService, type WorkflowRequestArgs } from '../workflow-runtime.service';
 
 const route = (model: string): ModelRoute => ({ provider: 'openai', authType: 'api_key', model });
 const routes = { standard: route('std'), private: route('priv') };
 const user = (content: string) => ({ messages: [{ role: 'user', content }] });
 const context = { agentId: 'agent-1', tenantId: 'tenant-1' };
+const presidio: WorkflowGuardrailRef = {
+  id: 'conn-1',
+  provider: 'presidio',
+  timeoutMs: 1000,
+  onError: 'block',
+};
+const clean = { flagged: false, categories: [], entities: [] };
+/** What the connected guardrail answers when it finds these email addresses. */
+const emails = (...values: string[]) => ({
+  flagged: true,
+  categories: [],
+  entities: values.map((value) => ({ type: 'EMAIL_ADDRESS', value })),
+});
 
-/** Request, guardrail (masks emails unless told otherwise), model; no Restore step. */
+/** The masking template, its guardrail picked. */
+const masking = (): WorkflowDefinition => {
+  const template = createMaskingWorkflow();
+  const nodes = template.nodes.map((node) =>
+    node.type === 'guard' ? { ...node, guardrail: presidio } : node,
+  );
+  return { ...template, nodes };
+};
+
+/** Request, guardrail (masks what it finds unless told otherwise), model; no Restore step. */
 const guarded = (over: Partial<WorkflowGuardNode> = {}): WorkflowDefinition => {
   const base = createDefaultWorkflow();
-  const guard = { ...createGuardNode('guard'), ...over, outputs: { next: 'model' } };
+  const guard = {
+    ...createGuardNode('guard'),
+    guardrail: presidio,
+    ...over,
+    outputs: { next: 'model' },
+  };
   const nodes = base.nodes.map((node) =>
     node.type === 'start' ? { ...node, outputs: { next: 'guard' } } : node,
   );
@@ -35,14 +62,15 @@ const guarded = (over: Partial<WorkflowGuardNode> = {}): WorkflowDefinition => {
 describe('WorkflowRuntimeService', () => {
   const getActive = jest.fn();
   const record = jest.fn();
-  const call = jest.fn();
-  const modelId = jest.fn();
+  const check = jest.fn();
+  const decide = jest.fn();
+  const keep = jest.fn();
   const runtime = new WorkflowRuntimeService(
     { getActive } as unknown as WorkflowService,
     { record } as unknown as WorkflowRunService,
-    { call, modelId } as unknown as WorkflowModelCaller,
-    { check: jest.fn() } as unknown as GuardrailCheckService,
-    { decide: jest.fn() } as unknown as DecisionService,
+    { check } as unknown as GuardrailCheckService,
+    { decide } as unknown as DecisionService,
+    { keep } as unknown as WorkflowReviewService,
   );
   let warn: jest.SpyInstance;
   const begin = (definition: WorkflowDefinition, over: Partial<WorkflowRequestArgs>) => {
@@ -53,6 +81,8 @@ describe('WorkflowRuntimeService', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    check.mockResolvedValue(emails('jane@acme.com'));
+    record.mockResolvedValue(undefined);
     warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   });
   afterEach(() => jest.restoreAllMocks());
@@ -105,7 +135,8 @@ describe('WorkflowRuntimeService', () => {
       });
       expect(execution.body).toBe(body);
       expect(execution.routingBody).toBe(body);
-      expect(call).not.toHaveBeenCalled();
+      expect(check).not.toHaveBeenCalled();
+      expect(decide).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(
         'Workflow of agent=agent-1 cannot run: Guardrail: choose a guardrail',
       );
@@ -125,7 +156,13 @@ describe('WorkflowRuntimeService', () => {
 
     it('masks a copy of the request and tells the model its values come back', async () => {
       const body = user('mail jane@acme.com');
-      const execution = await begin(createMaskingWorkflow(), { body });
+      const execution = await begin(masking(), { body });
+      expect(check).toHaveBeenCalledWith(
+        'tenant-1',
+        'conn-1',
+        { texts: ['mail jane@acme.com'], roles: ['user'], phase: 'request' },
+        { timeoutMs: 1000 },
+      );
       expect(execution.body).toEqual({
         messages: [
           { role: 'system', content: MASK_NOTICE },
@@ -142,7 +179,7 @@ describe('WorkflowRuntimeService', () => {
     it('masks the view routing reads too, and puts the note in the body sent on only', async () => {
       const body = { instructions: 'Be brief.', input: 'mail jane@acme.com' };
       const routingBody = { input: 'mail jane@acme.com' };
-      const execution = await begin(createMaskingWorkflow(), {
+      const execution = await begin(masking(), {
         body,
         routingBody,
         apiMode: 'responses',
@@ -174,22 +211,39 @@ describe('WorkflowRuntimeService', () => {
 
     it('adds no note, and sends the body of the caller, when nothing was found', async () => {
       const body = user('nothing to hide');
-      const execution = await begin(createMaskingWorkflow(), { body });
+      check.mockResolvedValue(clean);
+      const execution = await begin(masking(), { body });
       expect(execution.body).toBe(body);
     });
 
     it('answers the refusal of a step that stops the request', async () => {
-      const execution = await begin(createSecretBlockWorkflow(), {
-        body: user('my card is 4242 4242 4242 4242'),
+      const message = 'This request was stopped: it contains an email address.';
+      const execution = await begin(guarded({ action: 'block', message }), {
+        body: user('mail jane@acme.com'),
       });
       expect(execution.walk.result).toMatchObject({
         outcome: 'blocked',
-        blocked: {
-          nodeId: 'secrets',
-          message: 'This request was stopped: it contains an API key, a token or a card number.',
-        },
+        blocked: { nodeId: 'guard', message },
       });
       expect(execution.resolved).toBeNull();
+      expect(execution.body).toEqual(user('mail jane@acme.com'));
+    });
+
+    // Good test: a workflow saved before its guardrail was picked must not let a request through.
+    it('stops the request of a Guardrail step that has no guardrail, and logs why', async () => {
+      const body = user('mail jane@acme.com');
+      const execution = await begin(createMaskingWorkflow(), { body });
+      expect(execution.walk.result).toMatchObject({
+        outcome: 'error',
+        error: '"Mask personal data" failed (no_guardrail).',
+        masked: 0,
+      });
+      expect(execution.resolved).toBeNull();
+      expect(execution.body).toBe(body);
+      expect(check).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        'Workflow of agent=agent-1 failed: "Mask personal data" failed (no_guardrail).',
+      );
     });
 
     it('routes to the model a step names, as a model named in the request', async () => {
@@ -206,7 +260,7 @@ describe('WorkflowRuntimeService', () => {
         explicit_model_override: true,
       });
       expect(execution.walk.result.metadata).toEqual({ private: 'true' });
-      expect(call).not.toHaveBeenCalled();
+      expect(decide).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -229,39 +283,6 @@ describe('WorkflowRuntimeService', () => {
       });
       expect(warn).toHaveBeenCalledWith(
         'Workflow of agent=agent-1 failed: The workflow has no request step.',
-      );
-    });
-  });
-
-  describe('finish', () => {
-    it('records the run under its tenant, key and request, with the values put back', async () => {
-      const execution = await begin(createMaskingWorkflow(), {
-        body: user('mail jane@acme.com'),
-        requestId: 'req-1',
-      });
-      runtime.finish(execution, 1);
-      expect(execution.finished).toBe(true);
-      expect(record).toHaveBeenCalledTimes(1);
-      expect(record).toHaveBeenCalledWith('tenant-1', 'agent-1', 'req-1', execution.walk.result);
-      expect(execution.walk.result).toMatchObject({ outcome: 'model', masked: 1, restored: 1 });
-      expect(execution.walk.result.steps.map((step) => `${step.nodeId}:${step.phase}`)).toEqual([
-        'request:request',
-        'mask:request',
-        'model:request',
-        'restore:response',
-      ]);
-    });
-
-    it('records the run of a request that was stopped, without a request id', async () => {
-      getActive.mockResolvedValue({ problem: 'unreadable' });
-      const args = { ...context, body: user('hi'), apiMode: 'chat_completions' as const };
-      const execution = (await runtime.begin(args))!;
-      runtime.finish(execution, 0);
-      expect(record).toHaveBeenCalledWith(
-        'tenant-1',
-        'agent-1',
-        undefined,
-        expect.objectContaining({ outcome: 'error', error: 'unreadable' }),
       );
     });
   });

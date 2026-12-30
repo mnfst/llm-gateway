@@ -10,6 +10,7 @@ import { storedTimestampToIso } from '../workflow.service';
 import {
   NOW,
   UNREADABLE,
+  masking,
   rowOf,
   through,
   twoIssues,
@@ -80,7 +81,7 @@ describe('WorkflowService', () => {
       expect(await m.service.getState('agent-1', 'tenant-1')).toEqual({
         enabled: true,
         saved: true,
-        definition: createMaskingWorkflow(),
+        definition: masking(),
         issues: [],
         updated_at: '2026-01-02T03:04:05.006Z',
       });
@@ -105,16 +106,31 @@ describe('WorkflowService', () => {
       ]);
     });
 
-    it('answers the default, as never saved, when the saved steps cannot be read', async () => {
+    it.each([[true], [false]])(
+      'says that saved steps cannot be read, with the switch where it is (on=%s)',
+      async (enabled) => {
+        const definition = { version: 99 } as unknown as WorkflowDefinition;
+        m.findOne.mockResolvedValue(rowOf({ enabled, definition }));
+        // Saved, and on when it is on: the proxy stops the requests of that key.
+        expect(await m.service.getState('agent-1', 'tenant-1')).toEqual({
+          enabled,
+          saved: true,
+          definition: createDefaultWorkflow(),
+          issues: [],
+          updated_at: '2026-01-02T03:04:05.006Z',
+          problem: UNREADABLE,
+        });
+      },
+    );
+
+    it('names no problem for a workflow it can read, and logs the one it cannot', async () => {
+      m.findOne.mockResolvedValue(rowOf({ enabled: true }));
+      expect(await m.service.getState('agent-1', 'tenant-1')).not.toHaveProperty('problem');
+      expect(warn).not.toHaveBeenCalled();
+
       const definition = { version: 99 } as unknown as WorkflowDefinition;
       m.findOne.mockResolvedValue(rowOf({ enabled: true, definition }));
-      expect(await m.service.getState('agent-1', 'tenant-1')).toEqual({
-        enabled: false,
-        saved: false,
-        definition: createDefaultWorkflow(),
-        issues: [],
-        updated_at: null,
-      });
+      await m.service.getState('agent-1', 'tenant-1');
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('Stored workflow of agent=agent-1 is unreadable: '),
       );
@@ -150,7 +166,7 @@ describe('WorkflowService', () => {
   describe('getStored', () => {
     it('answers the saved steps of the key, on or off, read inside its tenant', async () => {
       m.findOne.mockResolvedValue(rowOf({ enabled: false }));
-      expect(await m.service.getStored('agent-1', 'tenant-1')).toEqual(createMaskingWorkflow());
+      expect(await m.service.getStored('agent-1', 'tenant-1')).toEqual(masking());
       expect(m.findOne).toHaveBeenCalledWith({
         where: { agent_id: 'agent-1', tenant_id: 'tenant-1' },
       });
@@ -170,7 +186,7 @@ describe('WorkflowService', () => {
   describe('getActive', () => {
     it('answers the steps of a workflow that is switched on', async () => {
       m.findOne.mockResolvedValue(rowOf({ enabled: true }));
-      expect(await m.service.getActive('agent-1')).toEqual({ definition: createMaskingWorkflow() });
+      expect(await m.service.getActive('agent-1')).toEqual({ definition: masking() });
       expect(m.findOne).toHaveBeenCalledWith({ where: { agent_id: 'agent-1' } });
     });
 
@@ -199,6 +215,23 @@ describe('WorkflowService', () => {
       );
     });
 
+    // Good test: a workflow switched on when the gateway had patterns of its own has nothing
+    // to check with any more. Its requests must stop, not go to the model unchecked.
+    it('stops the requests of a workflow that is on and relied on the patterns of the gateway', async () => {
+      const template = createMaskingWorkflow();
+      const nodes = template.nodes.map((node) =>
+        node.type === 'guard' ? { ...node, detectors: ['email'], terms: ['Jane'], ai: null } : node,
+      );
+      const definition = { ...template, nodes } as WorkflowDefinition;
+      m.findOne.mockResolvedValue(rowOf({ enabled: true, definition }));
+      expect(await m.service.getActive('agent-1')).toEqual({
+        problem: 'Mask personal data: choose the guardrail that checks',
+      });
+      const state = await m.service.getState('agent-1', 'tenant-1');
+      expect(state).toMatchObject({ enabled: true, definition: createMaskingWorkflow() });
+      expect(state.issues.map((issue) => issue.code)).toEqual(['missing_guardrail']);
+    });
+
     it('reads the row once per key, also for a key without a workflow', async () => {
       m.findOne.mockResolvedValueOnce(rowOf({ enabled: true })).mockResolvedValueOnce(null);
       const first = await m.service.getActive('agent-1');
@@ -216,7 +249,7 @@ describe('WorkflowService', () => {
 
       m.dropCached('agent-1');
       expect(await m.service.getActive('agent-1')).toBeNull();
-      expect(await m.service.getActive('agent-2')).toEqual({ definition: createMaskingWorkflow() });
+      expect(await m.service.getActive('agent-2')).toEqual({ definition: masking() });
       expect(m.findOne).toHaveBeenCalledTimes(3);
     });
 

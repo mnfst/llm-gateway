@@ -3,7 +3,7 @@ import {
   replaceSpans,
   type SensitiveSpan,
   type WorkflowPlaceholderTag,
-} from './workflow-detectors';
+} from './workflow-spans';
 
 /**
  * Reversible masking. A guardrail replaces each sensitive value with a

@@ -15,7 +15,7 @@ import {
 
 /** A Guardrail step that blocks, waiting for the guardrail that will do the check. */
 function blockingGuard(id: string, label: string, message: string): WorkflowGuardNode {
-  return { ...createGuardNode(id), label, detectors: [], action: 'block', message };
+  return { ...createGuardNode(id), label, action: 'block', message };
 }
 
 /** Denied topics: the request is checked against the policy, and so is the answer. */
@@ -64,7 +64,11 @@ export function createDecisionWorkflow(): WorkflowDefinition {
   return workflow([
     startNode(decision.id),
     decision,
-    { ...createBlockNode('blocked'), message: 'This request is not allowed here.' },
+    {
+      ...createBlockNode('blocked'),
+      label: 'Refuse',
+      message: 'This request is not allowed here.',
+    },
     {
       ...createBlockNode('review'),
       label: 'Review',

@@ -1,6 +1,6 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, HttpException, NotFoundException } from '@nestjs/common';
 import { createDefaultWorkflow, createMaskingWorkflow } from 'manifest-shared';
-import type { WorkflowTestInput } from 'manifest-shared';
+import type { ServiceCallGate } from '../../../guardrails/service-call-gate';
 import type { ResolveAgentService } from '../../routing-core/resolve-agent.service';
 import type { WorkflowRuntimeService } from '../../proxy/workflow-runtime.service';
 import { WorkflowController } from '../workflow.controller';
@@ -24,13 +24,15 @@ describe('WorkflowController', () => {
   const findByRequest = jest.fn();
   const runTest = jest.fn();
   const resolve = jest.fn();
+  const assertAllowed = jest.fn();
   const controller = new WorkflowController(
     { getState, save, prepare, getStored } as unknown as WorkflowService,
     { list, findByRequest } as unknown as WorkflowRunService,
     { test: runTest } as unknown as WorkflowRuntimeService,
     { resolve } as unknown as ResolveAgentService,
+    { assertAllowed } as unknown as ServiceCallGate,
   );
-  const test = (body: unknown) => controller.test(ctx, 'demo', body as WorkflowTestInput);
+  const test = (body: unknown) => controller.test(ctx, 'demo', body);
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -60,13 +62,34 @@ describe('WorkflowController', () => {
     it.each([[true], [false], [undefined]])('saves the draft with enabled=%s', async (enabled) => {
       expect(await controller.save(ctx, 'demo', { definition: draft, enabled })).toBe(state);
       expect(resolve).toHaveBeenCalledWith('tenant-1', 'demo');
-      expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', draft, enabled);
+      expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', draft, enabled, undefined);
     });
+
+    it.each([['2026-01-02T03:04:05.006Z'], [null]])(
+      'passes the updated_at the caller loaded (%p), so a later save is not overwritten',
+      async (loaded) => {
+        await controller.save(ctx, 'demo', { definition: draft, updated_at: loaded });
+        expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', draft, undefined, loaded);
+      },
+    );
+
+    it.each([[1767323045006], [true], [{ at: 'now' }]])(
+      'refuses updated_at=%p before it looks for the key',
+      async (loaded) => {
+        const failure = controller.save(ctx, 'demo', { definition: draft, updated_at: loaded });
+        await expect(failure).rejects.toBeInstanceOf(BadRequestException);
+        await expect(failure).rejects.toThrow(
+          'updated_at must be the date the workflow was loaded with',
+        );
+        expect(resolve).not.toHaveBeenCalled();
+        expect(save).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([['true'], [1], [null]])(
       'refuses enabled=%p before it looks for the key',
       async (enabled) => {
-        const body = { definition: draft, enabled } as never;
+        const body = { definition: draft, enabled };
         const failure = controller.save(ctx, 'demo', body);
         await expect(failure).rejects.toBeInstanceOf(BadRequestException);
         await expect(failure).rejects.toThrow('enabled must be true or false');
@@ -75,12 +98,26 @@ describe('WorkflowController', () => {
       },
     );
 
-    it('hands a request without a body to the service, which refuses the draft', async () => {
+    it.each([
+      ['no body', undefined],
+      ['null', null],
+      ['a list', [{ definition: draft }]],
+      ['a text', 'definition'],
+      ['a number', 7],
+    ])('answers 400 to a body that is %s, before it looks for the key', async (_, body) => {
+      const failure = controller.save(ctx, 'demo', body);
+      await expect(failure).rejects.toBeInstanceOf(BadRequestException);
+      await expect(failure).rejects.toThrow('The request body must be a JSON object');
+      expect(resolve).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('leaves a body without a workflow to the service, which refuses the draft', async () => {
       save.mockRejectedValue(new BadRequestException('A workflow must be an object'));
-      await expect(controller.save(ctx, 'demo', undefined as never)).rejects.toThrow(
+      await expect(controller.save(ctx, 'demo', {})).rejects.toThrow(
         'A workflow must be an object',
       );
-      expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', undefined, undefined);
+      expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', undefined, undefined, undefined);
     });
 
     it('saves nothing for a key the tenant does not have', async () => {
@@ -100,10 +137,33 @@ describe('WorkflowController', () => {
       expect(getStored).not.toHaveBeenCalled();
       expect(runTest).toHaveBeenCalledWith(
         prepared,
-        { agentId: 'agent-1', tenantId: 'tenant-1' },
+        { agentId: 'agent-1', tenantId: 'tenant-1', tags: {} },
         'mail jane@acme.com',
         { metadata: {}, headers: {} },
       );
+      expect(assertAllowed).toHaveBeenCalledWith(ctx);
+    });
+
+    it('runs the test with the tags of the key, which a condition can read', async () => {
+      resolve.mockResolvedValue({ ...agent, tags: { team: 'legal' } });
+      await test({ message: 'hi' });
+      expect(runTest.mock.calls[0][1]).toEqual({
+        agentId: 'agent-1',
+        tenantId: 'tenant-1',
+        tags: { team: 'legal' },
+      });
+    });
+
+    // Good test: a test calls the services the account connected for real; an account that may
+    // not route requests must not send text through the gateway this way.
+    it('runs nothing for an account that may not route requests', async () => {
+      assertAllowed.mockRejectedValue(new HttpException('Subscription required', 402));
+      await expect(test({ definition: draft, message: 'hi' })).rejects.toThrow(
+        'Subscription required',
+      );
+      expect(resolve).not.toHaveBeenCalled();
+      expect(prepare).not.toHaveBeenCalled();
+      expect(runTest).not.toHaveBeenCalled();
     });
 
     it.each([[undefined], [null]])(
@@ -155,6 +215,17 @@ describe('WorkflowController', () => {
 
     it.each([
       ['no body', undefined],
+      ['a list', [{ message: 'hi' }]],
+      ['a text', 'hi'],
+    ])('answers 400 to a body that is %s, before it looks for the key', async (_, body) => {
+      const failure = test(body);
+      await expect(failure).rejects.toBeInstanceOf(BadRequestException);
+      await expect(failure).rejects.toThrow('The request body must be a JSON object');
+      expect(resolve).not.toHaveBeenCalled();
+      expect(runTest).not.toHaveBeenCalled();
+    });
+
+    it.each([
       ['no message', {}],
       ['an empty message', { message: '' }],
       ['a message of spaces', { message: ' \n\t ' }],

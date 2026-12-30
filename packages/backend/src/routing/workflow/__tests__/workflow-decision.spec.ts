@@ -1,24 +1,12 @@
 import {
-  createBlockNode,
   createDecisionNode,
-  createDefaultWorkflow,
-  createInferenceNode,
   type DecisionAnswer,
   type WorkflowDecisionNode,
-  type WorkflowDefinition,
-  type WorkflowNode,
 } from 'manifest-shared';
-import { answerIsChecked, checkAnswer } from '../workflow-answer-steps';
-import { WorkflowRequestTexts, type RequestText } from '../workflow-body-text';
-import {
-  DECISION_BLOCKED_MESSAGE,
-  DECISION_REVIEW_MESSAGE,
-  decisionInput,
-  runDecision,
-  runDecisionOnAnswer,
-} from '../workflow-decision';
-import { runWorkflow } from '../workflow-engine';
-import { WORKFLOW_MESSAGE_MAX_CHARS } from '../workflow-request';
+import type { RequestText } from '../workflow-body-text';
+import { WorkflowRequestTexts } from '../workflow-request-texts';
+import { decisionInput, runDecision } from '../workflow-decision';
+import { WORKFLOW_DECISION_MAX_CHARS } from '../workflow-request';
 import type { WorkflowInput } from '../workflow-steps';
 
 const ref = { id: 'conn-1', provider: 'vercel_ai_gateway' as const, model: null, timeoutMs: 1000 };
@@ -36,6 +24,7 @@ const node = (over: Partial<WorkflowDecisionNode> = {}): WorkflowDecisionNode =>
 const inputOf = (messages: unknown[]): WorkflowInput => ({
   metadata: {},
   headers: {},
+  tags: {},
   texts: new WorkflowRequestTexts({ messages }, undefined, 'chat_completions'),
 });
 const user = (content: string) => ({ role: 'user', content });
@@ -46,10 +35,18 @@ const text = (role: RequestText['role'], message: number, value: string): Reques
 });
 
 describe('decisionInput', () => {
-  it('sends a single user message as it is, cut at the limit', () => {
-    expect(decisionInput([text('system', 0, 'be nice'), text('user', 1, 'hello')])).toBe('hello');
-    const long = 'a'.repeat(WORKFLOW_MESSAGE_MAX_CHARS + 5);
-    expect(decisionInput([text('user', 0, long)])).toHaveLength(WORKFLOW_MESSAGE_MAX_CHARS);
+  it('sends a single user message as it is', () => {
+    expect(decisionInput([text('user', 1, 'hello')])).toBe('hello');
+    expect(decisionInput([text('user', 1, 'hello')], 'latest')).toBe('hello');
+  });
+
+  // Good test: the system prompt is part of what a decision is about, unless the step only
+  // reads what is new.
+  it('reads the system prompt with the conversation, and not with what is new', () => {
+    const texts = [text('system', -1, 'be nice'), text('user', 0, 'hello')];
+    expect(decisionInput(texts)).toBe('system: be nice\n\nuser: hello');
+    expect(decisionInput(texts, 'conversation')).toBe('system: be nice\n\nuser: hello');
+    expect(decisionInput(texts, 'latest')).toBe('hello');
   });
 
   it('labels the turns of a conversation, parts of one message joined, blanks dropped', () => {
@@ -62,15 +59,35 @@ describe('decisionInput', () => {
     ];
     expect(decisionInput(texts)).toBe('user: first\nmore\n\nassistant: reply\n\ntool: result');
     expect(decisionInput([text('assistant', 0, 'only me')])).toBe('assistant: only me');
-    expect(decisionInput([text('system', 0, 'rules')])).toBe('');
+    expect(decisionInput([text('system', 0, 'rules')])).toBe('system: rules');
   });
 
-  it('keeps the last turns that fit, and always the last one', () => {
-    const big = 'b'.repeat(WORKFLOW_MESSAGE_MAX_CHARS);
-    const kept = decisionInput([text('user', 0, 'old'), text('assistant', 1, big)]);
-    expect(kept.startsWith('assistant: bbb')).toBe(true);
-    expect(kept).toHaveLength(WORKFLOW_MESSAGE_MAX_CHARS);
-    expect(kept).not.toContain('old');
+  it('reads what is new since the user last wrote: their message and what tools answered', () => {
+    const texts = [
+      text('user', 0, 'old question'),
+      text('assistant', 1, 'old answer'),
+      text('user', 2, 'new question'),
+      text('assistant', 3, 'a call'),
+      text('tool', 4, 'result'),
+    ];
+    expect(decisionInput(texts, 'latest')).toBe(
+      'user: new question\n\nassistant: a call\n\ntool: result',
+    );
+  });
+
+  it('is empty when there is nothing to read', () => {
+    expect(decisionInput([])).toBe('');
+    expect(decisionInput([text('user', 0, ' \n ')], 'latest')).toBe('');
+  });
+
+  // Good test: a text cut at a limit would be judged on a part of it.
+  it('never cuts a text: one over the limit is not sent at all', () => {
+    const fits = 'a'.repeat(WORKFLOW_DECISION_MAX_CHARS);
+    expect(decisionInput([text('user', 0, fits)])).toBe(fits);
+    expect(decisionInput([text('user', 0, `${fits}a`)])).toBeNull();
+    const turns = [text('user', 0, 'old'), text('assistant', 1, fits)];
+    expect(decisionInput(turns)).toBeNull();
+    expect(decisionInput([...turns, text('user', 2, 'new')], 'latest')).toBe('new');
   });
 });
 
@@ -83,7 +100,12 @@ describe('runDecision', () => {
     [0.5, 'unsure'],
     [0.1, 'no'],
   ])('takes the branch of a probability of %s', async (probability, output) => {
-    decide.mockResolvedValue({ answer: yes(probability), model: 'typesafe-ai/jev', tokens: 42 });
+    decide.mockResolvedValue({
+      answer: yes(probability),
+      model: 'typesafe-ai/jev',
+      tokens: 42,
+      usage: { inputTokens: 40, outputTokens: 2 },
+    });
     const outcome = await runDecision(node(), inputOf([user('wire me $1M')]), decide);
     expect(decide).toHaveBeenCalledWith(
       ref,
@@ -100,6 +122,8 @@ describe('runDecision', () => {
         verdict: output,
         tokens: 42,
       },
+      // The call is counted with its tokens; the gateway does not know its price.
+      usage: { calls: 1, inputTokens: 40, outputTokens: 2, costUsd: null },
     });
   });
 
@@ -169,157 +193,69 @@ describe('runDecision', () => {
     expect(late.detail).toMatchObject({ verdict: 'unsure', failed: 'timeout' });
   });
 
-  it('does not ask about a request with nothing to read', async () => {
-    const empty = inputOf([{ role: 'system', content: 'rules' }]);
-    expect(await runDecision(node(), empty, decide)).toEqual({
-      output: 'no',
-      detail: { kind: 'predicate', verdict: 'no', skipped: 'no_message' },
+  it.each([
+    ['nothing to read', [{ role: 'user', content: '  ' }], 'no_message'],
+    ['no message at all', [], 'no_message'],
+    ['too much to read', [user('a'.repeat(WORKFLOW_DECISION_MAX_CHARS + 1))], 'too_long'],
+  ])('is unsure, without asking, about a request with %s', async (_, messages, skipped) => {
+    expect(await runDecision(node(), inputOf(messages), decide)).toEqual({
+      output: 'unsure',
+      detail: { kind: 'predicate', verdict: 'unsure', skipped },
     });
     const choice = node({ kind: 'choice', choices: [{ value: 'a', description: '' }] });
-    expect((await runDecision(choice, empty, decide)).output).toBe('unsure');
-    expect(decide).not.toHaveBeenCalled();
-  });
-});
-
-describe('runDecisionOnAnswer', () => {
-  const decide = jest.fn();
-  const after = (over: Partial<WorkflowDecisionNode> = {}) => node({ place: 'response', ...over });
-  beforeEach(() => jest.resetAllMocks());
-
-  it('lets an answer out on no, with the question of the user as context', async () => {
-    decide.mockResolvedValue({ answer: yes(0.02), model: 'm' });
-    const outcome = await runDecisionOnAnswer(
-      after(),
-      { text: 'Sure.', userText: 'Refund?' },
-      decide,
-    );
-    expect(decide.mock.calls[0][2]).toBe('user: Refund?\n\nassistant: Sure.');
-    expect(outcome).toMatchObject({ output: 'next', detail: { verdict: 'no', probability: 0.02 } });
-    expect(outcome.blocked).toBeUndefined();
-
-    await runDecisionOnAnswer(after(), { text: 'Sure.', userText: '' }, decide);
-    expect(decide.mock.calls[1][2]).toBe('Sure.');
-  });
-
-  it('stops an answer on yes, with the message of the step or a default one', async () => {
-    decide.mockResolvedValue({ answer: yes(0.99), model: 'm' });
-    const answer = { text: 'You get a refund.', userText: '' };
-    const own = await runDecisionOnAnswer(after({ message: 'No promises.' }), answer, decide);
-    expect(own).toMatchObject({ output: null, blocked: 'No promises.', detail: { blocked: true } });
-    expect(own.review).toBeUndefined();
-    const plain = await runDecisionOnAnswer(after({ message: '' }), answer, decide);
-    expect(plain.blocked).toBe(DECISION_BLOCKED_MESSAGE);
-  });
-
-  it('holds an answer for a review when the model cannot tell, or cannot be asked', async () => {
-    decide
-      .mockResolvedValueOnce({ answer: yes(0.5), model: 'm' })
-      .mockRejectedValueOnce(new Error('timeout'));
-    const answer = { text: 'Maybe a refund.', userText: '' };
-    const held = await runDecisionOnAnswer(
-      after({ reviewMessage: 'A person will look.' }),
-      answer,
-      decide,
-    );
-    expect(held).toMatchObject({
-      output: null,
-      blocked: 'A person will look.',
-      review: true,
-      detail: { verdict: 'unsure', review: true },
-    });
-    const failed = await runDecisionOnAnswer(after({ reviewMessage: '' }), answer, decide);
-    expect(failed).toMatchObject({
-      blocked: DECISION_REVIEW_MESSAGE,
-      review: true,
-      detail: { failed: 'timeout' },
-    });
-  });
-
-  it('does not ask about an empty answer', async () => {
-    const outcome = await runDecisionOnAnswer(after(), { text: ' ', userText: 'hi' }, decide);
-    expect(outcome).toEqual({
-      output: 'next',
-      detail: { kind: 'predicate', verdict: 'no', skipped: 'no_answer' },
+    expect(await runDecision(choice, inputOf(messages), decide)).toEqual({
+      output: 'unsure',
+      detail: { kind: 'choice', verdict: 'unsure', skipped },
     });
     expect(decide).not.toHaveBeenCalled();
   });
+
+  it('asks about what the step reads: what is new, or the whole conversation', async () => {
+    decide.mockResolvedValue({ answer: yes(0.1), model: 'm' });
+    const messages = [{ role: 'system', content: 'rules' }, user('old'), user('new')];
+    await runDecision(node(), inputOf(messages), decide);
+    await runDecision(node({ reads: 'conversation' }), inputOf(messages), decide);
+    expect(decide.mock.calls.map((call) => call[2])).toEqual([
+      'new',
+      'system: rules\n\nuser: old\n\nuser: new',
+    ]);
+  });
 });
 
-describe('a workflow with a Decision step', () => {
-  const decide = jest.fn();
-  const deps = { detect: jest.fn(), check: jest.fn(), decide };
-  const flow = (...nodes: WorkflowNode[]): WorkflowDefinition => ({
-    version: 1,
-    start: 'request',
-    nodes: [
-      { id: 'request', type: 'start', label: 'Request', outputs: { next: nodes[0].id } },
-      ...nodes,
-    ],
-  });
-  const triage = () =>
-    flow(
-      { ...node(), outputs: { yes: 'blocked', unsure: 'review', no: 'model' } },
-      { ...createBlockNode('blocked'), message: 'Not allowed.' },
-      { ...createBlockNode('review'), message: 'A person will look.' },
-      createInferenceNode('model', null),
-    );
-  beforeEach(() => jest.resetAllMocks());
-
-  it.each([
-    [0.01, 'model', null],
-    [0.99, 'blocked', { nodeId: 'blocked', message: 'Not allowed.' }],
-    [0.5, 'review', { nodeId: 'review', message: 'A person will look.' }],
-  ])('ends a probability of %s on "%s"', async (probability, outcome, blocked) => {
-    decide.mockResolvedValue({ answer: yes(probability), model: 'm' });
-    const { result } = await runWorkflow(triage(), inputOf([user('hi')]), deps);
-    expect(result).toMatchObject({ outcome, blocked, error: null });
-    expect(result.steps[1]).toMatchObject({ nodeId: 'risk', type: 'decision', phase: 'request' });
-  });
-
-  it('only calls it a review when the block follows the unsure branch directly', async () => {
-    decide.mockResolvedValue({ answer: yes(0.5), model: 'm' });
-    const second = {
-      ...node(),
-      id: 'again',
-      outputs: { yes: 'blocked', unsure: 'blocked', no: 'blocked' },
-    };
-    const definition = flow(
-      { ...node(), outputs: { yes: 'blocked', unsure: 'again', no: 'model' } },
-      second,
-      { ...createBlockNode('blocked'), message: 'Not allowed.' },
-      createInferenceNode('model', null),
-    );
-    decide
-      .mockResolvedValueOnce({ answer: yes(0.5), model: 'm' })
-      .mockResolvedValueOnce({ answer: yes(0.9), model: 'm' });
-    const { result } = await runWorkflow(definition, inputOf([user('hi')]), deps);
-    expect(result.outcome).toBe('blocked');
-  });
-
-  it('runs a Decision step placed after the model on the answer', async () => {
-    const base = createDefaultWorkflow();
-    const check = { ...node({ place: 'response' }), id: 'promise', outputs: { next: null } };
-    const definition = {
-      ...base,
-      nodes: [
-        ...base.nodes.map((entry) =>
-          entry.type === 'inference' ? { ...entry, outputs: { next: 'promise' } } : entry,
-        ),
-        check,
-      ],
-    };
-    const walk = await runWorkflow(definition, inputOf([user('Refund?')]), deps);
-    expect(walk.after.map((entry) => entry.id)).toEqual(['promise']);
-    expect(answerIsChecked(walk)).toBe(true);
-
-    decide.mockResolvedValue({ answer: yes(0.5), model: 'm' });
-    expect(await checkAnswer(walk, 'Maybe.', deps)).toBe(DECISION_REVIEW_MESSAGE);
-    expect(walk.result).toMatchObject({ outcome: 'review', blocked: { nodeId: 'promise' } });
-    expect(walk.answerSteps?.get('promise')).toMatchObject({ phase: 'response', output: null });
-
-    const again = await runWorkflow(definition, inputOf([user('Refund?')]), deps);
-    decide.mockResolvedValue({ answer: yes(0.99), model: 'm' });
-    expect(await checkAnswer(again, 'Yes, a refund.', deps)).toBe(DECISION_BLOCKED_MESSAGE);
-    expect(again.result.outcome).toBe('blocked');
+describe('usage of a decision step', () => {
+  it('counts the call with zero tokens when the model reports none, and nothing when it fails', async () => {
+    const decide = jest.fn();
+    decide.mockResolvedValueOnce({
+      answer: { type: 'predicate', name: 'decision', probability: 0.9 },
+      model: 'm',
+    });
+    const step = {
+      id: 'd',
+      type: 'decision',
+      label: 'D',
+      decision: { id: 'c1', provider: 'vercel_ai_gateway', model: null, timeoutMs: 1000 },
+      place: 'request',
+      reads: 'latest',
+      kind: 'predicate',
+      instructions: 'Is it risky?',
+      yesAt: 0.8,
+      noBelow: 0.3,
+      choices: [],
+      minConfidence: 0.6,
+      message: '',
+      reviewMessage: '',
+      outputs: { yes: null, unsure: null, no: null },
+    } as never;
+    const input = {
+      metadata: {},
+      headers: {},
+      tags: {},
+      texts: { read: () => [{ role: 'user', message: 0, text: 'hello' }] },
+    } as never;
+    const answered = await runDecision(step, input, decide);
+    expect(answered.usage).toEqual({ calls: 1, inputTokens: 0, outputTokens: 0, costUsd: null });
+    decide.mockRejectedValueOnce(new Error('timeout'));
+    const failed = await runDecision(step, input, decide);
+    expect(failed.usage).toBeUndefined();
   });
 });

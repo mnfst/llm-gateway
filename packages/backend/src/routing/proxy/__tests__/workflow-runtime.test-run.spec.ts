@@ -4,27 +4,53 @@ import {
   createInferenceNode,
   createMaskingWorkflow,
   createPrivacyWorkflow,
-  createSecretBlockWorkflow,
   type ModelRoute,
   type WorkflowDefinition,
   type WorkflowGuardNode,
+  type WorkflowGuardrailRef,
 } from 'manifest-shared';
 import type { DecisionService } from '../../../guardrails/decisions/decision.service';
 import type { GuardrailCheckService } from '../../../guardrails/guardrail-check.service';
 import type { WorkflowRunService } from '../../workflow/workflow-run.service';
+import type { WorkflowReviewService } from '../../workflow/workflow-review.service';
 import type { WorkflowService } from '../../workflow/workflow.service';
-import type { WorkflowModelCaller } from '../workflow-model-caller';
 import { WorkflowRuntimeService } from '../workflow-runtime.service';
 
 const route = (model: string): ModelRoute => ({ provider: 'openai', authType: 'api_key', model });
 const routes = { standard: route('std'), private: route('priv') };
 const context = { agentId: 'agent-1', tenantId: 'tenant-1' };
 const noExtra = { metadata: {}, headers: {} };
+const presidio: WorkflowGuardrailRef = {
+  id: 'conn-1',
+  provider: 'presidio',
+  timeoutMs: 1000,
+  onError: 'block',
+};
+/** What the connected guardrail answers: it finds the email address of the test message. */
+const found = {
+  flagged: true,
+  categories: [],
+  entities: [{ type: 'EMAIL_ADDRESS', value: 'jane@acme.com' }],
+};
 
-/** Request, guardrail (masks emails unless told otherwise), model; no Restore step. */
+/** The masking template, its guardrail picked. */
+const masking = (): WorkflowDefinition => {
+  const template = createMaskingWorkflow();
+  const nodes = template.nodes.map((node) =>
+    node.type === 'guard' ? { ...node, guardrail: presidio } : node,
+  );
+  return { ...template, nodes };
+};
+
+/** Request, guardrail (masks what it finds unless told otherwise), model; no Restore step. */
 const guarded = (over: Partial<WorkflowGuardNode> = {}): WorkflowDefinition => {
   const base = createDefaultWorkflow();
-  const guard = { ...createGuardNode('guard'), ...over, outputs: { next: 'model' } };
+  const guard = {
+    ...createGuardNode('guard'),
+    guardrail: presidio,
+    ...over,
+    outputs: { next: 'model' },
+  };
   const nodes = base.nodes.map((node) =>
     node.type === 'start' ? { ...node, outputs: { next: 'guard' } } : node,
   );
@@ -35,23 +61,29 @@ const guarded = (over: Partial<WorkflowGuardNode> = {}): WorkflowDefinition => {
 describe('WorkflowRuntimeService.test', () => {
   const getActive = jest.fn();
   const record = jest.fn();
-  const call = jest.fn();
+  const check = jest.fn();
+  const decide = jest.fn();
+  const keep = jest.fn();
   const runtime = new WorkflowRuntimeService(
     { getActive } as unknown as WorkflowService,
     { record } as unknown as WorkflowRunService,
-    { call, modelId: jest.fn() } as unknown as WorkflowModelCaller,
-    { check: jest.fn() } as unknown as GuardrailCheckService,
-    { decide: jest.fn() } as unknown as DecisionService,
+    { check } as unknown as GuardrailCheckService,
+    { decide } as unknown as DecisionService,
+    { keep } as unknown as WorkflowReviewService,
   );
 
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => {
+    jest.resetAllMocks();
+    check.mockResolvedValue(found);
+  });
 
   it('shows the message as the model gets it, and what Restore makes of it', async () => {
-    const result = await runtime.test(
-      createMaskingWorkflow(),
-      context,
-      'mail jane@acme.com',
-      noExtra,
+    const result = await runtime.test(masking(), context, 'mail jane@acme.com', noExtra);
+    expect(check).toHaveBeenCalledWith(
+      'tenant-1',
+      'conn-1',
+      { texts: ['mail jane@acme.com'], roles: ['user'], phase: 'request' },
+      { timeoutMs: 1000 },
     );
     expect(result).toMatchObject({
       outcome: 'model',
@@ -68,10 +100,9 @@ describe('WorkflowRuntimeService.test', () => {
   });
 
   it('is not a request of the key: nothing is read from its workflow, nothing recorded', async () => {
-    await runtime.test(createMaskingWorkflow(), context, 'mail jane@acme.com', noExtra);
+    await runtime.test(masking(), context, 'mail jane@acme.com', noExtra);
     expect(getActive).not.toHaveBeenCalled();
     expect(record).not.toHaveBeenCalled();
-    expect(call).not.toHaveBeenCalled();
   });
 
   it('shows no restored text when no Restore step follows the model', async () => {
@@ -86,14 +117,24 @@ describe('WorkflowRuntimeService.test', () => {
   });
 
   it('shows no preview for a message a step stops', async () => {
-    const result = await runtime.test(
-      createSecretBlockWorkflow(),
-      context,
-      'my card is 4242 4242 4242 4242',
-      noExtra,
-    );
+    const stops = guarded({ action: 'block', message: 'No address here.' });
+    const result = await runtime.test(stops, context, 'mail jane@acme.com', noExtra);
     expect(result.preview).toBeNull();
-    expect(result).toMatchObject({ outcome: 'blocked', blocked: { nodeId: 'secrets' } });
+    expect(result).toMatchObject({
+      outcome: 'blocked',
+      blocked: { nodeId: 'guard', message: 'No address here.' },
+    });
+  });
+
+  it('shows no preview, and why, for a Guardrail step that has no guardrail yet', async () => {
+    const draft = createMaskingWorkflow();
+    const result = await runtime.test(draft, context, 'mail jane@acme.com', noExtra);
+    expect(result).toMatchObject({
+      outcome: 'error',
+      error: '"Mask personal data" failed (no_guardrail).',
+      preview: null,
+    });
+    expect(check).not.toHaveBeenCalled();
   });
 
   it('shows no preview for a workflow that cannot finish', async () => {
@@ -116,7 +157,7 @@ describe('WorkflowRuntimeService.test', () => {
       inferenceNodeId: 'private',
       route: routes.private,
     });
-    expect(call).not.toHaveBeenCalled();
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it('names the model a step chose', async () => {
@@ -126,5 +167,45 @@ describe('WorkflowRuntimeService.test', () => {
     );
     const result = await runtime.test({ ...base, nodes }, context, 'hi', noExtra);
     expect(result.route).toEqual(routes.standard);
+  });
+
+  describe('a condition on a tag of the key', () => {
+    /** The privacy template, its first step reading the tag `team` of the key. */
+    const byTag = (): WorkflowDefinition => {
+      const template = createPrivacyWorkflow(routes);
+      const nodes = template.nodes.map((node) =>
+        node.type === 'condition'
+          ? { ...node, source: 'tag' as const, key: 'team', value: 'legal' }
+          : node,
+      );
+      return { ...template, nodes };
+    };
+    const body = { messages: [{ role: 'user', content: 'hi' }] };
+    const args = { ...context, body, apiMode: 'chat_completions' as const };
+
+    /** The steps a run went through. */
+    const path = (result: { steps: { nodeId: string }[] } | undefined) =>
+      result?.steps.map((step) => step.nodeId);
+    const direct = ['request', 'already-private', 'private'];
+    const asked = ['request', 'already-private', 'privacy-check', 'private'];
+
+    // Good test: the tags come from the key, so a caller cannot pick the branch by sending the name.
+    it('follows the tags of the key on a request, not what the caller sent under that name', async () => {
+      getActive.mockResolvedValue({ definition: byTag() });
+      const tagged = await runtime.begin({ ...args, tags: { team: 'legal' } });
+      expect(path(tagged?.walk.result)).toEqual(direct);
+
+      const sent = { 'x-manifest-metadata-team': 'legal', team: 'legal' };
+      const untagged = { ...args, body: { ...body, metadata: { team: 'legal' } }, headers: sent };
+      expect(path((await runtime.begin(untagged))?.walk.result)).toEqual(asked);
+      const other = await runtime.begin({ ...untagged, tags: { team: 'sales' } });
+      expect(path(other?.walk.result)).toEqual(asked);
+    });
+
+    it('follows the tags of the key in a test from the dashboard', async () => {
+      const tagged = { ...context, tags: { team: 'legal' } };
+      expect(path(await runtime.test(byTag(), tagged, 'hi', noExtra))).toEqual(direct);
+      expect(path(await runtime.test(byTag(), context, 'hi', noExtra))).toEqual(asked);
+    });
   });
 });

@@ -1,5 +1,7 @@
+import { formatManifestError } from '../../../common/errors/error-codes';
+import { ManifestError } from '../../../common/errors/manifest-error';
 import { GuardrailCheckError } from '../../guardrail-check.types';
-import { decisionError, decisionFailure } from '../decision-errors';
+import { decisionError, decisionFailure, decisionRefusal, errorTypeOf } from '../decision-errors';
 
 const failure = (reason: string) => {
   const error = decisionFailure(new GuardrailCheckError(reason), 'jev-latest');
@@ -56,5 +58,37 @@ describe('decision errors', () => {
 
   it('leaves any other error to its caller', () => {
     expect(decisionFailure(new Error('boom'), 'jev-latest')).toBeNull();
+  });
+
+  it.each([
+    [401, 'auth_error'],
+    [402, 'insufficient_quota'],
+    [429, 'rate_limit_error'],
+    [413, 'invalid_request_error'],
+    [503, 'server_error'],
+  ])('gives a %d the type "%s"', (status, type) => {
+    expect(errorTypeOf(status)).toBe(type);
+  });
+
+  it.each(['M201', 'M202', 'M203'] as const)(
+    'answers 429 with the text of %s, and no code',
+    (code) => {
+      const refusal = decisionRefusal(new ManifestError(code, 429));
+      expect(refusal.getStatus()).toBe(429);
+      expect(refusal.getResponse()).toEqual({
+        error: { message: formatManifestError(code), type: 'rate_limit_error' },
+      });
+    },
+  );
+
+  it.each([
+    ['M200', 'limit_exceeded'],
+    ['M204', 'PLAN_LIMIT_REQUESTS'],
+  ] as const)('answers 402 with the text of %s and the code "%s"', (code, named) => {
+    const refusal = decisionRefusal(new ManifestError(code, 402));
+    expect(refusal.getStatus()).toBe(402);
+    expect(refusal.getResponse()).toEqual({
+      error: { message: formatManifestError(code), type: 'insufficient_quota', code: named },
+    });
   });
 });

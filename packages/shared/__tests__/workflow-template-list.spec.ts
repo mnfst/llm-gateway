@@ -30,7 +30,6 @@ describe('workflow template list', () => {
 
   it.each([
     ['masking', ['request', 'mask', 'model', 'restore']],
-    ['secrets', ['request', 'secrets', 'model']],
     ['policy', ['request', 'policy', 'model', 'answer-policy']],
     ['injection', ['request', 'injection', 'model']],
     ['decision', ['request', 'risk', 'blocked', 'review', 'model']],
@@ -41,7 +40,7 @@ describe('workflow template list', () => {
 
   it('has a test for the steps of every template', () => {
     expect([...WORKFLOW_TEMPLATE_IDS].sort()).toEqual(
-      ['decision', 'injection', 'masking', 'policy', 'privacy', 'secrets'].sort(),
+      ['decision', 'injection', 'masking', 'policy', 'privacy'].sort(),
     );
   });
 
@@ -87,22 +86,22 @@ describe('workflow template list', () => {
     it('only misses what the account has to pick: a guardrail, a decision model, a model', () => {
       for (const issue of workflowIssues(definition)) {
         expect(issue.port).toBeNull();
-        expect(['missing_detector', 'missing_decision', 'missing_model']).toContain(issue.code);
+        expect(['missing_guardrail', 'missing_decision', 'missing_model']).toContain(issue.code);
       }
     });
   });
 
-  it('can be switched on as they are when they use the built-in patterns only', () => {
-    expect(codes('masking')).toEqual([]);
-    expect(codes('secrets')).toEqual([]);
+  it('has no template that can be switched on as it is: the gateway checks nothing by itself', () => {
+    for (const id of WORKFLOW_TEMPLATE_IDS) expect(codes(id)).not.toEqual([]);
   });
 
   it('asks for the guardrail of the templates built on one', () => {
+    expect(codes('masking')).toEqual(['mask/null/missing_guardrail']);
     expect(codes('policy')).toEqual([
-      'policy/null/missing_detector',
-      'answer-policy/null/missing_detector',
+      'policy/null/missing_guardrail',
+      'answer-policy/null/missing_guardrail',
     ]);
-    expect(codes('injection')).toEqual(['injection/null/missing_detector']);
+    expect(codes('injection')).toEqual(['injection/null/missing_guardrail']);
   });
 
   it('asks for the decision model of the templates built on one', () => {
@@ -113,8 +112,9 @@ describe('workflow template list', () => {
     ]);
   });
 
-  it('no longer has the template that refused a topic with an AI check', () => {
+  it("no longer has the templates built on the gateway's own checks", () => {
     expect(WORKFLOW_TEMPLATE_IDS).not.toContain('topic');
-    expect(WORKFLOW_TEMPLATES).toHaveLength(6);
+    expect(WORKFLOW_TEMPLATE_IDS).not.toContain('secrets');
+    expect(WORKFLOW_TEMPLATES).toHaveLength(5);
   });
 });

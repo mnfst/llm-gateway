@@ -86,9 +86,59 @@ describe('steps on the answer', () => {
       expect(await checkAnswer(walkOf(first, guard('b')), 'x', deps)).toBe('Stopped by b');
     });
 
+    // Good test: the tokens a decision model spent on the answer belong to the run's total.
+    it('adds what a decision on the answer spent to the usage of the run', async () => {
+      const decide = jest.fn().mockResolvedValue({
+        answer: { type: 'predicate', name: 'decision', probability: 0.1 },
+        model: 'm',
+        usage: { inputTokens: 12, outputTokens: 3 },
+      });
+      const decision = {
+        id: 'd',
+        type: 'decision',
+        label: 'D',
+        decision: { id: 'c1', provider: 'vercel_ai_gateway', model: null, timeoutMs: 1000 },
+        place: 'response',
+        reads: 'latest',
+        kind: 'predicate',
+        instructions: 'Is it risky?',
+        yesAt: 0.8,
+        noBelow: 0.3,
+        choices: [],
+        minConfidence: 0.6,
+        message: 'Stopped',
+        reviewMessage: 'Held',
+        outputs: { yes: null, unsure: null, no: null },
+      } as never as WorkflowNode;
+      const walk = walkOf(decision);
+      expect(await checkAnswer(walk, 'fine', { check, decide })).toBeNull();
+      expect(walk.result.usage).toEqual({
+        calls: 1,
+        inputTokens: 12,
+        outputTokens: 3,
+        costUsd: null,
+      });
+    });
+
+    // Good test: an answer must never go out past a Guardrail step that had nothing to check with.
+    it('holds the answer of a Guardrail step that has no guardrail, without asking anything', async () => {
+      const walk = walkOf(guard('a', { guardrail: null }), guard('b'));
+      expect(await checkAnswer(walk, 'x', deps)).toBe(GUARDRAIL_UNREACHABLE_MESSAGE);
+      expect(check).not.toHaveBeenCalled();
+      expect(walk.answerSteps?.get('a')).toMatchObject({
+        phase: 'response',
+        output: null,
+        detail: { failed: 'no_guardrail', blocked: true },
+      });
+      expect(walk.result).toMatchObject({
+        outcome: 'blocked',
+        blocked: { nodeId: 'a', message: GUARDRAIL_UNREACHABLE_MESSAGE },
+      });
+    });
+
     it('stops the answer, without throwing, when a step itself breaks', async () => {
-      const broken = guard('a', { guardrail: null, terms: null as unknown as string[] });
-      const walk = walkOf(broken);
+      const gone = { id: 'conn-a', provider: 'gone', timeoutMs: 1000, onError: 'continue' };
+      const walk = walkOf(guard('a', { guardrail: gone as WorkflowGuardNode['guardrail'] }));
       expect(await checkAnswer(walk, 'x', deps)).toBe(GUARDRAIL_UNREACHABLE_MESSAGE);
       expect(walk.answerSteps?.get('a')).toMatchObject({
         phase: 'response',

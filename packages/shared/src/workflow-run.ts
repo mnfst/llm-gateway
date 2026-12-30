@@ -23,7 +23,7 @@ export interface WorkflowTraceStep {
  */
 export type WorkflowOutcome = 'model' | 'blocked' | 'review' | 'error';
 
-/** Tokens and cost of the model calls the steps themselves made (detection). */
+/** Tokens and cost of the calls the steps made to connected services. */
 export interface WorkflowStepUsage {
   calls: number;
   inputTokens: number;
@@ -46,10 +46,12 @@ export interface WorkflowRunResult {
   /** Values replaced in the request (masked or removed) and put back in the answer. */
   masked: number;
   restored: number;
-  /** What the steps' own model calls consumed, on top of the request's model. */
+  /** What the steps' calls to connected services consumed, on top of the request's model. */
   usage: WorkflowStepUsage;
   durationMs: number;
   error: string | null;
+  /** The review that keeps the answer a step held for a person, when it could be kept. */
+  reviewId?: string;
 }
 
 export const WORKFLOW_ISSUE_CODES = [
@@ -58,7 +60,7 @@ export const WORKFLOW_ISSUE_CODES = [
   'missing_key',
   'missing_value',
   'missing_question',
-  'missing_detector',
+  'missing_guardrail',
   'missing_message',
   'misplaced',
   'unsupported_action',
@@ -83,6 +85,8 @@ export interface WorkflowState {
   definition: WorkflowDefinition;
   issues: WorkflowIssue[];
   updated_at: string | null;
+  /** Why the saved steps cannot run at all; `definition` is then the default one. */
+  problem?: string;
 }
 
 /** `POST /api/v1/routing/:agentName/workflow/test` */

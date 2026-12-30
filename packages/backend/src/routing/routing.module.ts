@@ -6,6 +6,7 @@ import { ModelDiscoveryModule } from '../model-discovery/model-discovery.module'
 import { OtlpModule } from '../otlp/otlp.module';
 import { RoutingCoreModule } from './routing-core/routing-core.module';
 import { ProxyModule } from './proxy/proxy.module';
+import { GuardrailsModule } from '../guardrails/guardrails.module';
 import { OAuthModule } from './oauth/oauth.module';
 import { CustomProviderModule } from './custom-provider/custom-provider.module';
 import { ResolveModule } from './resolve/resolve.module';
@@ -13,6 +14,7 @@ import { HeaderTiersModule } from './header-tiers/header-tiers.module';
 import { AutofixModule } from './autofix/autofix.module';
 import { WorkflowModule } from './workflow/workflow.module';
 import { WorkflowController } from './workflow/workflow.controller';
+import { WorkflowReviewController } from './workflow/workflow-review.controller';
 import { ProviderController } from './provider.controller';
 import { TierController } from './tier.controller';
 import { ModelController } from './model.controller';
@@ -50,6 +52,7 @@ import { InstallMetadata } from '../entities/install-metadata.entity';
     NotificationsModule,
     OtlpModule,
     ProxyModule,
+    GuardrailsModule,
     OAuthModule,
     CustomProviderModule,
     ResolveModule,
@@ -69,6 +72,7 @@ import { InstallMetadata } from '../entities/install-metadata.entity';
     AgentEnabledProvidersController,
     ManagedFreeProviderController,
     WorkflowController,
+    WorkflowReviewController,
   ],
   providers: [OllamaSyncService, ManagedFreeProviderService],
   exports: [RoutingCoreModule, CustomProviderModule, OAuthModule],

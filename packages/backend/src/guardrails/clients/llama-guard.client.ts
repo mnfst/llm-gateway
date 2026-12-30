@@ -33,7 +33,11 @@ export function llamaGuardMessages(input: GuardrailClientArgs['input']): ChatMes
   ];
 }
 
-const categoryName = (code: string): string => LLAMA_GUARD_CATEGORIES[code.toUpperCase()] ?? code;
+/** A code the taxonomy does not have: what the model wrote there is not kept. */
+export const OTHER_CATEGORY = 'Other';
+
+const categoryName = (code: string): string =>
+  LLAMA_GUARD_CATEGORIES[code.toUpperCase()] ?? OTHER_CATEGORY;
 
 /**
  * `safe`, or `unsafe` followed by a line of codes such as `S1,S10`. A category

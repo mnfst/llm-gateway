@@ -1,3 +1,4 @@
+import { formatManifestError } from '../../../common/errors/error-codes';
 import { answerOf, executionOf, step, user, workflowProxy } from './proxy.service.workflow.helpers';
 
 describe('ProxyService with a workflow that stops the request', () => {
@@ -72,22 +73,35 @@ describe('ProxyService with a workflow that stops the request', () => {
     expect(p.tryForwardToProvider).not.toHaveBeenCalled();
   });
 
+  it('answers the text of M205 for a step that refused without a message of its own', async () => {
+    p.begin.mockResolvedValue(
+      executionOf({ outcome: 'blocked', blocked: null, steps: [step('request', 'start', 'next')] }),
+    );
+    const result = await p.svc.proxyRequest(p.opts());
+    const message = formatManifestError('M205');
+    expect(message).toContain("A step of this key's workflow stopped this request.");
+    expect(await answerOf(result.forward.response)).toBe(message);
+    expect(result.meta).toMatchObject({ manifest_error_code: 'M205', reason: 'guardrail_blocked' });
+  });
+
+  // Good test: why a workflow could not run names its steps; that stays in its run, for the
+  // dashboard, and the caller only learns that the request was stopped.
   it.each([
-    [
-      'says why',
-      'The "yes" branch of "Decision" is not connected.',
-      'This key\'s workflow could not run. The "yes" branch of "Decision" is not connected.',
-    ],
-    ['has no reason to give', null, "This key's workflow could not run."],
-  ])('stops a request whose workflow could not run and %s', async (_, error, message) => {
+    ['says why', 'The "yes" branch of "Decision" is not connected.'],
+    ['has no reason to give', null],
+  ])('stops a request whose workflow could not run and %s, as M206', async (_, error) => {
     p.begin.mockResolvedValue(
       executionOf({ outcome: 'error', error, steps: [step('request', 'start', 'next')] }),
     );
     const result = await p.svc.proxyRequest(p.opts());
 
+    const message = formatManifestError('M206');
+    expect(message).toContain("This key's workflow could not run, so the request was stopped.");
+    expect(message).not.toContain('Decision');
     expect(await answerOf(result.forward.response)).toBe(message);
     expect(result.meta).toMatchObject({
-      manifest_error_code: 'M205',
+      reason: 'workflow_failed',
+      manifest_error_code: 'M206',
       manifest_error_message: message,
     });
     expect(result.meta.workflow).toEqual({

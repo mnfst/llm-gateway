@@ -28,6 +28,7 @@ describe('parseWorkflowDefinition: decision step', () => {
       label: '',
       decision: null,
       place: 'request',
+      reads: 'latest',
       kind: 'predicate',
       instructions: '',
       yesAt: limits.yesAtDefault,
@@ -38,6 +39,19 @@ describe('parseWorkflowDefinition: decision step', () => {
       reviewMessage: '',
       outputs: { yes: null, unsure: null, no: null },
     });
+  });
+
+  it('reads what the question is asked about: the whole conversation, or what is new', () => {
+    expect(parsed({ ...decision, reads: 'conversation' })[1]).toMatchObject({
+      reads: 'conversation',
+    });
+    expect(parsed({ ...decision, reads: 'latest' })[1]).toMatchObject({ reads: 'latest' });
+  });
+
+  it.each(['all', '', null, 3])('refuses to read %p of the request', (reads) => {
+    expect(errorOf({ ...decision, reads })).toBe(
+      'Step "n" scope must be one of: conversation, latest',
+    );
   });
 
   it('keeps only what a decision step has', () => {

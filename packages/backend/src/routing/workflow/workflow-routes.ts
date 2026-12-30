@@ -23,9 +23,6 @@ function canonicalNode(node: WorkflowNode, models: readonly DiscoveredModel[]): 
   if (node.type === 'inference') {
     return node.route ? { ...node, route: canonicalRoute(node.route, models) } : node;
   }
-  if (node.type === 'guard' && node.ai?.route) {
-    return { ...node, ai: { ...node.ai, route: canonicalRoute(node.ai.route, models) } };
-  }
   return node;
 }
 
@@ -39,8 +36,5 @@ export function canonicalizeWorkflowRoutes(
 
 /** Whether any step of the workflow names a model. */
 export function workflowHasRoutes(definition: WorkflowDefinition): boolean {
-  return definition.nodes.some((node) => {
-    if (node.type === 'inference') return node.route !== null;
-    return node.type === 'guard' && Boolean(node.ai?.route);
-  });
+  return definition.nodes.some((node) => node.type === 'inference' && node.route !== null);
 }

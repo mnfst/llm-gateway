@@ -2,25 +2,24 @@ import type {
   DecisionAnswer,
   DecisionQuestion,
   GuardrailCheckResult,
-  KnownValue,
-  ModelRoute,
   WorkflowDecisionRef,
-  WorkflowGuardAiDetection,
-  WorkflowGuardNode,
   WorkflowGuardrailRef,
   WorkflowPhase,
   WorkflowTraceDetail,
 } from 'manifest-shared';
-import type { WorkflowRequestTexts } from './workflow-body-text';
+import type { TextRole } from './workflow-body-text';
+import type { WorkflowRequestTexts } from './workflow-request-texts';
 
 /** What a workflow can read from a request, and change in it. */
 export interface WorkflowInput {
   metadata: Record<string, string>;
   headers: Record<string, string>;
+  /** Tags of the key the request came in with. */
+  tags: Record<string, string>;
   texts: WorkflowRequestTexts;
 }
 
-/** Tokens and cost of the model calls one step made. */
+/** Tokens and cost of the calls one step made to a connected service. */
 export interface StepUsage {
   calls: number;
   inputTokens: number;
@@ -29,22 +28,11 @@ export interface StepUsage {
   costUsd: number | null;
 }
 
-/** A guardrail whose detection model has been chosen. */
-export type GuardWithAi = WorkflowGuardNode & {
-  ai: WorkflowGuardAiDetection & { route: ModelRoute };
-};
-
-export interface WorkflowDetection {
-  values: KnownValue[];
-  usage?: StepUsage;
-}
-
-/** Asks the detection model for the names, organizations or addresses in the texts. */
-export type WorkflowDetect = (node: GuardWithAi, texts: string[]) => Promise<WorkflowDetection>;
-
 /** What a connected guardrail is asked: the texts of a request, or an answer. */
 export interface GuardrailQuestion {
   texts: string[];
+  /** Who wrote each text, in the order of `texts`. */
+  roles?: TextRole[];
   phase: WorkflowPhase;
   /** For an answer: the last thing the user wrote. */
   userText?: string;
@@ -63,6 +51,8 @@ export interface WorkflowDecided {
   /** The model that answered. */
   model: string | null;
   tokens?: number;
+  /** Tokens the model counted for the question, when it says. */
+  usage?: { inputTokens: number; outputTokens: number };
 }
 
 /** Asks a decision model of the account's Decision models page. Rejects with a short reason. */
@@ -72,9 +62,8 @@ export type WorkflowDecide = (
   input: string,
 ) => Promise<WorkflowDecided>;
 
-/** The calls a workflow makes outside itself: to a model, a guardrail or a decision model. */
+/** The calls a workflow makes outside itself: to a guardrail or a decision model. */
 export interface WorkflowDeps {
-  detect: WorkflowDetect;
   check: WorkflowGuardrailCheck;
   decide: WorkflowDecide;
 }
@@ -100,9 +89,9 @@ export function failureReason(error: unknown): string {
 }
 
 /**
- * Waits for a model call, up to a limit. The call is never aborted on timeout:
- * a cold model keeps warming up behind it. Its late rejection is swallowed so
- * it cannot crash the process.
+ * Waits for a call to a connected service, up to a limit. The service layer
+ * aborts the call at the same limit; this is the safety net that keeps a step
+ * from outliving it. A late rejection is swallowed so it cannot crash the process.
  */
 export async function withTimeout<T>(call: Promise<T>, timeoutMs: number): Promise<T> {
   call.catch(() => undefined);

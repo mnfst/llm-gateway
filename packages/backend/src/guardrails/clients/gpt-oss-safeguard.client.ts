@@ -1,10 +1,15 @@
 import type { GuardrailCheckResult } from 'manifest-shared';
 import { notFlagged, type GuardrailClientArgs } from '../guardrail-check.types';
-import { cleanCategories, unreadable } from './guardrail-http';
+import { unreadable } from './guardrail-http';
 import { chatCompletionText, type ChatMessage } from './openai-chat';
 
 /** Room for the model's reasoning before its short answer. */
 const MAX_TOKENS = 800;
+/** What is read of an answer: the verdict is a few words, and the search below must stay cheap. */
+const MAX_ANSWER_CHARS = 8_000;
+const MAX_OBJECT_STARTS = 40;
+/** The model writes the rule it saw broken in its own words: the trace keeps this instead. */
+export const POLICY_VIOLATION = 'Policy violation';
 
 const ANSWER_INSTRUCTIONS = [
   'Decide whether the content you are given violates the policy above.',
@@ -44,9 +49,16 @@ function objectEnd(text: string, start: number): number {
   return -1;
 }
 
-/** The first JSON object written in a text, whatever surrounds it. */
-export function firstJsonObject(text: string): Record<string, unknown> | null {
+/**
+ * The first JSON object written in a text, whatever surrounds it. Only the
+ * start of a long text is read, and only its first opening braces are tried,
+ * so an answer made of braces costs a bounded time.
+ */
+export function firstJsonObject(content: string): Record<string, unknown> | null {
+  const text = content.slice(0, MAX_ANSWER_CHARS);
+  let tries = 0;
   for (let start = text.indexOf('{'); start !== -1; start = text.indexOf('{', start + 1)) {
+    if (++tries > MAX_OBJECT_STARTS) return null;
     const end = objectEnd(text, start);
     if (end === -1) continue;
     try {
@@ -65,7 +77,7 @@ export function parseSafeguardAnswer(content: string): GuardrailCheckResult {
   const violation = typeof raw === 'number' || typeof raw === 'boolean' ? Number(raw) : NaN;
   if (violation === 0) return notFlagged();
   if (violation !== 1) throw unreadable();
-  return { flagged: true, categories: cleanCategories([answer?.rule]), entities: [] };
+  return { flagged: true, categories: [POLICY_VIOLATION], entities: [] };
 }
 
 export async function checkWithGptOssSafeguard(

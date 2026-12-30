@@ -27,13 +27,36 @@ import { TenantTagsService } from '../tags/tenant-tags.service';
 import { ListViewsService } from '../list-views/list-views.service';
 import { PageLayoutsService } from '../page-layouts/page-layouts.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
+import { WorkflowService } from '../routing/workflow/workflow.service';
+import { WorkflowRunService } from '../routing/workflow/workflow-run.service';
+import { WorkflowReviewService } from '../routing/workflow/workflow-review.service';
+import { WorkflowRuntimeService } from '../routing/proxy/workflow-runtime.service';
+import { GuardrailsService } from '../guardrails/guardrails.service';
+import { GuardrailCheckService } from '../guardrails/guardrail-check.service';
+import { ServiceCallGate } from '../guardrails/service-call-gate';
+
+/**
+ * What the workflow, guardrail and decision model tools call: the services of
+ * the REST controllers (`workflow.controller.ts`, `guardrails.controller.ts`).
+ */
+export interface WorkflowToolDeps {
+  workflow: WorkflowService;
+  workflowRuns: WorkflowRunService;
+  /** The answers held for a person: listed, never read or decided, by a tool. */
+  workflowReviews: WorkflowReviewService;
+  workflowRuntime: WorkflowRuntimeService;
+  guardrails: GuardrailsService;
+  guardrailChecks: GuardrailCheckService;
+  /** The plan gate of every test that calls a connected service. */
+  serviceGate: ServiceCallGate;
+}
 
 /**
  * The Manifest services the MCP tools call. Injected once and closed over by the
  * per-request server, so a tool reaches the exact behaviour the dashboard and
  * CLI do — this is the mutualization seam, and it is why no tool speaks HTTP.
  */
-export interface McpToolDeps {
+export interface McpToolDeps extends WorkflowToolDeps {
   dataSource: DataSource;
   tenantCache: TenantCacheService;
   cacheManager: Cache;

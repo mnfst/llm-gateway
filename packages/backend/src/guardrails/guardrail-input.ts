@@ -37,7 +37,7 @@ export function parseBody(body: unknown): Record<string, unknown> {
 
 export function parseName(value: unknown): string {
   const name = typeof value === 'string' ? value.trim() : '';
-  if (name === '') throw new BadRequestException('Give the guardrail a name');
+  if (name === '') throw new BadRequestException('Give the connection a name');
   if (name.length > GUARDRAIL_LIMITS.name) {
     throw new BadRequestException(`A name holds at most ${GUARDRAIL_LIMITS.name} characters`);
   }
@@ -77,6 +77,30 @@ export async function urlSettingsProblems(
     }
   }
   return problems;
+}
+
+function originOf(url: string | undefined): string {
+  try {
+    return new URL(url ?? '').origin;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Refuses new settings that send a stored key to another host than the one it
+ * was entered for: whoever changes the address must know the key.
+ */
+export function assertKeyFollowsAddress(
+  provider: GuardrailProviderId,
+  stored: Settings,
+  next: Settings,
+): void {
+  const moved = urlSettingKeys(provider).some(
+    (key) => originOf(stored[key]) !== originOf(next[key]),
+  );
+  if (!moved) return;
+  throw problemsError({ api_key: 'The address changed: enter the API key again' });
 }
 
 /** The settings to store for a provider; a 400 lists what is wrong with them. */
@@ -132,7 +156,7 @@ export interface GuardrailTestInput {
 export function parseTestBody(body: unknown): GuardrailTestInput {
   const input = parseBody(body);
   const text = typeof input.text === 'string' ? input.text.trim() : '';
-  if (text === '') throw new BadRequestException('Enter a text to test the guardrail with');
+  if (text === '') throw new BadRequestException('Enter a text to test with');
   if (text.length > GUARDRAIL_LIMITS.testText) {
     throw new BadRequestException(
       `A test text holds at most ${GUARDRAIL_LIMITS.testText} characters`,

@@ -137,8 +137,9 @@ export interface TelemetryDepthFields {
  * Workflow fields, sent together (all or none) and marked by `workflows_saved`.
  * Counts, timings and keys from fixed lists only: a trait, a service of the
  * catalogue, a decision model the catalogue names (`maker:model`; any other
- * one is `other`), an outcome. Never a question, a policy, a label, a message,
- * an endpoint, a header name or a connection's name.
+ * one is `other`), an outcome, a verdict, the status of a review. Never a
+ * question, a policy, a label, a message, an endpoint, a header or tag name,
+ * the name of an option or a connection's name.
  */
 export interface TelemetryWorkflowFields {
   /** Keys with a saved workflow (live keys, the Playground left out). */
@@ -147,7 +148,7 @@ export interface TelemetryWorkflowFields {
   workflows_enabled: number;
   /** Switched-on workflows that have each trait (`WORKFLOW_TRAITS`). */
   workflows_by_trait: Record<string, number>;
-  /** Switched-on workflows with a step that calls each service; `builtin` is the gateway's patterns. */
+  /** Switched-on workflows with a step that calls each service. */
   workflows_by_service: Record<string, number>;
   /** Switched-on workflows that ask each decision model. */
   workflows_by_decision_model: Record<string, number>;
@@ -155,12 +156,16 @@ export interface TelemetryWorkflowFields {
   guardrail_connections_by_service: Record<string, number>;
   /** Requests of the window from keys whose workflow is on. */
   workflow_requests_24h: number;
-  /** Runs kept for the window: all of them up to 5,000 per key. */
+  /** Runs of the window: all of them, runs are kept 30 days. */
   workflow_runs_24h: number;
   /** Those runs by how they ended: `model`, `blocked`, `review`, `error`. */
   workflow_runs_by_outcome: Record<string, number>;
   /** Runs in which a value was masked or removed. */
   workflow_runs_masked_24h: number;
+  /** Runs in which a guard step met an image or a file its guardrail cannot read. */
+  workflow_runs_with_files_24h: number;
+  /** Of those, the runs a guard step stopped for that reason. */
+  workflow_runs_files_blocked_24h: number;
   /** Steps that called each service in those runs. */
   workflow_step_calls: Record<string, number>;
   /** The ones that failed, as `<service>:<class>` (`timeout`, `http_4xx`, `http_5xx`, `error`). */
@@ -170,6 +175,19 @@ export interface TelemetryWorkflowFields {
   workflow_step_ms_p95: Record<string, number>;
   /** Decision steps of those runs by the model asked, named as `workflows_by_decision_model`. */
   workflow_decision_calls_by_model: Record<string, number>;
+  /**
+   * What the steps of those runs were answered, as `<service>:<verdict>`:
+   * `flagged` or `clean` from a guardrail, `yes`, `no`, `unsure` or `option`
+   * (one of a choice's options, never its name) from a decision model. A step
+   * that failed or was skipped is in none.
+   */
+  workflow_step_verdicts: Record<string, number>;
+  /** The verdicts of the decision steps as `<model>:<verdict>`, the model named as above. */
+  workflow_decision_verdicts_by_model: Record<string, number>;
+  /** Answers held for a person in the window, by what became of them (`WORKFLOW_REVIEW_STATUSES`). */
+  workflow_reviews_24h: Record<string, number>;
+  /** Answers waiting for a person now, whenever they were held. */
+  workflow_reviews_pending: number;
   /** Time the steps of a run took together in ms (the model call left out); null without runs. */
   workflow_ms_p50: number | null;
   workflow_ms_p95: number | null;

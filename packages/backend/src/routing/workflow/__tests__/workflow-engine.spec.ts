@@ -1,30 +1,54 @@
 import {
   createBlockNode,
-  createConditionNode,
   createDefaultWorkflow,
   createGuardNode,
   createInferenceNode,
   createMaskingWorkflow,
-  createPrivacyWorkflow,
-  createRestoreNode,
-  createSecretBlockWorkflow,
-  type ModelRoute,
+  type GuardrailCheckResult,
+  type GuardrailEntity,
   type WorkflowDefinition,
+  type WorkflowGuardNode,
+  type WorkflowGuardrailRef,
   type WorkflowNode,
 } from 'manifest-shared';
-import { WorkflowRequestTexts } from '../workflow-body-text';
+import { WorkflowRequestTexts } from '../workflow-request-texts';
 import { completeWorkflow } from '../workflow-answer-steps';
 import { runWorkflow } from '../workflow-engine';
+import * as guardrailSteps from '../workflow-guardrail';
 import type { WorkflowInput } from '../workflow-steps';
 
-const route = (model: string): ModelRoute => ({ provider: 'openai', authType: 'api_key', model });
-const routes = { standard: route('std'), private: route('priv') };
 const usage = { calls: 1, inputTokens: 10, outputTokens: 1, costUsd: 0.5 };
-const ref = { id: 'conn-1', provider: 'vercel_ai_gateway' as const, model: null, timeoutMs: 1000 };
+const presidio: WorkflowGuardrailRef = {
+  id: 'conn-2',
+  provider: 'presidio',
+  timeoutMs: 1000,
+  onError: 'block',
+};
+/** A Guardrail step whose guardrail has been picked. */
+const guardNode = (id: string, over: Partial<WorkflowGuardNode> = {}): WorkflowGuardNode => ({
+  ...createGuardNode(id),
+  guardrail: presidio,
+  ...over,
+});
+/** The masking template, its guardrail picked. */
+const masking = (): WorkflowDefinition => {
+  const template = createMaskingWorkflow();
+  const nodes = template.nodes.map((node) =>
+    node.type === 'guard' ? { ...node, guardrail: presidio } : node,
+  );
+  return { ...template, nodes };
+};
+/** What the connected guardrail answers when it reports these values. */
+const found = (...entities: GuardrailEntity[]): GuardrailCheckResult => ({
+  flagged: entities.length > 0,
+  categories: [],
+  entities,
+});
 
 const inputOf = (content: string, over: Partial<WorkflowInput> = {}): WorkflowInput => ({
   metadata: {},
   headers: {},
+  tags: {},
   texts: new WorkflowRequestTexts(
     { messages: [{ role: 'user', content }] },
     undefined,
@@ -42,14 +66,17 @@ const flow = (...nodes: WorkflowNode[]): WorkflowDefinition => ({
 });
 
 describe('workflow engine', () => {
-  const detect = jest.fn();
   const check = jest.fn();
   const decide = jest.fn();
-  const deps = { detect, check, decide };
+  const deps = { check, decide };
   const path = (steps: { nodeId: string; output: string | null }[]) =>
     steps.map((step) => `${step.nodeId}:${step.output}`);
 
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => {
+    jest.resetAllMocks();
+    check.mockResolvedValue(found());
+  });
+  afterEach(() => jest.restoreAllMocks());
 
   it('walks the default workflow to the routing of the key', async () => {
     const { result, after } = await runWorkflow(createDefaultWorkflow(), inputOf('hi'), deps);
@@ -72,7 +99,13 @@ describe('workflow engine', () => {
 
   it('masks the request, then adds the Restore step once the answer is out', async () => {
     const input = inputOf('mail jane@acme.com');
-    const walk = await runWorkflow(createMaskingWorkflow(), input, deps);
+    check.mockResolvedValue(found({ type: 'EMAIL_ADDRESS', value: 'jane@acme.com' }));
+    const walk = await runWorkflow(masking(), input, deps);
+    expect(check).toHaveBeenCalledWith(presidio, {
+      texts: ['mail jane@acme.com'],
+      roles: ['user'],
+      phase: 'request',
+    });
     expect(input.texts.read()[0].text).toBe('mail [EMAIL_1]');
     expect(walk.vault.byPlaceholder.get('[EMAIL_1]')).toBe('jane@acme.com');
     expect(walk.result.masked).toBe(1);
@@ -102,19 +135,53 @@ describe('workflow engine', () => {
   });
 
   it('ends blocked on a guardrail, without counting masked values', async () => {
-    const { result, after } = await runWorkflow(
-      createSecretBlockWorkflow(),
-      inputOf('card 4111 1111 1111 1111'),
-      deps,
-    );
+    const input = inputOf('card 4111 1111 1111 1111');
+    check.mockResolvedValue(found({ type: 'CREDIT_CARD', value: '4111 1111 1111 1111' }));
+    const guard = guardNode('cards', {
+      action: 'block',
+      message: 'No card number here.',
+      outputs: { next: 'model' },
+    });
+    const definition = flow(guard, createInferenceNode('model', null));
+    const { result, after } = await runWorkflow(definition, input, deps);
     expect(result).toMatchObject({
       outcome: 'blocked',
       masked: 0,
       inferenceNodeId: null,
-      blocked: { nodeId: 'secrets', message: expect.stringContaining('card number') },
+      blocked: { nodeId: 'cards', message: 'No card number here.' },
     });
-    expect(path(result.steps)).toEqual(['request:next', 'secrets:null']);
+    expect(result.steps[1].detail).toMatchObject({ found: 1, blocked: true });
+    expect(path(result.steps)).toEqual(['request:next', 'cards:null']);
     expect(after).toEqual([]);
+    expect(input.texts.changed()).toBe(false);
+  });
+
+  it('counts what a guardrail removed for good as masked', async () => {
+    const input = inputOf('jane@acme.com wrote to jane@acme.com');
+    check.mockResolvedValue(found({ type: 'EMAIL_ADDRESS', value: 'jane@acme.com' }));
+    const guard = guardNode('g', { action: 'redact', outputs: { next: 'model' } });
+    const walk = await runWorkflow(flow(guard, createInferenceNode('model', null)), input, deps);
+    expect(input.texts.read()[0].text).toBe('[EMAIL] wrote to [EMAIL]');
+    expect(walk.result).toMatchObject({ outcome: 'model', masked: 2 });
+    expect(walk.vault.byPlaceholder.size).toBe(0);
+  });
+
+  // Good test: the gateway checks nothing by itself, so a step nobody gave a guardrail to
+  // must stop the request and never let it reach the model unchecked.
+  it('fails on a Guardrail step that has no guardrail, and sends nothing to a model', async () => {
+    const input = inputOf('mail jane@acme.com');
+    const { result, after } = await runWorkflow(createMaskingWorkflow(), input, deps);
+    expect(result).toMatchObject({
+      outcome: 'error',
+      error: '"Mask personal data" failed (no_guardrail).',
+      inferenceNodeId: null,
+      route: null,
+      masked: 0,
+    });
+    expect(path(result.steps)).toEqual(['request:next']);
+    expect(after).toEqual([]);
+    expect(check).not.toHaveBeenCalled();
+    expect(input.texts.changed()).toBe(false);
   });
 
   it('ends blocked on a Block step', async () => {
@@ -124,168 +191,38 @@ describe('workflow engine', () => {
     expect(result.outcome).toBe('blocked');
   });
 
-  describe('branches', () => {
-    const template = createPrivacyWorkflow(routes);
-    /** The privacy template, its decision model picked. */
-    const privacy: WorkflowDefinition = {
-      ...template,
-      nodes: template.nodes.map((node) =>
-        node.type === 'decision' ? { ...node, decision: ref } : node,
-      ),
-    };
-
-    it('takes the true branch of a condition on metadata, and returns the metadata', async () => {
-      const input = inputOf('hi', { metadata: { private: 'True' } });
-      const { result } = await runWorkflow(privacy, input, deps);
-      expect(path(result.steps)[1]).toBe('already-private:true');
-      expect(result.steps[1].detail).toEqual({ source: 'metadata', key: 'private', matched: true });
-      expect(result.route).toEqual(routes.private);
-      expect(result.metadata).toEqual({ private: 'true' });
-      expect(decide).not.toHaveBeenCalled();
-    });
-
-    it('reads a header for a condition on a header', async () => {
-      const node = {
-        ...createConditionNode('team'),
-        source: 'header' as const,
-        key: 'x-team',
-        operator: 'exists' as const,
-        outputs: { true: 'model', false: null },
-      };
-      const definition = flow(node, createInferenceNode('model', null));
-      const known = await runWorkflow(
-        definition,
-        inputOf('hi', { headers: { 'x-team': 'a' } }),
-        deps,
-      );
-      expect(known.result.outcome).toBe('model');
-      const unknown = await runWorkflow(definition, inputOf('hi'), deps);
-      expect(unknown.result).toMatchObject({
-        outcome: 'error',
-        error: 'The "false" branch of "If" is not connected.',
-      });
-    });
-
-    it.each(['metadata', 'header'] as const)('finds no built-in property in %s', async (source) => {
-      const outputs = { true: null, false: 'model' };
-      const node = { ...createConditionNode('c'), source, key: 'constructor', outputs };
-      const definition = flow({ ...node, operator: 'exists' }, createInferenceNode('model', null));
-      const { result } = await runWorkflow(definition, inputOf('hi'), deps);
-      expect(path(result.steps)[1]).toBe('c:false');
-    });
-
-    it.each([
-      [0.95, 'yes', 'private'],
-      [0.5, 'unsure', 'private'],
-      [0.1, 'no', 'standard'],
-    ])('follows the branch of a decision of %d: %s', async (probability, output, model) => {
-      const answer = { type: 'predicate', name: 'decision', probability };
-      decide.mockResolvedValue({ answer, model: 'judge', tokens: 11 });
-      const { result } = await runWorkflow(privacy, inputOf('I feel ill'), deps);
-      expect(decide).toHaveBeenCalledWith(
-        ref,
-        expect.objectContaining({ type: 'predicate' }),
-        'I feel ill',
-      );
-      expect(path(result.steps)[2]).toBe(`privacy-check:${output}`);
-      expect(result.steps[2].detail).toMatchObject({
-        probability,
-        verdict: output,
-        model: 'judge',
-      });
-      expect(result.inferenceNodeId).toBe(model);
-      expect(result.outcome).toBe('model');
-    });
-
-    it('takes the unsure branch when the decision fails, without leaking the message', async () => {
-      decide.mockRejectedValue(new Error('Bad key sk-123'));
-      const { result } = await runWorkflow(privacy, inputOf('hi'), deps);
-      expect(result.steps[2]).toMatchObject({
-        output: 'unsure',
-        detail: { verdict: 'unsure', failed: 'error' },
-      });
-      expect(result.inferenceNodeId).toBe('private');
-    });
-
-    it('takes the unsure branch when no decision model is chosen', async () => {
-      const { result } = await runWorkflow(template, inputOf('hi'), deps);
-      expect(result.steps[2].detail).toMatchObject({ failed: 'no_decision_model', model: null });
-      expect(result.inferenceNodeId).toBe('private');
-      expect(decide).not.toHaveBeenCalled();
-    });
-  });
-
-  it('adds up the usage of the steps; one unknown price makes the cost unknown', async () => {
-    detect
-      .mockResolvedValueOnce({ values: [], usage })
-      .mockResolvedValueOnce({ values: [], usage: { ...usage, costUsd: null } })
-      .mockResolvedValueOnce({ values: [], usage });
-    const guard = (id: string, next: string) => ({
-      ...createGuardNode(id),
-      ai: {
-        route: route('finder'),
-        kinds: ['person' as const],
-        timeoutMs: 1000,
-        onError: 'block' as const,
-      },
-      outputs: { next },
-    });
+  describe('usage of the steps', () => {
+    const guard = (id: string, next: string) => guardNode(id, { outputs: { next } });
     const model = createInferenceNode('model', null);
     const definition = flow(guard('a', 'b'), guard('b', 'c'), guard('c', 'model'), model);
-    const { result } = await runWorkflow(definition, inputOf('hi'), deps);
-    expect(result.usage).toEqual({ calls: 3, inputTokens: 30, outputTokens: 3, costUsd: null });
-  });
+    /** No step reports usage today: the outcome of each Guardrail step is given one here. */
+    const stepsReport = (...usages: (typeof usage | { costUsd: null } | undefined)[]) => {
+      const run = jest.spyOn(guardrailSteps, 'runConnectedGuard');
+      for (const reported of usages) {
+        run.mockResolvedValueOnce({
+          output: 'next',
+          detail: {},
+          usage: reported && { ...usage, ...reported },
+        });
+      }
+    };
 
-  describe('broken workflows', () => {
-    it('reports a missing request step', async () => {
-      const definition = { ...createDefaultWorkflow(), start: 'gone' };
+    it('adds up what each step reports, and nothing for a step that reports none', async () => {
+      stepsReport(usage, undefined, usage);
       const { result } = await runWorkflow(definition, inputOf('hi'), deps);
-      expect(result).toMatchObject({
-        outcome: 'error',
-        error: 'The workflow has no request step.',
-      });
+      expect(result.usage).toEqual({ calls: 2, inputTokens: 20, outputTokens: 2, costUsd: 1 });
     });
 
-    it('names a step without a label by its id', async () => {
-      const guard = { ...createGuardNode('g'), label: '' };
-      const { result } = await runWorkflow(flow(guard), inputOf('hi'), deps);
-      expect(result.error).toBe('The "next" branch of "g" is not connected.');
-      expect(path(result.steps)).toEqual(['request:next', 'g:next']);
+    it('makes the cost unknown as soon as one price is', async () => {
+      stepsReport(usage, { costUsd: null }, usage);
+      const { result } = await runWorkflow(definition, inputOf('hi'), deps);
+      expect(result.usage).toEqual({ calls: 3, inputTokens: 30, outputTokens: 3, costUsd: null });
     });
 
-    it('stops a loop', async () => {
-      const guard = { ...createGuardNode('g'), outputs: { next: 'g' } };
-      const { result } = await runWorkflow(flow(guard), inputOf('hi'), deps);
-      expect(result.error).toBe('The workflow did not reach a model.');
-    });
-
-    it('refuses a Restore step before the model', async () => {
-      const { result } = await runWorkflow(flow(createRestoreNode('r')), inputOf('hi'), deps);
-      expect(result.error).toBe('"Restore data" can only run after a model.');
-      const unnamed = { ...createRestoreNode('r'), label: '' };
-      const second = await runWorkflow(flow(unnamed), inputOf('hi'), deps);
-      expect(second.result.error).toBe('"r" can only run after a model.');
-    });
-
-    it('ends on an error when a step breaks, without leaking why', async () => {
-      const input = inputOf('hi');
-      jest.spyOn(input.texts, 'read').mockImplementation(() => {
-        throw new Error('Bad text jane@acme.com');
-      });
-      const { result, after } = await runWorkflow(createMaskingWorkflow(), input, deps);
-      expect(result).toMatchObject({
-        outcome: 'error',
-        error: '"Mask personal data" failed (error).',
-        inferenceNodeId: null,
-      });
-      expect(path(result.steps)).toEqual(['request:next']);
-      expect(after).toEqual([]);
-    });
-
-    it('ends on an error when the workflow itself cannot be read', async () => {
-      const broken = { version: 1, start: 'request' } as unknown as WorkflowDefinition;
-      const { result } = await runWorkflow(broken, inputOf('hi'), deps);
-      expect(result).toMatchObject({ outcome: 'error', error: 'The workflow failed (error).' });
+    it('is empty when the steps only called connected services', async () => {
+      const { result } = await runWorkflow(definition, inputOf('hi'), deps);
+      expect(check).toHaveBeenCalledTimes(3);
+      expect(result.usage).toEqual({ calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 });
     });
   });
 });

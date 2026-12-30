@@ -12,7 +12,6 @@ import {
   createMaskingWorkflow,
   createPrivacyWorkflow,
   createRestoreNode,
-  createSecretBlockWorkflow,
   startNode,
   workflow,
 } from '../src/workflow-templates';
@@ -23,7 +22,6 @@ const route = { provider: 'openai', authType: 'api_key' as const, model: 'm' };
 describe('workflow templates', () => {
   it.each([
     ['masking', createMaskingWorkflow(), ['request', 'mask', 'model', 'restore']],
-    ['secrets', createSecretBlockWorkflow(), ['request', 'secrets', 'model']],
     [
       'privacy',
       createPrivacyWorkflow({ standard: null, private: null }),
@@ -31,6 +29,27 @@ describe('workflow templates', () => {
     ],
   ] as const)('builds the steps of %s', (_name, definition, ids) => {
     expect(definition.nodes.map((node) => node.id)).toEqual(ids);
+  });
+
+  it('masks and restores around the model, and waits for the guardrail that finds the values', () => {
+    const [, mask, model, restore] = createMaskingWorkflow().nodes;
+    expect(mask).toEqual({ ...createGuardNode('mask'), outputs: { next: 'model' } });
+    expect(mask).toMatchObject({ type: 'guard', guardrail: null, action: 'mask' });
+    expect(model).toMatchObject({ type: 'inference', outputs: { next: 'restore' } });
+    expect(restore.type).toBe('restore');
+  });
+
+  it('creates a Guardrail step with nothing of its own to check with', () => {
+    const node = createGuardNode('g');
+    expect(Object.keys(node).sort()).toEqual(
+      ['action', 'files', 'guardrail', 'id', 'label', 'message', 'outputs', 'reads', 'type'].sort(),
+    );
+    expect(node).toMatchObject({
+      guardrail: null,
+      action: 'mask',
+      reads: 'conversation',
+      files: 'pass',
+    });
   });
 
   it('sends the default workflow straight to the routing of the key', () => {
@@ -134,6 +153,7 @@ describe('createDecisionNode', () => {
       label: 'Decision',
       decision: null,
       place: 'request',
+      reads: 'latest',
       kind: 'predicate',
       instructions: '',
       yesAt: limits.yesAtDefault,

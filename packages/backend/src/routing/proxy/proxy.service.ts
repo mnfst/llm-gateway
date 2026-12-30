@@ -1,4 +1,4 @@
-import { Injectable, Logger, HttpStatus, Optional } from '@nestjs/common';
+import { Injectable, Logger, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ResolveService } from '../resolve/resolve.service';
 import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
@@ -282,7 +282,8 @@ export class ProxyService {
     private readonly modelParamsService: AgentModelParamsService,
     private readonly providerParamSpecs: ProviderParamSpecService,
     private readonly autofixService: AutofixService,
-    @Optional() private readonly workflowRuntime?: WorkflowRuntimeService,
+    // Not @Optional: a gateway that cannot run workflows must not start and serve around them.
+    private readonly workflowRuntime?: WorkflowRuntimeService,
   ) {}
 
   /**
@@ -315,14 +316,16 @@ export class ProxyService {
     if (result.outcome !== 'model') {
       // A step refused the request, or the workflow could not finish. Both stop
       // here: a workflow that protects data must not let a request around it.
-      const message =
-        result.blocked?.message ??
-        `This key's workflow could not run. ${result.error ?? ''}`.trim();
+      // Why a workflow could not run stays in its run, for the dashboard: the
+      // caller is not told the names of the steps.
+      const failed = result.outcome === 'error';
       const refused = buildFriendlyResponse(
-        message,
+        failed
+          ? formatManifestError('M206')
+          : (result.blocked?.message ?? formatManifestError('M205')),
         body.stream === true,
-        'guardrail_blocked',
-        'M205',
+        failed ? 'workflow_failed' : 'guardrail_blocked',
+        failed ? 'M206' : 'M205',
       );
       workflow.blockedBy = result.blocked?.nodeId;
       workflow.review = result.outcome === 'review';
@@ -334,6 +337,8 @@ export class ProxyService {
       execution.resolved ?? undefined,
     );
     proxied.meta.workflow = workflow;
+    // A message of Manifest itself (no provider key, a limit) is not an answer to check.
+    if (proxied.meta.manifest_error_code) execution.ownAnswer = true;
     return proxied;
   }
 
@@ -349,6 +354,7 @@ export class ProxyService {
       routingBody: opts.routingBody,
       apiMode,
       headers: opts.headers,
+      tags: opts.tags,
       requestId: opts.requestId,
       signal: opts.signal,
     });

@@ -1,21 +1,23 @@
 import { GUARDRAIL_CHECK_PROVIDER_IDS } from './guardrails';
 import { isModelRoute, type ModelRoute } from './model-route';
 import {
-  WORKFLOW_AI_ENTITY_KINDS,
   WORKFLOW_CONDITION_OPERATORS,
   WORKFLOW_CONDITION_SOURCES,
   WORKFLOW_GUARD_ACTIONS,
   WORKFLOW_GUARD_FAILURE_MODES,
+  WORKFLOW_GUARD_FILE_MODES,
   WORKFLOW_MAX_NODES,
   WORKFLOW_MODEL_SOURCES,
   WORKFLOW_NODE_TYPES,
   WORKFLOW_PORTS,
   WORKFLOW_VERSION,
+  type WorkflowConditionSource,
   type WorkflowDefinition,
   type WorkflowNode,
   type WorkflowNodeType,
 } from './workflow';
-import { WORKFLOW_DETECTORS } from './workflow-detectors';
+import { RESERVED_TAG_NAMES, TAG_NAME_PATTERN } from './tags';
+import { WORKFLOW_READS } from './workflow-decision';
 import { parseDecisionOutputs, parseDecisionSettings } from './workflow-validate-decision';
 import {
   WORKFLOW_LIMITS,
@@ -23,7 +25,6 @@ import {
   asRecord,
   clampNumber,
   fail,
-  listOf,
   oneOf,
   text,
 } from './workflow-validate-helpers';
@@ -70,11 +71,17 @@ function parseMetadata(value: unknown, what: string): Record<string, string> {
   return metadata;
 }
 
-function parseConditionKey(raw: unknown, source: string, what: string): string {
+const CONDITION_KEY_RULES: Record<WorkflowConditionSource, (key: string) => boolean> = {
+  metadata: (key) => WORKFLOW_METADATA_KEY_RE.test(key),
+  header: (key) => WORKFLOW_HEADER_KEY_RE.test(key),
+  tag: (key) =>
+    TAG_NAME_PATTERN.test(key) && !(RESERVED_TAG_NAMES as readonly string[]).includes(key),
+};
+
+function parseConditionKey(raw: unknown, source: WorkflowConditionSource, what: string): string {
   const key = text(raw, 64, `${what} key`).toLowerCase();
   if (key === '') return key;
-  const pattern = source === 'header' ? WORKFLOW_HEADER_KEY_RE : WORKFLOW_METADATA_KEY_RE;
-  if (!pattern.test(key)) fail(`${what}: "${key}" is not a valid ${source} name`);
+  if (!CONDITION_KEY_RULES[source](key)) fail(`${what}: "${key}" is not a valid ${source} name`);
   return key;
 }
 
@@ -100,47 +107,38 @@ function parseCondition(base: NodeBase, raw: RawNode, what: string): NodeOf<'con
   };
 }
 
-function parseAiDetection(value: unknown, what: string): NodeOf<'guard'>['ai'] {
-  if (value === undefined || value === null) return null;
-  const raw = asRecord(value, `${what} detection model`);
-  const { aiTimeoutMin, aiTimeoutMax, aiTimeoutDefault } = WORKFLOW_LIMITS;
-  const kinds = Array.isArray(raw.kinds) ? raw.kinds : [];
-  return {
-    route: parseRoute(raw.route, what),
-    kinds: [...new Set(kinds.map((k) => oneOf(k, WORKFLOW_AI_ENTITY_KINDS, `${what} kind`)))],
-    timeoutMs: Math.round(clampNumber(raw.timeoutMs, aiTimeoutMin, aiTimeoutMax, aiTimeoutDefault)),
-    onError: oneOf(raw.onError, WORKFLOW_GUARD_FAILURE_MODES, `${what} failure mode`),
-  };
-}
-
 function parseGuardrailRef(value: unknown, what: string): NodeOf<'guard'>['guardrail'] {
   if (value === undefined || value === null) return null;
   const raw = asRecord(value, `${what} guardrail`);
-  const { aiTimeoutMin, aiTimeoutMax, aiTimeoutDefault } = WORKFLOW_LIMITS;
+  const { serviceTimeoutMin, serviceTimeoutMax, serviceTimeoutDefault } = WORKFLOW_LIMITS;
   const id = text(raw.id, WORKFLOW_LIMITS.value, `${what} guardrail`);
   if (id === '') fail(`${what} guardrail is missing`);
   return {
     id,
     provider: oneOf(raw.provider, GUARDRAIL_CHECK_PROVIDER_IDS, `${what} guardrail provider`),
-    timeoutMs: Math.round(clampNumber(raw.timeoutMs, aiTimeoutMin, aiTimeoutMax, aiTimeoutDefault)),
+    timeoutMs: Math.round(
+      clampNumber(raw.timeoutMs, serviceTimeoutMin, serviceTimeoutMax, serviceTimeoutDefault),
+    ),
     onError: oneOf(raw.onError, WORKFLOW_GUARD_FAILURE_MODES, `${what} failure mode`),
   };
 }
 
+/** Fields of an older draft (the gateway's own patterns) are dropped: only a connected guardrail checks. */
 function parseGuard(base: NodeBase, raw: RawNode, what: string): NodeOf<'guard'> {
-  const detectors = Array.isArray(raw.detectors) ? raw.detectors : [];
-  const terms = listOf(raw.terms, WORKFLOW_LIMITS.terms, WORKFLOW_LIMITS.term, `${what} word`);
-  if (terms.some((term) => term.length < WORKFLOW_LIMITS.termMin)) {
-    fail(`${what} word is shorter than ${WORKFLOW_LIMITS.termMin} characters`);
-  }
+  const action = oneOf(raw.action, WORKFLOW_GUARD_ACTIONS, `${what} action`);
+  const reads =
+    raw.reads === undefined ? 'conversation' : oneOf(raw.reads, WORKFLOW_READS, `${what} scope`);
   return {
     ...base,
     type: 'guard',
     guardrail: parseGuardrailRef(raw.guardrail, what),
-    detectors: [...new Set(detectors.map((d) => oneOf(d, WORKFLOW_DETECTORS, `${what} detector`)))],
-    terms: [...new Set(terms)],
-    ai: parseAiDetection(raw.ai, what),
-    action: oneOf(raw.action, WORKFLOW_GUARD_ACTIONS, `${what} action`),
+    action,
+    // A value of an earlier turn must not leave because only the last one was read.
+    reads: action === 'block' ? reads : 'conversation',
+    files:
+      raw.files === undefined
+        ? 'pass'
+        : oneOf(raw.files, WORKFLOW_GUARD_FILE_MODES, `${what} files`),
     message: text(raw.message, WORKFLOW_LIMITS.text, `${what} message`),
   };
 }

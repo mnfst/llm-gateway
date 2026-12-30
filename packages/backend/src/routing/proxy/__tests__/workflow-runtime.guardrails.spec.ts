@@ -4,12 +4,13 @@ import {
   type WorkflowDefinition,
   type WorkflowGuardrailRef,
 } from 'manifest-shared';
+import { settlePendingWork } from '../../../common/utils/pending-work';
 import { GuardrailCheckError } from '../../../guardrails/guardrail-check.types';
 import type { DecisionService } from '../../../guardrails/decisions/decision.service';
 import type { GuardrailCheckService } from '../../../guardrails/guardrail-check.service';
 import type { WorkflowRunService } from '../../workflow/workflow-run.service';
+import type { WorkflowReviewService } from '../../workflow/workflow-review.service';
 import type { WorkflowService } from '../../workflow/workflow.service';
-import type { WorkflowModelCaller } from '../workflow-model-caller';
 import { WorkflowRuntimeService, type WorkflowExecution } from '../workflow-runtime.service';
 
 const ref: WorkflowGuardrailRef = {
@@ -40,14 +41,15 @@ function guardedWorkflow(): WorkflowDefinition {
 describe('WorkflowRuntimeService with connected guardrails', () => {
   const check = jest.fn();
   const decide = jest.fn();
+  const keep = jest.fn();
   const record = jest.fn();
   const getActive = jest.fn();
   const runtime = new WorkflowRuntimeService(
     { getActive } as unknown as WorkflowService,
     { record } as unknown as WorkflowRunService,
-    {} as WorkflowModelCaller,
     { check } as unknown as GuardrailCheckService,
     { decide } as unknown as DecisionService,
+    { keep } as unknown as WorkflowReviewService,
   );
   const begin = async (): Promise<WorkflowExecution> => {
     const args = { agentId: 'a', tenantId: 't', body, apiMode: 'chat_completions' as const };
@@ -58,6 +60,7 @@ describe('WorkflowRuntimeService with connected guardrails', () => {
     jest.resetAllMocks();
     getActive.mockResolvedValue({ definition: guardedWorkflow() });
     check.mockResolvedValue(clean);
+    record.mockResolvedValue(undefined);
   });
   afterEach(() => jest.restoreAllMocks());
 
@@ -66,16 +69,37 @@ describe('WorkflowRuntimeService with connected guardrails', () => {
     expect(check).toHaveBeenLastCalledWith(
       't',
       'conn-1',
-      { texts: ['hi there'], phase: 'request' },
-      { timeoutMs: 4321 },
+      { texts: ['hi there'], roles: ['user'], phase: 'request' },
+      { timeoutMs: 4321, signal: undefined },
     );
     expect(await runtime.checkAnswer(execution, 'hello')).toBeNull();
     expect(check).toHaveBeenLastCalledWith(
       't',
       'conn-1',
       { texts: ['hello'], phase: 'response', userText: 'hi there' },
-      { timeoutMs: 4321 },
+      { timeoutMs: 4321, signal: undefined },
     );
+  });
+
+  // Good test: a caller who is gone must not keep a guardrail busy, before or after the model.
+  it('hands the calls the signal that says the caller is gone', async () => {
+    const request = new AbortController();
+    const args = { agentId: 'a', tenantId: 't', body, apiMode: 'chat_completions' as const };
+    const execution = (await runtime.begin({ ...args, signal: request.signal }))!;
+    expect(check.mock.calls[0][3]).toEqual({ timeoutMs: 4321, signal: request.signal });
+    const response = new AbortController();
+    await runtime.checkAnswer(execution, 'hello', response.signal);
+    expect(check.mock.calls[1][3]).toEqual({ timeoutMs: 4321, signal: response.signal });
+  });
+
+  // Good test: the run is written after the response is over; a shutdown must wait for it.
+  it('keeps a shutdown waiting until the run is recorded', async () => {
+    let written: () => void = () => undefined;
+    record.mockReturnValue(new Promise<void>((resolve) => (written = resolve)));
+    runtime.finish(await begin(), 0);
+    expect(await settlePendingWork(5)).toBe(1);
+    written();
+    expect(await settlePendingWork(1000)).toBe(0);
   });
 
   it('returns the message of the guardrail that stops the answer, and records it once', async () => {

@@ -53,7 +53,8 @@ describe('Amazon Bedrock Guardrails client', () => {
     const call = args();
     expect(await checkWithBedrockGuardrails(call)).toEqual({
       flagged: true,
-      categories: ['Investment advice', 'HATE', 'acme', 'PROFANITY', 'EMAIL', 'order-id'],
+      // A custom word comes from the text: the label says one was found, not which.
+      categories: ['Investment advice', 'HATE', 'Custom word', 'PROFANITY', 'EMAIL', 'order-id'],
       entities: [],
     });
     const [url, init] = (call.fetchFn as jest.Mock).mock.calls[0];
@@ -106,6 +107,17 @@ describe('Amazon Bedrock Guardrails client', () => {
       entities: [],
     });
     expect(bedrockCategories({ not: 'a list' })).toEqual([]);
+  });
+
+  it('names custom words once, and never by the word that matched', () => {
+    const customWords = [
+      { match: 'acme', action: 'BLOCKED' },
+      { match: 'my-password-123', action: 'BLOCKED' },
+      { match: 'let through', action: 'NONE' },
+    ];
+    const categories = bedrockCategories([{ wordPolicy: { customWords } }]);
+    expect(categories).toEqual(['Custom word']);
+    expect(bedrockCategories([{ wordPolicy: { customWords: [customWords[2]] } }])).toEqual([]);
   });
 
   it.each([[null], [[]], [{}], [{ action: 1 }]])('refuses %p as unreadable', (answer) => {

@@ -2,20 +2,22 @@ import {
   GUARDRAIL_PROVIDER_BY_ID,
   WORKFLOW_DEFAULT_GUARD_MESSAGE,
   WORKFLOW_PLACEHOLDER_TAGS,
-  createSensitiveFinder,
+  WORKFLOW_UNREAD_FILES_MESSAGE,
+  createValueFinder,
   maskSpans,
   redactSpans,
   type GuardrailCheckResult,
   type GuardrailEntity,
   type KnownValue,
   type MaskVault,
+  type SensitiveFinder,
   type WorkflowGuardNode,
   type WorkflowGuardrailRef,
   type WorkflowPlaceholderTag,
   type WorkflowTraceDetail,
 } from 'manifest-shared';
-import { lastUserText } from './workflow-body-text';
-import { tally } from './workflow-guard';
+import { isTransientReason } from '../../guardrails/guardrail-check.types';
+import { lastUserText, latestTexts } from './workflow-body-text';
 import {
   failureReason,
   withTimeout,
@@ -25,7 +27,21 @@ import {
   type WorkflowInput,
 } from './workflow-steps';
 
-/** A Guardrail step that calls a guardrail of the account's Guardrails page. */
+/** Counts what a finder sees in the texts: the total, and a line like `EMAIL 2, IBAN 1`. */
+export function tally(texts: string[], find: SensitiveFinder): { found: number; types: string } {
+  const counts = new Map<WorkflowPlaceholderTag, number>();
+  let found = 0;
+  for (const text of texts) {
+    for (const span of find(text)) {
+      counts.set(span.tag, (counts.get(span.tag) ?? 0) + 1);
+      found += 1;
+    }
+  }
+  const types = [...counts].map(([tag, count]) => `${tag} ${count}`).join(', ');
+  return { found, types };
+}
+
+/** A Guardrail step whose guardrail has been picked. */
 export type ConnectedGuardNode = WorkflowGuardNode & { guardrail: WorkflowGuardrailRef };
 
 /** Answer of a step whose guardrail could not be reached and is set to stop the request. */
@@ -93,9 +109,15 @@ async function ask(
   }
 }
 
-/** A guardrail that could not answer: the step stops the request, or lets it through. */
+/**
+ * A guardrail that could not answer: the step stops the request, or lets it
+ * through. Only a failure that passes by itself (a service away, slow or busy)
+ * lets a request through: a caller must not be able to cause the failure that
+ * skips the check, with a text too long or one the service refuses.
+ */
 function unreachable(node: ConnectedGuardNode, detail: WorkflowTraceDetail): StepOutcome {
-  if (node.guardrail.onError === 'continue') return { output: 'next', detail };
+  const passing = typeof detail.failed === 'string' && isTransientReason(detail.failed);
+  if (node.guardrail.onError === 'continue' && passing) return { output: 'next', detail };
   return {
     output: null,
     blocked: GUARDRAIL_UNREACHABLE_MESSAGE,
@@ -114,7 +136,7 @@ function stop(node: WorkflowGuardNode, detail: WorkflowTraceDetail): StepOutcome
 /**
  * A connected guardrail on the request. One that gives a verdict stops the
  * request it flags. One that returns the values it found (Presidio) can also
- * mask or remove them, like the built-in patterns.
+ * mask or remove them.
  */
 export async function runConnectedGuard(
   node: ConnectedGuardNode,
@@ -122,16 +144,36 @@ export async function runConnectedGuard(
   vault: MaskVault,
   check: WorkflowGuardrailCheck,
 ): Promise<StepOutcome> {
-  const texts = input.texts.read().map((entry) => entry.text);
-  const { result, detail } = await ask(node, { texts, phase: 'request' }, check);
+  const all = input.texts.read();
+  const read = node.reads === 'latest' ? latestTexts(all) : all;
+  const texts = read.map((entry) => entry.text);
+  const roles = read.map((entry) => entry.role);
+  const files = input.texts.files(node.reads === 'latest');
+  if (files > 0 && node.files === 'block') {
+    // Stopped before the guardrail is called: what it cannot read, it cannot clear.
+    const detail = {
+      action: node.action,
+      guardrail: node.guardrail.provider,
+      files,
+      blocked: true,
+    };
+    return { output: null, blocked: WORKFLOW_UNREAD_FILES_MESSAGE, detail };
+  }
+  const asked = await ask(node, { texts, roles, phase: 'request' }, check);
+  const { result } = asked;
+  // The trace says what the guardrail was not shown.
+  const detail: WorkflowTraceDetail = files > 0 ? { ...asked.detail, files } : asked.detail;
   if (!result) return unreachable(node, detail);
 
   if (!returnsEntities(node))
     return result.flagged ? stop(node, detail) : { output: 'next', detail };
 
-  const find = createSensitiveFinder({ detectors: [], known: knownValues(result.entities) });
+  const known = knownValues(result.entities);
+  const find = createValueFinder(known);
   const { found, types } = tally(texts, find);
   const counted: WorkflowTraceDetail = { ...detail, flagged: found > 0, found, types };
+  // Values the guardrail names but that are nowhere in the texts cannot be hidden.
+  if (found === 0 && known.length > 0) return unreachable(node, { ...detail, failed: 'unlocated' });
   if (found === 0) return { output: 'next', detail: counted };
   if (node.action === 'block') return stop(node, counted);
   input.texts.rewrite((text) => {
@@ -148,24 +190,12 @@ export interface WorkflowAnswer {
   userText: string;
 }
 
-/**
- * A Guardrail step placed after the model: it reads the answer and can only
- * stop it. With no connected guardrail, the built-in patterns and the step's
- * own words are looked for.
- */
+/** A Guardrail step placed after the model: it reads the answer and can only stop it. */
 export async function runGuardOnAnswer(
-  node: WorkflowGuardNode,
+  connected: ConnectedGuardNode,
   answer: WorkflowAnswer,
   check: WorkflowGuardrailCheck,
 ): Promise<StepOutcome> {
-  if (!node.guardrail) {
-    const known: KnownValue[] = node.terms.map((value) => ({ tag: 'NAME', value }));
-    const find = createSensitiveFinder({ detectors: node.detectors, known });
-    const { found, types } = tally([answer.text], find);
-    const detail: WorkflowTraceDetail = { action: 'block', found, types };
-    return found > 0 ? stop(node, detail) : { output: 'next', detail };
-  }
-  const connected = node as ConnectedGuardNode;
   const question: GuardrailQuestion = {
     texts: [answer.text],
     phase: 'response',
@@ -178,7 +208,7 @@ export async function runGuardOnAnswer(
     ? knownValues(result.entities).length > 0
     : result.flagged;
   const read: WorkflowTraceDetail = { ...detail, flagged };
-  return flagged ? stop(node, read) : { output: 'next', detail: read };
+  return flagged ? stop(connected, read) : { output: 'next', detail: read };
 }
 
 /** The last user message of a request, for the guardrails that run on its answer. */

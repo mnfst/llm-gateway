@@ -1,6 +1,8 @@
 import type { GuardrailCheckResult, GuardrailEntity } from 'manifest-shared';
-import type { GuardrailClientArgs } from '../guardrail-check.types';
+import { GuardrailCheckError, type GuardrailClientArgs } from '../guardrail-check.types';
 import { mapInBatches } from './batches';
+import { TEXT_SEPARATOR } from '../guardrail-windows';
+import { numberSetting } from './client-settings';
 import {
   cleanCategories,
   isRecord,
@@ -12,20 +14,25 @@ import {
 /** Texts analyzed at the same time. */
 const PARALLEL_TEXTS = 8;
 const DEFAULT_SCORE_THRESHOLD = 0.5;
+/** More values than this in one text is not an analysis: the answer is refused. */
+export const MAX_ENTITIES_PER_TEXT = 1_000;
 const SURROGATE = /[\uD800-\uDFFF]/;
 
 /**
  * Presidio counts in Unicode characters (Python), JavaScript in UTF-16 units:
- * the two differ as soon as a text holds an emoji.
+ * the two differ as soon as a text holds an emoji. The text is split into
+ * characters once, whatever the number of values found in it.
  */
-function sliceCharacters(text: string, start: number, end: number): string {
-  if (!SURROGATE.test(text)) return text.slice(start, end);
-  return Array.from(text).slice(start, end).join('');
+function characterSlicer(text: string): (start: number, end: number) => string {
+  if (!SURROGATE.test(text)) return (start, end) => text.slice(start, end);
+  const characters = Array.from(text);
+  return (start, end) => characters.slice(start, end).join('');
 }
 
 /** The values Presidio found in one text. */
 export function presidioEntities(text: string, answer: unknown): GuardrailEntity[] {
-  if (!Array.isArray(answer)) throw unreadable();
+  if (!Array.isArray(answer) || answer.length > MAX_ENTITIES_PER_TEXT) throw unreadable();
+  const slice = characterSlicer(text);
   const entities: GuardrailEntity[] = [];
   for (const item of answer as unknown[]) {
     if (!isRecord(item)) throw unreadable();
@@ -34,8 +41,10 @@ export function presidioEntities(text: string, answer: unknown): GuardrailEntity
       throw unreadable();
     }
     if ((start as number) < 0) throw unreadable();
-    const value = sliceCharacters(text, start as number, end as number);
-    if (value !== '') entities.push({ value, type });
+    // Texts of one author are read as one: a value found across two of them is two values.
+    for (const value of slice(start as number, end as number).split(TEXT_SEPARATOR)) {
+      if (value !== '') entities.push({ value, type });
+    }
   }
   return entities;
 }
@@ -49,7 +58,8 @@ function distinctEntities(entities: GuardrailEntity[]): GuardrailEntity[] {
 export async function checkWithPresidio(args: GuardrailClientArgs): Promise<GuardrailCheckResult> {
   const url = `${withoutTrailingSlash(args.settings.baseUrl ?? '')}/analyze`;
   const language = args.settings.language || 'en';
-  const scoreThreshold = Number(args.settings.scoreThreshold) || DEFAULT_SCORE_THRESHOLD;
+  const scoreThreshold = numberSetting(args.settings.scoreThreshold, DEFAULT_SCORE_THRESHOLD, 0, 1);
+  if (scoreThreshold === null) throw new GuardrailCheckError('invalid_settings');
   const analyze = async (text: string): Promise<GuardrailEntity[]> => {
     const answer = await postJson({
       fetchFn: args.fetchFn,

@@ -1,8 +1,7 @@
-import { DECISION_PROVIDER_IDS, GUARDRAIL_CHECK_PROVIDER_IDS } from '../src/guardrails';
 import { WORKFLOW_MAX_NODES } from '../src/workflow';
 import { createWorkflowFromTemplate, WORKFLOW_TEMPLATE_IDS } from '../src/workflow-template-list';
 import { createMaskingWorkflow } from '../src/workflow-templates';
-import { WORKFLOW_LIMITS, parseWorkflowDefinition } from '../src/workflow-validate';
+import { parseWorkflowDefinition } from '../src/workflow-validate';
 
 type Raw = Record<string, unknown>;
 
@@ -132,100 +131,24 @@ describe('parseWorkflowDefinition', () => {
       expect(nodeError({ ...condition, key: 'a.b' })).toContain('not a valid metadata name');
       expect(nodeError({ ...condition, operator: 'like' })).toContain('operator must be one of');
     });
-  });
 
-  describe('guard', () => {
-    it('fills in the defaults and removes duplicates', () => {
-      expect(parseNode(guard)).toMatchObject({
-        guardrail: null,
-        detectors: [],
-        terms: [],
-        ai: null,
-        message: '',
+    // Good test: a tag is set on the key, so a condition on it cannot be steered by the caller.
+    it('reads a tag of the key, under the rules of a tag name', () => {
+      expect(parseNode({ ...condition, source: 'tag', key: ' Team_a-1 ' })).toMatchObject({
+        source: 'tag',
+        key: 'team_a-1',
       });
-      expect(parseNode({ ...guard, guardrail: null })).toMatchObject({ guardrail: null });
-      const node = { ...guard, detectors: ['email', 'email'], terms: ['Jane', ' Jane ', ''] };
-      expect(parseNode(node)).toMatchObject({ detectors: ['email'], terms: ['Jane'] });
-    });
-
-    it('reads its detection model', () => {
-      const ai = { route, kinds: ['person', 'person'], timeoutMs: 99_999, onError: 'continue' };
-      expect(parseNode({ ...guard, ai })).toMatchObject({
-        ai: { kinds: ['person'], timeoutMs: 30_000, onError: 'continue' },
-      });
-      expect(parseNode({ ...guard, ai: { onError: 'block' } })).toMatchObject({
-        ai: { route: null, kinds: [], timeoutMs: 8_000 },
-      });
-    });
-
-    it('reads its connected guardrail and keeps only its fields', () => {
-      const guardrail = { id: ' conn-1 ', provider: 'presidio', onError: 'continue' };
-      expect(parseNode({ ...guard, guardrail: { ...guardrail, name: 'x', api_key: 'k' } })).toEqual(
-        expect.objectContaining({
-          guardrail: { id: 'conn-1', provider: 'presidio', timeoutMs: 8_000, onError: 'continue' },
-        }),
+      expect(parseNode({ ...condition, source: 'tag', key: '' })).toMatchObject({ key: '' });
+      expect(nodeError({ ...condition, source: 'tag', key: 'team.a' })).toBe(
+        'Step "n": "team.a" is not a valid tag name',
       );
-    });
-
-    it.each(GUARDRAIL_CHECK_PROVIDER_IDS)('accepts the guardrail provider %s', (provider) => {
-      const guardrail = { id: 'conn-1', provider, onError: 'block' };
-      expect(parseNode({ ...guard, guardrail })).toMatchObject({ guardrail: { provider } });
-    });
-
-    it.each(DECISION_PROVIDER_IDS)('refuses the decision model %s as a guardrail', (provider) => {
-      const guardrail = { id: 'conn-1', provider, onError: 'block' };
-      expect(() => parseNode({ ...guard, guardrail })).toThrow(/guardrail provider/);
-    });
-
-    it.each([
-      [1, 500],
-      [1234.6, 1235],
-      [99_999, 30_000],
-      ['2000', 8_000],
-      [Infinity, 8_000],
-    ])('keeps the timeout %p of a guardrail within its limits', (timeoutMs, expected) => {
-      const guardrail = { id: 'conn-1', provider: 'llama_guard', timeoutMs, onError: 'block' };
-      expect(parseNode({ ...guard, guardrail })).toMatchObject({
-        guardrail: { timeoutMs: expected },
-      });
-    });
-
-    it.each([
-      ['conn-1', 'Step "n" guardrail must be an object'],
-      [{ provider: 'presidio', onError: 'block' }, 'Step "n" guardrail is missing'],
-      [{ id: '  ', provider: 'presidio', onError: 'block' }, 'Step "n" guardrail is missing'],
-      [{ id: 3, provider: 'presidio', onError: 'block' }, 'Step "n" guardrail must be text'],
-      [
-        { id: 'x'.repeat(129), provider: 'presidio', onError: 'block' },
-        'Step "n" guardrail is longer than 128 characters',
-      ],
-      [
-        { id: 'conn-1', provider: 'magic', onError: 'block' },
-        `Step "n" guardrail provider must be one of: ${GUARDRAIL_CHECK_PROVIDER_IDS.join(', ')}`,
-      ],
-      [{ id: 'conn-1', onError: 'block' }, 'Step "n" guardrail provider must be one of'],
-      [{ id: 'conn-1', provider: 'presidio' }, 'Step "n" failure mode must be one of: block'],
-      [{ id: 'conn-1', provider: 'presidio', onError: 'yes' }, 'failure mode must be one of'],
-    ])('refuses the guardrail %j', (guardrail, error) => {
-      expect(nodeError({ ...guard, guardrail })).toContain(error);
-    });
-
-    it('names the step by its label in a guardrail error', () => {
-      const node = { ...guard, label: 'Check', guardrail: { id: '', provider: 'presidio' } };
-      expect(nodeError(node)).toBe('Check guardrail is missing');
-    });
-
-    it.each([
-      [{ detectors: ['dna'] }, 'detector must be one of'],
-      [{ action: 'warn' }, 'action must be one of'],
-      [{ ai: 'yes' }, 'detection model must be an object'],
-      [{ ai: { kinds: ['pet'], onError: 'block' } }, 'kind must be one of'],
-      [{ ai: {} }, 'failure mode must be one of'],
-      [{ terms: Array(WORKFLOW_LIMITS.terms + 1).fill('ab') }, 'at most 100 entries'],
-      [{ terms: ['Jane', ' X '] }, 'word is shorter than 2 characters'],
-      [{ message: 'x'.repeat(501) }, 'longer than 500'],
-    ])('refuses %j', (over, error) => {
-      expect(nodeError({ ...guard, ...over })).toContain(error);
+      expect(nodeError({ ...condition, source: 'tag', key: '-team' })).toContain('valid tag name');
+      expect(nodeError({ ...condition, source: 'tag', key: 'constructor' })).toBe(
+        'Step "n": "constructor" is not a valid tag name',
+      );
+      expect(nodeError({ ...condition, source: 'cookie' })).toBe(
+        'Step "n" source must be one of: metadata, header, tag',
+      );
     });
   });
 

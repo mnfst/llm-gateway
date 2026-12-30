@@ -1,8 +1,13 @@
 import type { IncomingHttpHeaders } from 'http';
 import { WORKFLOW_METADATA_HEADER_PREFIX, type WorkflowRunResult } from 'manifest-shared';
 
-/** Longest text handed to a model a step calls; the rest is cut off. */
-export const WORKFLOW_MESSAGE_MAX_CHARS = 24_000;
+/**
+ * Longest text handed to a decision model. A longer one is never cut: the
+ * model would answer about a part, so the decision is `unsure`.
+ */
+export const WORKFLOW_DECISION_MAX_CHARS = 120_000;
+/** What the user asked, given to a model that judges an answer: context only, so it may be cut. */
+export const WORKFLOW_CONTEXT_MAX_CHARS = 8_000;
 
 type RawHeaders = IncomingHttpHeaders | Record<string, unknown> | undefined;
 

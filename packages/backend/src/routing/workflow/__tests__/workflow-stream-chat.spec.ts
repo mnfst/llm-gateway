@@ -39,7 +39,7 @@ describe('stream restore filter, chat_completions', () => {
   beforeEach(() => {
     vault = createMaskVault();
     placeholderFor(vault, 'EMAIL', 'jane@acme.com');
-    placeholderFor(vault, 'NAME', 'Ana "Boss"');
+    placeholderFor(vault, 'PERSON', 'Ana "Boss"');
     filter = createStreamRestoreFilter(vault, 'chat_completions');
   });
 
@@ -97,7 +97,7 @@ describe('stream restore filter, chat_completions', () => {
 
   it('restores reasoning and content separately', () => {
     const out =
-      filter.push(sse(chunk({ reasoning_content: 'r [EMAIL', content: 'c [NAME' }))) +
+      filter.push(sse(chunk({ reasoning_content: 'r [EMAIL', content: 'c [PERSON' }))) +
       filter.push(sse(chunk({ reasoning_content: '_1]', content: '_1]' })));
     expect(joined(out, 'reasoning_content')).toBe('r jane@acme.com');
     expect(joined(out)).toBe('c Ana "Boss"');
@@ -106,9 +106,9 @@ describe('stream restore filter, chat_completions', () => {
   it('keeps the choices of one stream apart', () => {
     const out =
       filter.push(sse(chunk({ content: '[EMA' }, null, 0))) +
-      filter.push(sse(chunk({ content: '[NAM' }, null, 1))) +
+      filter.push(sse(chunk({ content: '[PERS' }, null, 1))) +
       filter.push(sse(chunk({ content: 'IL_1]' }, null, 0))) +
-      filter.push(sse(chunk({ content: 'E_1]' }, null, 1)));
+      filter.push(sse(chunk({ content: 'ON_1]' }, null, 1)));
     expect(joined(out, 'content', 0)).toBe('jane@acme.com');
     expect(joined(out, 'content', 1)).toBe('Ana "Boss"');
   });
@@ -116,7 +116,7 @@ describe('stream restore filter, chat_completions', () => {
   it('restores split tool call arguments as valid JSON', () => {
     const call = (text: string) =>
       sse(chunk({ tool_calls: [{ index: 0, function: { arguments: text } }] }));
-    const out = filter.push(call('{"to":"[NA')) + filter.push(call('ME_1]"}'));
+    const out = filter.push(call('{"to":"[PERS')) + filter.push(call('ON_1]"}'));
     expect(JSON.parse(toolArguments(out))).toEqual({ to: 'Ana "Boss"' });
   });
 

@@ -43,7 +43,7 @@ export const GUARDRAIL_CATEGORIES: readonly GuardrailCategoryDef[] = [
   {
     id: 'decision',
     label: 'Decision models',
-    description: 'Answer a typed question with a probability: yes or no, a choice, a score.',
+    description: 'Answer a question with a probability: yes or no, or one option among several.',
   },
 ];
 
@@ -144,6 +144,8 @@ export interface GuardrailConnection {
   name: string;
   settings: Record<string, string>;
   has_api_key: boolean;
+  /** Names of the keys whose saved workflow has a step that calls this connection. */
+  used_by: string[];
   created_at: string;
   updated_at: string;
 }

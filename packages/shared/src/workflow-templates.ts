@@ -48,17 +48,16 @@ export function createConditionNode(id: string): WorkflowConditionNode {
   };
 }
 
-/** A guardrail that masks the personal data a pattern can find. */
+/** A Guardrail step that masks what its guardrail finds. The guardrail is picked in the editor. */
 export function createGuardNode(id: string): WorkflowGuardNode {
   return {
     id,
     type: 'guard',
     label: 'Mask personal data',
     guardrail: null,
-    detectors: ['email', 'phone', 'credit_card', 'iban'],
-    terms: [],
-    ai: null,
     action: 'mask',
+    reads: 'conversation',
+    files: 'pass',
     message: WORKFLOW_DEFAULT_GUARD_MESSAGE,
     outputs: emptyOutputs('guard'),
   };
@@ -76,6 +75,7 @@ export function createDecisionNode(
   const settings = {
     decision: null,
     place,
+    reads: 'latest' as const,
     kind: 'predicate' as const,
     instructions: '',
     yesAt: WORKFLOW_DECISION_LIMITS.yesAtDefault,
@@ -140,19 +140,6 @@ export function createMaskingWorkflow(): WorkflowDefinition {
     { ...createInferenceNode('model', null), outputs: { next: 'restore' } },
     createRestoreNode('restore'),
   ]);
-}
-
-/** Secrets never leave: a request that carries an API key or a card number is refused. */
-export function createSecretBlockWorkflow(): WorkflowDefinition {
-  const guard: WorkflowGuardNode = {
-    ...createGuardNode('secrets'),
-    label: 'Block secrets',
-    detectors: ['secret', 'credit_card'],
-    action: 'block',
-    message: 'This request was stopped: it contains an API key, a token or a card number.',
-    outputs: { next: 'model' },
-  };
-  return workflow([startNode('secrets'), guard, createInferenceNode('model', null)]);
 }
 
 export interface PrivacyWorkflowRoutes {

@@ -50,8 +50,13 @@ export const MANIFEST_ERRORS = {
     template:
       'Manifest Cloud needs a Pro subscription to route requests. Subscribe here: {upgradeUrl}',
   },
+  // The caller reads the message the step was given; this is the text of a step without one.
   M205: {
-    template: 'Stopped by the "{step}" step of this key\'s workflow.',
+    template: "A step of this key's workflow stopped this request.",
+  },
+  M206: {
+    template:
+      "This key's workflow could not run, so the request was stopped. Open the Workflow tab of the key to see why.",
   },
   M300: {
     template: '`messages` array is required.',

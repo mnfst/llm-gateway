@@ -10,6 +10,9 @@ import { registerRequestTools } from './requests.tools';
 import { registerTagTools } from './tags.tools';
 import { registerListViewTools } from './list-views.tools';
 import { registerPageLayoutTools } from './page-layouts.tools';
+import { registerWorkflowTools } from './workflow.tools';
+import { registerWorkflowReviewTools } from './workflow-review.tools';
+import { registerGuardrailTools } from './guardrails.tools';
 import type { McpOperator } from '../mcp-auth';
 import type { McpToolDeps } from '../tool-deps';
 
@@ -33,6 +36,21 @@ function makeDeps() {
     pageLayouts: { get: jest.fn().mockResolvedValue({}), apply: jest.fn().mockResolvedValue({}) },
     agentListCache: { invalidate: jest.fn().mockResolvedValue(undefined) },
     eventBus: { emit: jest.fn() },
+    resolveAgent: {
+      resolve: jest.fn().mockResolvedValue({ id: 'agent-1', tenant_id: 'tenant-1' }),
+    },
+    workflow: { getState: jest.fn().mockResolvedValue({}), save: jest.fn().mockResolvedValue({}) },
+    workflowRuns: { list: jest.fn().mockResolvedValue([]) },
+    workflowReviews: { list: jest.fn().mockResolvedValue({ reviews: [], pending: 0 }) },
+    workflowRuntime: { test: jest.fn().mockResolvedValue({}) },
+    guardrails: {
+      list: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockResolvedValue({}),
+      remove: jest.fn().mockResolvedValue(undefined),
+    },
+    guardrailChecks: { test: jest.fn().mockResolvedValue({}) },
+    serviceGate: { assertAllowed: jest.fn().mockResolvedValue(undefined) },
   };
 }
 
@@ -43,6 +61,9 @@ async function connect(deps: ReturnType<typeof makeDeps>, operator: McpOperator)
   registerTagTools(server, deps as unknown as McpToolDeps, operator);
   registerListViewTools(server, deps as unknown as McpToolDeps, operator);
   registerPageLayoutTools(server, deps as unknown as McpToolDeps, operator);
+  registerWorkflowTools(server, deps as unknown as McpToolDeps, operator);
+  registerWorkflowReviewTools(server, deps as unknown as McpToolDeps, operator);
+  registerGuardrailTools(server, deps as unknown as McpToolDeps, operator);
   const [client, serverSide] = InMemoryTransport.createLinkedPair();
   const pending = new Map<number, (msg: JSONRPCMessage) => void>();
   client.onmessage = (msg) => {
@@ -95,6 +116,28 @@ describe('MCP tools refuse unknown arguments', () => {
       { page: 'overview', action: 'resize', block: 'chart', span: 6, width: 6 },
       'width',
     ],
+    [READ_WRITE, 'manifest_workflow_get', { agent: 'demo', key: 'demo' }, 'key'],
+    [READ_WRITE, 'manifest_workflow_runs', { agent: 'demo', count: 5 }, 'count'],
+    [READ_WRITE, 'manifest_workflow_review_list', { status: 'pending', id: 'review-1' }, 'id'],
+    [READ_WRITE, 'manifest_workflow_review_list', { decision: 'approve' }, 'decision'],
+    [
+      READ_WRITE,
+      'manifest_workflow_update',
+      { agent: 'demo', enabled: true, enable: true },
+      'enable',
+    ],
+    [READ_WRITE, 'manifest_workflow_test', { agent: 'demo', message: 'hi', text: 'hi' }, 'text'],
+    [READ_WRITE, 'manifest_guardrail_list', { type: 'decision' }, 'type'],
+    [READ_WRITE, 'manifest_guardrail_catalog', { category: 'decision' }, 'category'],
+    [
+      READ_WRITE,
+      'manifest_guardrail_connect',
+      { service: 'presidio', name: 'PII', provider: 'presidio' },
+      'provider',
+    ],
+    [READ_WRITE, 'manifest_guardrail_update', { connection: 'PII', apiKey: 'k' }, 'apiKey'],
+    [READ_WRITE, 'manifest_guardrail_remove', { connection: 'PII', yes: true }, 'yes'],
+    [READ_WRITE, 'manifest_guardrail_test', { connection: 'PII', message: 'hi' }, 'message'],
     [READ_WRITE, 'manifest_agent_get', { agent: 'demo', tags: {} }, 'tags'],
     [READ_WRITE, 'manifest_agent_update', { agent: 'demo', add_tags: { a: 'b' } }, 'add_tags'],
     [READ_WRITE, 'manifest_agent_create', { name: 'x', label: 'y' }, 'label'],
@@ -116,6 +159,68 @@ describe('MCP tools refuse unknown arguments', () => {
     expect(deps.listViews.apply).not.toHaveBeenCalled();
     expect(deps.pageLayouts.get).not.toHaveBeenCalled();
     expect(deps.pageLayouts.apply).not.toHaveBeenCalled();
+    const workflowServices = [
+      deps.workflow,
+      deps.workflowRuns,
+      deps.workflowReviews,
+      deps.workflowRuntime,
+    ];
+    for (const service of workflowServices) {
+      for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled();
+    }
+    for (const service of [deps.guardrails, deps.guardrailChecks, deps.serviceGate]) {
+      for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled();
+    }
+    await mcp.close();
+  });
+
+  it.each([
+    ['manifest_workflow_update', { agent: 'demo', definition: 'not an object' }],
+    ['manifest_workflow_update', { agent: 'demo', enabled: 'yes' }],
+    ['manifest_workflow_test', { agent: 'demo', message: 'x'.repeat(8001) }],
+    ['manifest_workflow_runs', { agent: 'demo', limit: 51 }],
+    ['manifest_workflow_review_list', { status: 'held' }],
+    ['manifest_workflow_review_list', { limit: 101 }],
+    ['manifest_guardrail_connect', { service: 'not_a_service', name: 'x' }],
+    ['manifest_guardrail_list', { kind: 'model' }],
+    ['manifest_guardrail_test', { connection: 'PII', text: 'hi', phase: 'before' }],
+  ])('%s refuses %j before any service is called', async (tool, args) => {
+    const deps = makeDeps();
+    const mcp = await connect(deps, READ_WRITE);
+    const res = await mcp.callTool(tool, args);
+    expect(res.error).toBe(true);
+    expect(deps.workflow.save).not.toHaveBeenCalled();
+    expect(deps.workflowRuntime.test).not.toHaveBeenCalled();
+    expect(deps.workflowReviews.list).not.toHaveBeenCalled();
+    expect(deps.guardrails.create).not.toHaveBeenCalled();
+    expect(deps.guardrails.list).not.toHaveBeenCalled();
+    expect(deps.guardrailChecks.test).not.toHaveBeenCalled();
+    await mcp.close();
+  });
+
+  it('runs the workflow and guardrail tools through the real schemas', async () => {
+    const deps = makeDeps();
+    const mcp = await connect(deps, READ_WRITE);
+    const definition = { version: 1, start: 'request', nodes: [] };
+    const saved = await mcp.callTool('manifest_workflow_update', {
+      agent: 'demo',
+      definition,
+      enabled: false,
+      updated_at: null,
+    });
+    expect(saved.error).toBe(false);
+    expect(deps.workflow.save).toHaveBeenCalledWith('agent-1', 'tenant-1', definition, false, null);
+    const connected = await mcp.callTool('manifest_guardrail_connect', {
+      service: 'presidio',
+      name: 'PII',
+      settings: { baseUrl: 'http://localhost:5002' },
+    });
+    expect(connected.error).toBe(false);
+    expect(deps.guardrails.create).toHaveBeenCalledWith('tenant-1', {
+      provider: 'presidio',
+      name: 'PII',
+      settings: { baseUrl: 'http://localhost:5002' },
+    });
     await mcp.close();
   });
 

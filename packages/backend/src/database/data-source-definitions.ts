@@ -34,6 +34,7 @@ import { ListView } from '../entities/list-view.entity';
 import { PageLayout } from '../entities/page-layout.entity';
 import { AgentWorkflow } from '../entities/agent-workflow.entity';
 import { WorkflowRun } from '../entities/workflow-run.entity';
+import { WorkflowReview } from '../entities/workflow-review.entity';
 import { GuardrailConnection } from '../entities/guardrail-connection.entity';
 import { RenameWaitlistClaimsTable1800000000000 } from './migrations/1800000000000-RenameWaitlistClaimsTable';
 import { ReclassifyPlanRequestLimitMessages1800100000000 } from './migrations/1800100000000-ReclassifyPlanRequestLimitMessages';
@@ -75,6 +76,8 @@ import { CreatePageLayouts1804000000000 } from './migrations/1804000000000-Creat
 import { AddAlertEmailRetry1804100000000 } from './migrations/1804100000000-AddAlertEmailRetry';
 import { CreateAgentWorkflows1804200000000 } from './migrations/1804200000000-CreateAgentWorkflows';
 import { CreateGuardrailConnections1804300000000 } from './migrations/1804300000000-CreateGuardrailConnections';
+import { AddWorkflowForeignKeys1804400000000 } from './migrations/1804400000000-AddWorkflowForeignKeys';
+import { CreateWorkflowReviews1804500000000 } from './migrations/1804500000000-CreateWorkflowReviews';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
 import { ModelPricingImprovements1771600000000 } from './migrations/1771600000000-ModelPricingImprovements';
@@ -226,6 +229,7 @@ export const entities = [
   PageLayout,
   AgentWorkflow,
   WorkflowRun,
+  WorkflowReview,
   GuardrailConnection,
 ];
 
@@ -388,4 +392,6 @@ export const migrations = [
   AddAlertEmailRetry1804100000000,
   CreateAgentWorkflows1804200000000,
   CreateGuardrailConnections1804300000000,
+  AddWorkflowForeignKeys1804400000000,
+  CreateWorkflowReviews1804500000000,
 ];

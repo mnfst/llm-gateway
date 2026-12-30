@@ -1,42 +1,21 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
 import { decrypt } from '../../common/utils/crypto.util';
-import { GuardrailConnection } from '../../entities/guardrail-connection.entity';
-import { GuardrailsService } from '../guardrails.service';
+import { utcNow } from '../../common/utils/postgres-sql';
+import type { GuardrailConnection } from '../../entities/guardrail-connection.entity';
+import {
+  calledAt,
+  LOCK_SQL,
+  serviceSetup,
+  STORED_NOW,
+  storedRow,
+  workflowCalling,
+} from './guardrails-service-test-helpers';
+
+jest.mock('../../common/utils/url-validation', () => ({
+  validatePublicUrl: jest.fn().mockResolvedValue(undefined),
+}));
 
 const SECRET = 's'.repeat(32);
-
-function row(overrides: Partial<GuardrailConnection> = {}): GuardrailConnection {
-  return Object.assign(new GuardrailConnection(), {
-    id: 'g1',
-    tenant_id: 't1',
-    provider: 'lakera_guard',
-    name: 'Injection check',
-    settings: { region: 'eu' },
-    api_key_encrypted: 'ciphertext',
-    created_at: '2026-12-28T10:00:00.000Z',
-    updated_at: '2026-12-28T10:00:00.000Z',
-    ...overrides,
-  });
-}
-
-function setup(options: { found?: GuardrailConnection | null; others?: unknown[] } = {}) {
-  const queryBuilder = {
-    where: jest.fn().mockReturnThis(),
-    andWhere: jest.fn().mockReturnThis(),
-    getCount: jest.fn().mockResolvedValue(0),
-  };
-  const connections = {
-    find: jest.fn().mockResolvedValue(options.others ?? []),
-    findOne: jest.fn().mockResolvedValue(options.found === undefined ? row() : options.found),
-    count: jest.fn().mockResolvedValue(0),
-    insert: jest.fn().mockResolvedValue(undefined),
-    update: jest.fn().mockResolvedValue(undefined),
-    delete: jest.fn().mockResolvedValue(undefined),
-  };
-  const workflows = { createQueryBuilder: jest.fn().mockReturnValue(queryBuilder) };
-  const service = new GuardrailsService(connections as never, workflows as never);
-  return { service, connections, workflows, queryBuilder };
-}
 
 describe('GuardrailsService', () => {
   const env = { ...process.env };
@@ -49,17 +28,17 @@ describe('GuardrailsService', () => {
 
   describe('list', () => {
     it('answers nothing, without a query, for an account that has no tenant', async () => {
-      const { service, connections } = setup();
+      const { service, connections } = serviceSetup();
       expect(await service.list(null)).toEqual([]);
       expect(connections.find).not.toHaveBeenCalled();
     });
 
     it('answers the connections of the tenant, never with a key', async () => {
       const stored = new Date(2026, 11, 28, 10, 0, 0);
-      const { service, connections } = setup({
+      const { service, connections } = serviceSetup({
         others: [
-          row({ created_at: stored as never }),
-          row({ id: 'g2', api_key_encrypted: null, settings: null as never }),
+          storedRow({ created_at: stored as never }),
+          storedRow({ id: 'g2', api_key_encrypted: null, settings: null as never }),
         ],
       });
       const list = await service.list('t1');
@@ -73,12 +52,48 @@ describe('GuardrailsService', () => {
         name: 'Injection check',
         settings: { region: 'eu' },
         has_api_key: true,
+        used_by: [],
         // The stored UTC wall clock, whatever the time zone of the server.
         created_at: '2026-12-28T10:00:00.000Z',
         updated_at: '2026-12-28T10:00:00.000Z',
       });
       expect(list[1]).toMatchObject({ id: 'g2', has_api_key: false, settings: {} });
       expect(JSON.stringify(list)).not.toContain('ciphertext');
+    });
+
+    it('names the keys whose saved workflow calls each connection', async () => {
+      const { service, workflows, queryBuilder } = serviceSetup({
+        others: [storedRow(), storedRow({ id: 'g2' }), storedRow({ id: 'g3' })],
+        workflows: [
+          { key: 'Billing bot', definition: workflowCalling(['g1', 'g1'], ['g2']) },
+          { key: 'support-bot', definition: workflowCalling(['g1']) },
+          { key: 'no steps yet', definition: null },
+          { key: 'not a graph', definition: { nodes: 'none' } },
+          { key: 'odd steps', definition: { nodes: [null, 'g3', { guardrail: { id: 3 } }] } },
+        ],
+      });
+      const list = await service.list('t1');
+      expect(list.map((connection) => connection.used_by)).toEqual([
+        ['Billing bot', 'support-bot'],
+        ['Billing bot'],
+        [],
+      ]);
+      expect(workflows.createQueryBuilder).toHaveBeenCalledWith('workflow');
+      // The workflow of a deleted key stays in the table: it uses nothing.
+      expect(queryBuilder.innerJoin).toHaveBeenCalledWith(
+        'agents',
+        'agent',
+        'agent.id = workflow.agent_id AND agent.deleted_at IS NULL',
+      );
+      expect(queryBuilder.where).toHaveBeenCalledWith('workflow.tenant_id = :tenantId', {
+        tenantId: 't1',
+      });
+    });
+
+    it('does not read the workflows of a tenant that has no connection', async () => {
+      const { service, workflows } = serviceSetup();
+      expect(await service.list('t1')).toEqual([]);
+      expect(workflows.createQueryBuilder).not.toHaveBeenCalled();
     });
   });
 
@@ -91,10 +106,9 @@ describe('GuardrailsService', () => {
     };
 
     it('stores the connection of the tenant with its key encrypted', async () => {
-      const { service, connections } = setup();
+      const { service, connections } = serviceSetup();
       const view = await service.create('t1', input);
-      const stored = connections.insert.mock.calls[0][0] as GuardrailConnection;
-      expect(stored).toBeInstanceOf(GuardrailConnection);
+      const stored = connections.insert.mock.calls[0][0] as unknown as GuardrailConnection;
       expect(stored).toMatchObject({
         tenant_id: 't1',
         provider: 'lakera_guard',
@@ -110,9 +124,14 @@ describe('GuardrailsService', () => {
         name: 'Injection check',
         settings: { region: 'eu' },
         has_api_key: true,
-        created_at: stored.created_at,
-        updated_at: stored.created_at,
+        used_by: [],
+        // Good test: dated by the database in UTC, then read back, never from a JS date, which
+        // the driver would write in the time zone of the server.
+        created_at: STORED_NOW,
+        updated_at: STORED_NOW,
       });
+      expect(stored.created_at).toBe(utcNow);
+      expect(stored.updated_at).toBe(utcNow);
       expect(connections.count).toHaveBeenCalledWith({ where: { tenant_id: 't1' } });
       expect(connections.find).toHaveBeenCalledWith({
         select: { id: true, name: true },
@@ -120,8 +139,19 @@ describe('GuardrailsService', () => {
       });
     });
 
+    it('checks the limit and the name under the lock of the tenant, then tells every instance', async () => {
+      const { service, connections, manager, routingCache } = serviceSetup();
+      await service.create('t1', input);
+      expect(connections.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(manager.query).toHaveBeenCalledWith(LOCK_SQL, ['guardrail_connections:t1']);
+      expect(calledAt(manager.query)).toBeLessThan(calledAt(connections.count));
+      expect(calledAt(manager.query)).toBeLessThan(calledAt(connections.find));
+      expect(routingCache.invalidateTenant).toHaveBeenCalledWith('t1');
+      expect(calledAt(connections.insert)).toBeLessThan(calledAt(routingCache.invalidateTenant));
+    });
+
     it('stores a connection without a key, and without settings in the body', async () => {
-      const { service, connections } = setup();
+      const { service, connections } = serviceSetup();
       const view = await service.create('t1', {
         provider: 'llama_guard',
         name: 'Safety',
@@ -136,139 +166,33 @@ describe('GuardrailsService', () => {
 
     it.each([
       ['a body that is not an object', 'nope', 'Send a JSON object'],
-      ['an unknown provider', { ...input, provider: 'acme' }, 'Pick a guardrail'],
-      ['no name', { ...input, name: '' }, 'Give the guardrail a name'],
+      ['an unknown provider', { ...input, provider: 'acme' }, 'Pick a service'],
+      ['no name', { ...input, name: '' }, 'Give the connection a name'],
       ['invalid settings', { ...input, settings: { region: 'mars' } }, 'Region must be empty'],
       ['no key when one is required', { ...input, api_key: '' }, 'Lakera API key is required'],
-    ])('refuses %s', async (_label, body, message) => {
-      const { service, connections } = setup();
+    ])('refuses %s, before it takes the lock', async (_label, body, message) => {
+      const { service, connections, routingCache } = serviceSetup();
       await expect(service.create('t1', body)).rejects.toThrow(message);
+      expect(connections.manager.transaction).not.toHaveBeenCalled();
       expect(connections.insert).not.toHaveBeenCalled();
+      expect(routingCache.invalidateTenant).not.toHaveBeenCalled();
     });
 
     it('refuses a name another connection of the tenant has, whatever its case', async () => {
-      const { service, connections } = setup({ others: [{ id: 'g9', name: 'INJECTION CHECK' }] });
+      const { service, connections, routingCache } = serviceSetup({
+        others: [{ id: 'g9', name: 'INJECTION CHECK' }],
+      });
       await expect(service.create('t1', input)).rejects.toThrow(ConflictException);
       expect(connections.insert).not.toHaveBeenCalled();
+      // Nothing was written: no instance has anything to drop.
+      expect(routingCache.invalidateTenant).not.toHaveBeenCalled();
     });
 
     it('stops at 50 connections per tenant', async () => {
-      const { service, connections } = setup();
+      const { service, connections } = serviceSetup();
       connections.count.mockResolvedValue(50);
-      await expect(service.create('t1', input)).rejects.toThrow('at most 50 guardrails');
+      await expect(service.create('t1', input)).rejects.toThrow('at most 50 connections');
       expect(connections.insert).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('update', () => {
-    it('answers 404 for a connection of another tenant', async () => {
-      const { service, connections } = setup({ found: null });
-      await expect(service.update('t2', 'g1', { name: 'x' })).rejects.toThrow(NotFoundException);
-      expect(connections.findOne).toHaveBeenCalledWith({ where: { id: 'g1', tenant_id: 't2' } });
-      expect(connections.update).not.toHaveBeenCalled();
-    });
-
-    it('renames and keeps the stored key when none is sent', async () => {
-      const { service, connections } = setup();
-      const view = await service.update('t1', 'g1', {
-        name: ' Renamed ',
-        provider: 'lakera_guard',
-      });
-      expect(view).toMatchObject({
-        name: 'Renamed',
-        has_api_key: true,
-        settings: { region: 'eu' },
-      });
-      expect(view.updated_at).not.toBe('2026-12-28T10:00:00.000Z');
-      expect(view.created_at).toBe('2026-12-28T10:00:00.000Z');
-      const [where, changes] = connections.update.mock.calls[0];
-      expect(where).toEqual({ id: 'g1', tenant_id: 't1' });
-      expect(changes).toMatchObject({ name: 'Renamed', api_key_encrypted: 'ciphertext' });
-      // Its own name is not a duplicate.
-      expect(connections.find.mock.calls[0][0].where).toMatchObject({ tenant_id: 't1' });
-      expect(connections.find.mock.calls[0][0].where.id).toBeDefined();
-    });
-
-    it('replaces the settings and the key', async () => {
-      const { service, connections } = setup();
-      const view = await service.update('t1', 'g1', {
-        settings: { projectId: 'project-1' },
-        api_key: 'lk-new',
-      });
-      expect(view.settings).toEqual({ projectId: 'project-1' });
-      const changes = connections.update.mock.calls[0][1];
-      expect(decrypt(changes.api_key_encrypted as string, SECRET)).toBe('lk-new');
-      expect(connections.find).not.toHaveBeenCalled();
-    });
-
-    it('removes the key of a provider that works without one, not of one that needs it', async () => {
-      const optional = setup({ found: row({ provider: 'llama_guard' }) });
-      expect((await optional.service.update('t1', 'g1', { api_key: '' })).has_api_key).toBe(false);
-      expect(optional.connections.update.mock.calls[0][1].api_key_encrypted).toBeNull();
-
-      const required = setup();
-      await expect(required.service.update('t1', 'g1', { api_key: null })).rejects.toThrow(
-        'Lakera API key is required',
-      );
-      expect(required.connections.update).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ['another provider', { provider: 'presidio' }, 'keeps its guardrail'],
-      ['invalid settings', { settings: { region: 'mars' } }, 'Region must be empty'],
-      ['an empty name', { name: ' ' }, 'Give the guardrail a name'],
-      ['a body that is not an object', [], 'Send a JSON object'],
-    ])('refuses %s', async (_label, body, message) => {
-      const { service, connections } = setup();
-      await expect(service.update('t1', 'g1', body)).rejects.toThrow(message);
-      expect(connections.update).not.toHaveBeenCalled();
-    });
-
-    it('refuses the name of another connection', async () => {
-      const { service } = setup({ others: [{ id: 'g2', name: 'pii' }] });
-      await expect(service.update('t1', 'g1', { name: 'PII' })).rejects.toThrow(ConflictException);
-    });
-
-    it('refuses to change a connection whose provider left the catalogue', async () => {
-      const { service } = setup({ found: row({ provider: 'gone' }) });
-      await expect(service.update('t1', 'g1', { name: 'x' })).rejects.toThrow(
-        'no longer supported',
-      );
-    });
-  });
-
-  describe('remove', () => {
-    it('deletes a connection no workflow of the tenant uses', async () => {
-      const { service, connections, workflows, queryBuilder } = setup();
-      await service.remove('t1', 'g1');
-      expect(workflows.createQueryBuilder).toHaveBeenCalledWith('workflow');
-      expect(queryBuilder.where).toHaveBeenCalledWith('workflow.tenant_id = :tenantId', {
-        tenantId: 't1',
-      });
-      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
-        'CAST(workflow.definition AS text) LIKE :needle',
-        { needle: '%g1%' },
-      );
-      expect(connections.delete).toHaveBeenCalledWith({ id: 'g1', tenant_id: 't1' });
-    });
-
-    it.each([
-      [1, 'used by a workflow'],
-      [3, 'used by 3 workflows'],
-    ])('refuses while %i workflow(s) use it', async (count, message) => {
-      const { service, connections, queryBuilder } = setup();
-      queryBuilder.getCount.mockResolvedValue(count);
-      const error = await service.remove('t1', 'g1').catch((caught: unknown) => caught);
-      expect(error).toBeInstanceOf(ConflictException);
-      expect((error as Error).message).toContain(message);
-      expect(connections.delete).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 for a connection of another tenant, without looking at workflows', async () => {
-      const { service, connections, workflows } = setup({ found: null });
-      await expect(service.remove('t2', 'g1')).rejects.toThrow(NotFoundException);
-      expect(workflows.createQueryBuilder).not.toHaveBeenCalled();
-      expect(connections.delete).not.toHaveBeenCalled();
     });
   });
 });

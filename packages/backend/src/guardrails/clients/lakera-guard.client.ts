@@ -4,16 +4,19 @@ import { lakeraEndpoint } from '../guardrail-rules';
 import { cleanCategories, isRecord, postJson, unreadable } from './guardrail-http';
 
 interface LakeraMessage {
-  role: 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
 }
 
+/** The texts under the role of who wrote them; an answer comes after what the user asked. */
 export function lakeraMessages(input: GuardrailClientArgs['input']): LakeraMessage[] {
-  if (input.phase === 'request') {
-    return input.texts.map((content) => ({ role: 'user', content }));
-  }
-  const answer: LakeraMessage = { role: 'assistant', content: input.texts.join('\n\n') };
-  return input.userText ? [{ role: 'user', content: input.userText }, answer] : [answer];
+  const fallback = input.phase === 'request' ? 'user' : 'assistant';
+  const messages = input.texts.map((content, index): LakeraMessage => ({
+    role: input.roles?.[index] ?? fallback,
+    content,
+  }));
+  if (input.phase === 'request' || !input.userText) return messages;
+  return [{ role: 'user', content: input.userText }, ...messages];
 }
 
 export function parseLakeraAnswer(answer: unknown): GuardrailCheckResult {

@@ -72,3 +72,48 @@ describe('WorkflowService.prepare with connected guardrails', () => {
     );
   });
 });
+
+describe('WorkflowService.getState with connected guardrails', () => {
+  const list = jest.fn();
+  const findOne = jest.fn();
+  const service = new WorkflowService(
+    { findOne } as unknown as Repository<AgentWorkflow>,
+    { addInvalidationListener: jest.fn() } as unknown as RoutingCacheService,
+    {} as ModelDiscoveryService,
+    { list } as unknown as GuardrailsService,
+  );
+  const stored = (definition: WorkflowDefinition) =>
+    findOne.mockResolvedValue({ enabled: true, definition, updated_at: '2026-12-30 10:00:00' });
+
+  const gone = (issue: { message: string }) => issue.message.includes('no longer connected');
+
+  beforeEach(() => jest.resetAllMocks());
+
+  // Good test: a connection deleted from under a saved workflow stops every request; the
+  // workflow must say which step, not look healthy.
+  it('reports the step whose guardrail is no longer connected', async () => {
+    stored(withGuard({ guardrail: ref, message: 'Stopped.' }));
+    list.mockResolvedValue([{ id: 'other', provider: 'presidio' }]);
+    const state = await service.getState('agent-1', 'tenant-1');
+    expect(list).toHaveBeenCalledWith('tenant-1');
+    expect(state.issues.filter(gone)).toEqual([
+      {
+        nodeId: 'g',
+        port: null,
+        code: 'missing_guardrail',
+        message: 'Mask personal data: this guardrail is no longer connected. Choose another one.',
+      },
+    ]);
+  });
+
+  it('reports nothing when the connection is there, and reads none for steps without one', async () => {
+    stored(withGuard({ guardrail: ref, message: 'Stopped.' }));
+    list.mockResolvedValue([{ id: 'conn-1', provider: 'presidio' }]);
+    expect((await service.getState('agent-1', 'tenant-1')).issues.filter(gone)).toEqual([]);
+
+    list.mockClear();
+    stored(createDefaultWorkflow());
+    expect((await service.getState('agent-1', 'tenant-1')).issues).toEqual([]);
+    expect(list).not.toHaveBeenCalled();
+  });
+});

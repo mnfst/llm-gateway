@@ -4,17 +4,9 @@ export const WORKFLOW_LIMITS = {
   value: 128,
   text: 500,
   metadataEntries: 8,
-  /** Names and words a guardrail can list, and the length of each. */
-  terms: 100,
-  term: 80,
-  /** A single character would match far too much, so the finder skips it. */
-  termMin: 2,
-  timeoutMin: 200,
-  timeoutMax: 10_000,
-  timeoutDefault: 1_500,
-  aiTimeoutMin: 500,
-  aiTimeoutMax: 30_000,
-  aiTimeoutDefault: 8_000,
+  serviceTimeoutMin: 500,
+  serviceTimeoutMax: 30_000,
+  serviceTimeoutDefault: 8_000,
 } as const;
 
 export class WorkflowParseError extends Error {}
@@ -36,18 +28,6 @@ export function text(value: unknown, max: number, what: string): string {
   const trimmed = value.trim();
   if (trimmed.length > max) fail(`${what} is longer than ${max} characters`);
   return trimmed;
-}
-
-/** A list of texts, empty ones dropped. Anything that is not a list reads as empty. */
-export function listOf(
-  value: unknown,
-  maxItems: number,
-  maxLength: number,
-  what: string,
-): string[] {
-  if (!Array.isArray(value)) return [];
-  if (value.length > maxItems) fail(`${what}: at most ${maxItems} entries`);
-  return value.map((entry) => text(entry, maxLength, what)).filter((entry) => entry !== '');
 }
 
 export function oneOf<T extends string>(value: unknown, allowed: readonly T[], what: string): T {

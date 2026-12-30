@@ -12,12 +12,13 @@ import {
   guard,
   jsonAnswer,
   restore,
+  settle,
 } from './workflow-response-hook.helpers';
 
 describe('attachWorkflowToResponse', () => {
   const checkAnswer = jest.fn();
   const finish = jest.fn();
-  const runtime = { checkAnswer, finish };
+  const runtime = { checkAnswer, finish, keepForReview: jest.fn() };
 
   beforeEach(() => jest.resetAllMocks());
 
@@ -70,6 +71,22 @@ describe('attachWorkflowToResponse', () => {
       res.emit('close');
       expect(finish).toHaveBeenCalledWith(execution, 1);
     });
+  });
+
+  it('calls the callback of a write that sends nothing yet, and hands the next one on', async () => {
+    const res = eventStream();
+    const sent = jest.spyOn(res, 'write');
+    attachWorkflowToResponse(res.asExpress, executionOf(restore), runtime, 'chat_completions');
+    const write = res.asExpress.write.bind(res.asExpress) as (...args: unknown[]) => boolean;
+    const raw = deltas('chat_completions', 'to [EMAIL_1]');
+    const kept = jest.fn();
+    const passed = jest.fn();
+    expect(write(raw.slice(0, 10), kept)).toBe(true);
+    expect(sent).not.toHaveBeenCalled();
+    await settle();
+    expect(kept).toHaveBeenCalledTimes(1);
+    write(raw.slice(10), passed);
+    expect(sent).toHaveBeenCalledWith(expect.stringContaining('jane@acme.com'), passed);
   });
 
   it('ends an empty stream, and leaves other bodies alone', () => {

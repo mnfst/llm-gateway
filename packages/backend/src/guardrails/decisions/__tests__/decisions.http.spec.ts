@@ -1,4 +1,5 @@
 import {
+  HttpException,
   UnauthorizedException,
   type ExecutionContext,
   type INestApplication,
@@ -8,8 +9,15 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { PlanService } from '../../../billing/plan.service';
+import { formatManifestError } from '../../../common/errors/error-codes';
 import { GuardrailConnection } from '../../../entities/guardrail-connection.entity';
+import { LimitCheckService } from '../../../notifications/services/limit-check.service';
 import { AgentKeyAuthGuard } from '../../../otlp/guards/agent-key-auth.guard';
+import { ProxyMessageRecorder } from '../../../routing/proxy/proxy-message-recorder';
+import { ProxyRateLimiter } from '../../../routing/proxy/proxy-rate-limiter';
+import { RoutingCacheService } from '../../../routing/routing-core/routing-cache.service';
+import { GuardrailConnectionStore } from '../../guardrail-connection-store';
+import { ServiceCallGate } from '../../service-call-gate';
 import { DecisionService } from '../decision.service';
 import { DecisionsController } from '../decisions.controller';
 import { json } from './decision-test-helpers';
@@ -25,12 +33,16 @@ const BODY = {
 };
 const ANSWERS = [{ type: 'predicate', name: null, probability: 0.9 }];
 const USAGE = { input_tokens: 5, output_tokens: 0, total_tokens: 5 };
+/** Requests a tenant may send in a minute, in this file. */
+const RATE_LIMIT = 12;
 
 /** The route as a caller sees it: its path, the key guard and the shape of its errors. */
 describe('POST /v1/decisions', () => {
   let app: INestApplication;
   let keyIsValid = true;
   const rows = jest.fn();
+  const withinPlan = jest.fn();
+  const recordRefusal = jest.fn();
   const post = (body: unknown) =>
     request(app.getHttpServer())
       .post('/v1/decisions')
@@ -40,16 +52,36 @@ describe('POST /v1/decisions', () => {
     const guard = {
       canActivate(context: ExecutionContext): boolean {
         if (!keyIsValid) throw new UnauthorizedException('Invalid API key');
-        context.switchToHttp().getRequest().ingestionContext = { tenantId: 't1', agentId: 'a1' };
+        context.switchToHttp().getRequest().ingestionContext = {
+          tenantId: 't1',
+          agentId: 'a1',
+          agentName: 'demo',
+          userId: null,
+          tags: {},
+        };
         return true;
       },
     };
+    const env = { ...process.env };
+    process.env.MANIFEST_RATE_MAX_REQUESTS = String(RATE_LIMIT);
     const moduleRef = await Test.createTestingModule({
       controllers: [DecisionsController],
       providers: [
         DecisionService,
-        { provide: PlanService, useValue: { assertWithinRequestLimit: jest.fn() } },
-        { provide: ConfigService, useValue: { get: jest.fn() } },
+        GuardrailConnectionStore,
+        {
+          provide: RoutingCacheService,
+          useValue: { addTenantInvalidationListener: jest.fn() },
+        },
+        ServiceCallGate,
+        ProxyRateLimiter,
+        { provide: PlanService, useValue: { assertWithinRequestLimit: withinPlan } },
+        { provide: LimitCheckService, useValue: { checkLimits: jest.fn() } },
+        {
+          provide: ProxyMessageRecorder,
+          useValue: { recordManifestBlockedRequest: recordRefusal },
+        },
+        { provide: ConfigService, useValue: { get: () => 'https://app.test' } },
         { provide: getRepositoryToken(GuardrailConnection), useValue: { find: rows } },
       ],
     })
@@ -58,11 +90,14 @@ describe('POST /v1/decisions', () => {
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
+    process.env = env;
   });
   afterAll(() => app.close());
 
   beforeEach(() => {
     keyIsValid = true;
+    withinPlan.mockReset().mockResolvedValue(undefined);
+    recordRefusal.mockReset().mockResolvedValue(undefined);
     rows.mockReset().mockResolvedValue([
       Object.assign(new GuardrailConnection(), {
         id: 'd1',
@@ -114,5 +149,40 @@ describe('POST /v1/decisions', () => {
     const response = await post(BODY);
     expect(response.status).toBe(401);
     expect(response.body).toEqual({ error: { message: 'Invalid API key', type: 'auth_error' } });
+  });
+
+  it('answers 402 to an account over its plan, and records the refusal', async () => {
+    withinPlan.mockRejectedValue(new HttpException({ code: 'PLAN_LIMIT_REQUESTS' }, 402));
+    const fetchMock = jest.spyOn(global, 'fetch');
+    const response = await post(BODY);
+    expect(response.status).toBe(402);
+    const message = formatManifestError('M204', {
+      upgradeUrl: 'https://app.test/upgrade?reason=requests',
+    });
+    expect(response.body).toEqual({
+      error: { message, type: 'insufficient_quota', code: 'PLAN_LIMIT_REQUESTS' },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(recordRefusal).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 't1', agentName: 'demo' }),
+      expect.objectContaining({ errorCode: 'M204', httpStatus: 402, model: 'my-model' }),
+    );
+  });
+
+  it('answers 429 without a Retry-After once the tenant is over its rate, as the proxy does', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(async () => json({ answers: ANSWERS }));
+    let response = await post(BODY);
+    for (let sent = 1; sent <= RATE_LIMIT && response.status !== 429; sent++) {
+      response = await post(BODY);
+    }
+    expect(response.status).toBe(429);
+    expect(response.body).toEqual({
+      error: { message: formatManifestError('M201'), type: 'rate_limit_error' },
+    });
+    expect(response.headers['retry-after']).toBeUndefined();
+    expect(recordRefusal).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ errorCode: 'M201', reason: 'manifest_rate_limited' }),
+    );
   });
 });

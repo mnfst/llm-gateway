@@ -22,3 +22,22 @@ export function splitText(text: string, size: number): string[] {
   }
   return parts;
 }
+
+const isLowSurrogate = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
+
+/**
+ * A text in windows of `size` characters at most, each starting `overlap`
+ * characters before the end of the one before, so that something written
+ * across a cut is whole in one of them. `overlap` must be under `size`.
+ */
+export function splitTextOverlapping(text: string, size: number, overlap: number): string[] {
+  const windows: string[] = [];
+  for (let from = 0; ;) {
+    const end = partEnd(text, from, size);
+    windows.push(text.slice(from, end));
+    if (end >= text.length) return windows;
+    const back = end - overlap;
+    const next = back > from && isLowSurrogate(text.charCodeAt(back)) ? back - 1 : back;
+    from = next > from ? next : end;
+  }
+}

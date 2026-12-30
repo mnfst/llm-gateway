@@ -4,7 +4,6 @@ import {
   createInferenceNode,
   type ModelRoute,
   type WorkflowDefinition,
-  type WorkflowGuardNode,
   type WorkflowNode,
 } from 'manifest-shared';
 import type { DiscoveredModel } from '../../../model-discovery/model-fetcher';
@@ -41,10 +40,6 @@ const stored: ModelRoute = {
 };
 const unknown: ModelRoute = { provider: 'mistral', authType: 'api_key', model: 'mistral-next' };
 
-const guardWithAi = (route: ModelRoute | null): WorkflowGuardNode => ({
-  ...createGuardNode('guard'),
-  ai: { route, kinds: ['person'], timeoutMs: 1000, onError: 'block' },
-});
 const withNodes = (...nodes: WorkflowNode[]): WorkflowDefinition => {
   const base = createDefaultWorkflow();
   return { ...base, nodes: [...base.nodes, ...nodes] };
@@ -80,7 +75,10 @@ describe('canonicalRoute', () => {
 
 describe('canonicalizeWorkflowRoutes', () => {
   it('canonicalizes the route of every step that names a model', () => {
-    const definition = withNodes(createInferenceNode('private', published), guardWithAi(published));
+    const definition = withNodes(
+      createInferenceNode('private', published),
+      createInferenceNode('other', { ...published, keyLabel: 'Work' }),
+    );
     const byId = new Map(
       canonicalizeWorkflowRoutes(definition, models).nodes.map((node) => [node.id, node]),
     );
@@ -89,9 +87,7 @@ describe('canonicalizeWorkflowRoutes', () => {
       source: 'model',
       route: stored,
     });
-    expect(byId.get('guard')).toMatchObject({
-      ai: { route: stored, kinds: ['person'], timeoutMs: 1000, onError: 'block' },
-    });
+    expect(byId.get('other')).toMatchObject({ route: { ...stored, keyLabel: 'Work' } });
   });
 
   it('returns a copy: the draft that was sent is not changed', () => {
@@ -104,24 +100,28 @@ describe('canonicalizeWorkflowRoutes', () => {
   });
 
   it('leaves the steps without a model as they are', () => {
-    const definition = withNodes(createGuardNode('patterns'), guardWithAi(null));
+    const definition = withNodes(createGuardNode('guard'), createInferenceNode('routed', null));
     const canonical = canonicalizeWorkflowRoutes(definition, models);
     canonical.nodes.forEach((node, index) => expect(node).toBe(definition.nodes[index]));
   });
 });
 
 describe('workflowHasRoutes', () => {
-  it.each([
-    ['a model step', createInferenceNode('private', unknown)],
-    ['a guardrail that detects with a model', guardWithAi(unknown)],
-  ])('is true when %s names a model', (_, node) => {
-    expect(workflowHasRoutes(withNodes(node))).toBe(true);
+  it('is true when a model step names a model', () => {
+    expect(workflowHasRoutes(withNodes(createInferenceNode('private', unknown)))).toBe(true);
   });
 
   it('is false when no step names a model, so discovery is not read', () => {
     expect(workflowHasRoutes(createDefaultWorkflow())).toBe(false);
-    expect(workflowHasRoutes(withNodes(createGuardNode('patterns'), guardWithAi(null)))).toBe(
-      false,
-    );
+    const guard = {
+      ...createGuardNode('guard'),
+      guardrail: {
+        id: 'c',
+        provider: 'presidio' as const,
+        timeoutMs: 1000,
+        onError: 'block' as const,
+      },
+    };
+    expect(workflowHasRoutes(withNodes(guard, createInferenceNode('routed', null)))).toBe(false);
   });
 });

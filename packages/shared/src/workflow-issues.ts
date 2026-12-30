@@ -3,6 +3,7 @@ import {
   WORKFLOW_BOTH_PHASES_NODE_TYPES,
   WORKFLOW_ENDS_ON_RESPONSE,
   WORKFLOW_RESPONSE_NODE_TYPES,
+  findWorkflowNode,
   workflowPorts,
   workflowReach,
   type WorkflowDecisionNode,
@@ -19,17 +20,8 @@ function nodeName(node: WorkflowNode): string {
 
 type Report = (code: WorkflowIssueCode, message: string) => void;
 
-function builtInGuardIssues(node: WorkflowGuardNode, report: Report): void {
-  const ai = node.ai;
-  const findsSomething =
-    node.detectors.length > 0 || node.terms.length > 0 || (ai !== null && ai.kinds.length > 0);
-  if (!findsSomething)
-    report('missing_detector', 'choose a guardrail, or what the patterns look for');
-  if (ai && !ai.route) report('missing_model', 'choose the model that finds names');
-}
-
 function guardIssues(node: WorkflowGuardNode, afterModel: boolean, report: Report): void {
-  if (!node.guardrail) builtInGuardIssues(node, report);
+  if (!node.guardrail) report('missing_guardrail', 'choose the guardrail that checks');
   const verdictOnly =
     node.guardrail !== null &&
     GUARDRAIL_PROVIDER_BY_ID[node.guardrail.provider].returns === 'verdict';
@@ -107,4 +99,63 @@ export function workflowIssues(definition: WorkflowDefinition): WorkflowIssue[] 
     }
   }
   return issues;
+}
+
+/** Something worth a look that does not keep the workflow from running. */
+export interface WorkflowWarning {
+  nodeId: string;
+  code: 'mask_without_restore';
+  message: string;
+}
+
+/** The models a request can reach from a step, each one once. */
+function modelsAfter(definition: WorkflowDefinition, from: WorkflowNode): WorkflowNode[] {
+  const seen = new Set<string>();
+  const models: WorkflowNode[] = [];
+  const visit = (node: WorkflowNode | undefined): void => {
+    if (!node || seen.has(node.id)) return;
+    seen.add(node.id);
+    if (node.type === 'inference') {
+      models.push(node);
+      return;
+    }
+    for (const target of Object.values(node.outputs)) visit(findWorkflowNode(definition, target));
+  };
+  visit(from);
+  return models;
+}
+
+/** True when a Restore step runs on the answer of this model. */
+function restoresAnswer(definition: WorkflowDefinition, model: WorkflowNode): boolean {
+  const seen = new Set<string>();
+  let next = findWorkflowNode(definition, model.outputs.next);
+  while (next && !seen.has(next.id)) {
+    if (next.type === 'restore') return true;
+    seen.add(next.id);
+    next = findWorkflowNode(definition, next.outputs.next);
+  }
+  return false;
+}
+
+/**
+ * What a workflow can run with, but its owner may not want: a Guardrail step
+ * that masks before a model whose answer no Restore step reads, so the caller
+ * gets the placeholders back.
+ */
+export function workflowWarnings(definition: WorkflowDefinition): WorkflowWarning[] {
+  const warnings: WorkflowWarning[] = [];
+  const reach = workflowReach(definition);
+  for (const node of definition.nodes) {
+    if (node.type !== 'guard' || node.action !== 'mask' || reach.after.has(node.id)) continue;
+    const unrestored = modelsAfter(definition, node).some(
+      (model) => !restoresAnswer(definition, model),
+    );
+    if (!unrestored) continue;
+    warnings.push({
+      nodeId: node.id,
+      code: 'mask_without_restore',
+      message: `${nodeName(node)}: the answer keeps the placeholders, add a Restore data step after the model to put the values back`,
+    });
+  }
+  return warnings;
 }

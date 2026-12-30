@@ -15,15 +15,15 @@ describe('ProxyService with the workflow of a key', () => {
   });
 
   describe('before the steps run', () => {
-    it('hands the runtime the request of the key: bodies, API, headers, request id, signal', async () => {
+    it('hands the runtime the request of the key: bodies, API, headers, tags, request id, signal', async () => {
       p.begin.mockResolvedValue(null);
       const signal = new AbortController().signal;
       const body = { input: 'mail jane@acme.com' };
       const routingBody = { input: 'routing view' };
       const headers = { 'x-manifest-metadata-private': 'true' };
-      await p.svc.proxyRequest(
-        p.opts({ body, routingBody, apiMode: 'responses', headers, requestId: 'req-1', signal }),
-      );
+      const tags = { team: 'support' };
+      const request = { body, routingBody, apiMode: 'responses' as const, headers, tags };
+      await p.svc.proxyRequest(p.opts({ ...request, requestId: 'req-1', signal }));
       expect(p.begin).toHaveBeenCalledTimes(1);
       expect(p.begin).toHaveBeenCalledWith({
         agentId: 'agent-1',
@@ -32,6 +32,7 @@ describe('ProxyService with the workflow of a key', () => {
         routingBody,
         apiMode: 'responses',
         headers,
+        tags,
         requestId: 'req-1',
         signal,
       });
@@ -128,6 +129,31 @@ describe('ProxyService with the workflow of a key', () => {
       });
       expect(meta).toMatchObject({ model: 'mistral-small', provider: 'mistral' });
       expect(meta.workflow).toMatchObject({ path: 'request>already-private:false>mask>model' });
+    });
+
+    // Good test: "no provider connected" is Manifest speaking, not a model: the steps placed
+    // after the model have nothing to check, and must not replace the message.
+    it('marks a message of Manifest itself as its own answer, and an answer of a model not', async () => {
+      const answered = executionOf({ steps });
+      p.begin.mockResolvedValue(answered);
+      await p.svc.proxyRequest(p.opts());
+      expect(answered.ownAnswer).toBeUndefined();
+
+      const unrouted = executionOf({ steps });
+      p.begin.mockResolvedValue(unrouted);
+      p.resolve.mockResolvedValue({
+        tier: 'standard',
+        route: null,
+        fallback_routes: null,
+        confidence: 0.9,
+        score: 5,
+        reason: 'scored',
+      });
+      const { meta } = await p.svc.proxyRequest(p.opts());
+      expect(meta.manifest_error_code).toMatch(/^M\d{3}$/);
+      expect(meta.workflow).toMatchObject({ path: 'request>already-private:false>mask>model' });
+      expect(unrouted.ownAnswer).toBe(true);
+      expect(p.tryForwardToProvider).toHaveBeenCalledTimes(1);
     });
 
     it('does not try another model when the one a step chose fails', async () => {

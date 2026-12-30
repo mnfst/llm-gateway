@@ -35,6 +35,10 @@ describe('DecisionsExceptionFilter', () => {
       status: 429,
       body: { error: { message: 'Too Many Requests', type: 'rate_limit_error' } },
     });
+    expect(answerTo(new HttpException('Subscription required', 402))).toEqual({
+      status: 402,
+      body: { error: { message: 'Subscription required', type: 'insufficient_quota' } },
+    });
     expect(answerTo(new HttpException('Payload too large', 413))).toEqual({
       status: 413,
       body: { error: { message: 'Payload too large', type: 'invalid_request_error' } },

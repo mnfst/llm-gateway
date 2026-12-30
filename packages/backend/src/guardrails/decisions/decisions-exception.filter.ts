@@ -1,13 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
 import type { Response as ExpressResponse } from 'express';
 import { isPlainObject } from '../guardrail-input';
-import type { DecisionErrorBody } from './decision-errors';
-
-function errorType(status: number): string {
-  if (status === 401) return 'auth_error';
-  if (status === 429) return 'rate_limit_error';
-  return status >= 500 ? 'server_error' : 'invalid_request_error';
-}
+import { errorTypeOf, type DecisionErrorBody } from './decision-errors';
 
 /**
  * Answers every error of `POST /v1/decisions` as `{ error: { message, type } }`,
@@ -27,7 +21,7 @@ export class DecisionsExceptionFilter implements ExceptionFilter {
       status >= 500
         ? 'Manifest encountered an internal error. Try again shortly.'
         : exception.message;
-    const answer: DecisionErrorBody = { error: { message, type: errorType(status) } };
+    const answer: DecisionErrorBody = { error: { message, type: errorTypeOf(status) } };
     res.status(status).json(answer);
   }
 }

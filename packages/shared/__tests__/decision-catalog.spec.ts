@@ -34,10 +34,14 @@ describe('decision catalogue', () => {
   });
 
   describe.each(DECISION_CATALOG)('$id', (def) => {
-    it('answers typed questions, and is listed under decision models only', () => {
+    it('answers the questions a step can ask, and is listed under decision models only', () => {
       expect(def.returns).toBe('decision');
       expect(def.categories).toEqual(['decision']);
-      expect(def.detects).toEqual(['Yes or no', 'Choice', 'Score']);
+      expect(def.detects).toEqual(['Yes or no', 'Choice']);
+    });
+
+    it('promises nothing a step cannot do: no score, no image', () => {
+      expect([def.tagline, ...def.detects].join(' ')).not.toMatch(/score|image/i);
     });
 
     it('needs a model, and suggests the one it starts with', () => {

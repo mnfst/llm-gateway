@@ -32,7 +32,7 @@ describe('callWithSecondTry', () => {
     expect(call.mock.calls[0][0]).toBeInstanceOf(AbortSignal);
   });
 
-  it.each(['timeout', 'network', 'http_429', 'http_503', 'http_408'])(
+  it.each(['timeout', 'network', 'http_503', 'http_408'])(
     'tries again at once after a first %s',
     async (reason) => {
       const call = jest.fn().mockRejectedValueOnce(failure(reason)).mockResolvedValue('clean');
@@ -43,6 +43,8 @@ describe('callWithSecondTry', () => {
 
   it.each([
     ['a refused key', failure('http_401')],
+    // Asking a rate-limited service again at once adds to its load.
+    ['a rate limit', failure('http_429')],
     ['an answer it cannot read', failure('unreadable')],
     ['an unexpected error', new Error('boom')],
   ])('does not try again after %s', async (_, error) => {
@@ -55,6 +57,16 @@ describe('callWithSecondTry', () => {
     const first = failure('http_503');
     const call = jest.fn().mockRejectedValueOnce(first).mockRejectedValue(failure('http_429'));
     await expect(callWithSecondTry(1000, undefined, call)).rejects.toBe(first);
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it('never makes a third try: a second one that stays silent is waited for alone', async () => {
+    const first = failure('http_503');
+    const call = jest
+      .fn<Promise<string>, [AbortSignal]>()
+      .mockRejectedValueOnce(first)
+      .mockImplementation(silent);
+    await expect(callWithSecondTry(60, undefined, call)).rejects.toBe(first);
     expect(call).toHaveBeenCalledTimes(2);
   });
 
@@ -71,6 +83,28 @@ describe('callWithSecondTry', () => {
     expect(signals[0].aborted).toBe(true);
   });
 
+  describe('without a second try beside the first', () => {
+    it('sends a silent call once, and fails at the time limit', async () => {
+      const call = jest.fn(silent);
+      await expect(callWithSecondTry(50, undefined, call, false)).rejects.toMatchObject({
+        reason: 'timeout',
+      });
+      expect(call).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets a slow call answer, alone', async () => {
+      const call = jest.fn(() => later(60, 'slow but there'));
+      expect(await callWithSecondTry(100, undefined, call, false)).toBe('slow but there');
+      expect(call).toHaveBeenCalledTimes(1);
+    });
+
+    it('still tries again at once after a passing failure', async () => {
+      const call = jest.fn().mockRejectedValueOnce(failure('http_503')).mockResolvedValue('clean');
+      expect(await callWithSecondTry(1000, undefined, call, false)).toBe('clean');
+      expect(call).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('waits a part of the limit for the second try, and never long', () => {
     expect(secondTryDelay(200)).toBe(80);
     expect(secondTryDelay(5000)).toBe(2000);
@@ -85,6 +119,17 @@ describe('callWithSecondTry', () => {
       return calls === 1 ? later(60, 'slow but there') : silent(signal);
     });
     expect(await callWithSecondTry(100, undefined, call)).toBe('slow but there');
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers with the first of two tries, and ignores what the other answers later', async () => {
+    let calls = 0;
+    const call = jest.fn(() => {
+      calls += 1;
+      return calls === 1 ? later(70, 'late') : later(5, 'first');
+    });
+    expect(await callWithSecondTry(100, undefined, call)).toBe('first');
+    await later(60, null);
     expect(call).toHaveBeenCalledTimes(2);
   });
 

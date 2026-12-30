@@ -1,5 +1,7 @@
-import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import type { Relation } from 'typeorm';
 import { timestampDefault, timestampType } from '../common/utils/postgres-sql';
+import { Tenant } from './tenant.entity';
 
 /**
  * A guardrail from the market (Llama Guard, Presidio, Lakera Guard…) that a
@@ -33,4 +35,8 @@ export class GuardrailConnection {
 
   @Column(timestampType(), { default: timestampDefault() })
   updated_at!: string;
+
+  @ManyToOne(() => Tenant, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'tenant_id' })
+  tenant?: Relation<Tenant>;
 }

@@ -1,3 +1,4 @@
+import { DecisionsController } from '../../guardrails/decisions/decisions.controller';
 import { GuardrailsModule } from '../../guardrails/guardrails.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -32,7 +33,7 @@ import { CodexSessionAffinity } from './codex-session-affinity';
 import { AttemptRecordingService } from './attempt-recording.service';
 import { AutoRouteCandidatesService } from './auto-route-candidates.service';
 import { WorkflowRuntimeService } from './workflow-runtime.service';
-import { WorkflowModelCaller } from './workflow-model-caller';
+import { WorkflowReviewCallerController } from './workflow-review-caller.controller';
 
 @Module({
   imports: [
@@ -51,7 +52,7 @@ import { WorkflowModelCaller } from './workflow-model-caller';
     GuardrailsModule,
     WorkflowModule,
   ],
-  controllers: [ProxyController],
+  controllers: [ProxyController, WorkflowReviewCallerController, DecisionsController],
   providers: [
     ProxyService,
     ProxyFallbackService,
@@ -67,7 +68,6 @@ import { WorkflowModelCaller } from './workflow-model-caller';
     CodexSessionAffinity,
     AttemptRecordingService,
     AutoRouteCandidatesService,
-    WorkflowModelCaller,
     WorkflowRuntimeService,
   ],
   exports: [ProviderClient, WorkflowRuntimeService],

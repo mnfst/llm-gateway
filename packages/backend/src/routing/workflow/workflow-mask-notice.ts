@@ -35,7 +35,14 @@ function addToChatMessages(body: Json, notice: string): void {
     ];
     return;
   }
-  body.messages = [{ role: 'system', content: notice }, ...messages];
+  if (isInstruction && Array.isArray(first.content)) {
+    const content = [...(first.content as unknown[]), { type: 'text', text: notice }];
+    body.messages = [{ ...first, content }, ...messages.slice(1)];
+    return;
+  }
+  // A conversation that gives its instructions as `developer` gets the note the same way.
+  const role = messages.some((message) => message?.role === 'developer') ? 'developer' : 'system';
+  body.messages = [{ role, content: notice }, ...messages];
 }
 
 /**

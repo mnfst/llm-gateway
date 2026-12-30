@@ -1,6 +1,13 @@
 import { encrypt } from '../../../common/utils/crypto.util';
 import { validatePublicUrl } from '../../../common/utils/url-validation';
 import { GuardrailConnection } from '../../../entities/guardrail-connection.entity';
+import {
+  hangingFetch,
+  movableClock,
+  reasonOf,
+  storeOver,
+} from '../../__tests__/guardrail-test-helpers';
+import { BREAKER_FAILURES, BREAKER_OPEN_MS } from '../../guardrail-connection-store';
 import { DecisionService, DECISION_TIMEOUT_MS } from '../decision.service';
 import { json } from './decision-test-helpers';
 
@@ -39,20 +46,12 @@ describe('DecisionService', () => {
       findOne: jest.fn().mockResolvedValue(rows[0] ?? null),
       find: jest.fn().mockResolvedValue(rows),
     };
-    return { connections, service: new DecisionService(connections as never) };
+    const { store, written } = storeOver(connections);
+    return { connections, written, service: new DecisionService(connections as never, store) };
   }
   const sentBody = (call = 0) =>
     JSON.parse(fetchMock.mock.calls[call][1].body as string) as Record<string, unknown>;
-  const hanging = () =>
-    fetchMock.mockImplementation(
-      (_url: unknown, init: RequestInit) =>
-        new Promise((_resolve, reject) => {
-          const signal = init.signal as AbortSignal;
-          const abort = () => reject(new Error('aborted'));
-          if (signal.aborted) abort();
-          else signal.addEventListener('abort', abort);
-        }),
-    );
+  const hanging = () => fetchMock.mockImplementation(hangingFetch);
 
   beforeEach(() => {
     process.env.MANIFEST_ENCRYPTION_KEY = SECRET;
@@ -106,22 +105,29 @@ describe('DecisionService', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('checks the address of a compatible endpoint again before each call', async () => {
+    it('reads the connection and checks its address once, and again after a write to the tenant', async () => {
       const local = row({
         provider: 'compatible_decisions',
         settings: { baseUrl: 'http://decisions.test/v1', model: 'my-model' },
         api_key_encrypted: null,
       });
-      const { service } = setup([local]);
+      const { service, connections, written } = setup([local]);
       await service.decide('t1', 'd1', ASK);
+      await service.decide('t1', 'd1', ASK);
+      expect(connections.findOne).toHaveBeenCalledTimes(1);
+      expect(validateUrl).toHaveBeenCalledTimes(1);
       expect(validateUrl).toHaveBeenCalledWith('http://decisions.test/v1', expect.any(Object));
       expect(fetchMock.mock.calls[0][0]).toBe('http://decisions.test/v1/decisions');
+      // A decision is asked every time: only a guardrail remembers what it found clean.
+      expect(fetchMock).toHaveBeenCalledTimes(2);
 
       fetchMock.mockClear();
+      written('t1');
       validateUrl.mockRejectedValue(new Error('private network'));
       await expect(service.decide('t1', 'd1', ASK)).rejects.toMatchObject({
         reason: 'invalid_settings',
       });
+      expect(connections.findOne).toHaveBeenCalledTimes(2);
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -186,6 +192,72 @@ describe('DecisionService', () => {
       await expect(
         service.decideByModel('t1', { model: 'typesafe-ai/jev', ...ASK }, AbortSignal.abort()),
       ).rejects.toMatchObject({ reason: 'timeout' });
+    });
+  });
+
+  describe('a connection that keeps failing', () => {
+    const away = () => fetchMock.mockImplementation(async () => json({}, 503));
+    const byModel = { model: 'typesafe-ai/jev', ...ASK };
+
+    it('is left alone for 30 seconds after 3 failures in a row, whoever asks', async () => {
+      const clock = movableClock();
+      away();
+      const { service } = setup();
+      for (let count = 0; count < BREAKER_FAILURES; count++) {
+        expect(await reasonOf(service.decide('t1', 'd1', ASK))).toBe('http_503');
+      }
+      fetchMock.mockClear();
+      expect(await reasonOf(service.decide('t1', 'd1', ASK))).toBe('circuit_open');
+      expect(await reasonOf(service.decideByModel('t1', byModel))).toBe('circuit_open');
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      clock.advance(BREAKER_OPEN_MS);
+      fetchMock.mockImplementation(async () => json(ANSWER));
+      expect(await service.decideByModel('t1', byModel)).toMatchObject({ answers: ANSWER.answers });
+    });
+
+    it('starts counting again once it answered', async () => {
+      const { service } = setup();
+      away();
+      await reasonOf(service.decide('t1', 'd1', ASK));
+      await reasonOf(service.decideByModel('t1', byModel));
+      fetchMock.mockImplementation(async () => json(ANSWER));
+      await service.decide('t1', 'd1', ASK);
+      away();
+      await reasonOf(service.decide('t1', 'd1', ASK));
+      await reasonOf(service.decide('t1', 'd1', ASK));
+      expect(await reasonOf(service.decide('t1', 'd1', ASK))).toBe('http_503');
+    });
+
+    it.each([
+      ['a key the service refuses', async () => json({}, 401), {}, 'http_401'],
+      ['a caller that went away', hangingFetch, { signal: AbortSignal.abort() }, 'timeout'],
+    ])('is not blamed for %s', async (_label, fetchFn, options, reason) => {
+      fetchMock.mockImplementation(fetchFn);
+      const { service } = setup();
+      for (let count = 0; count < BREAKER_FAILURES + 1; count++) {
+        expect(await reasonOf(service.decide('t1', 'd1', ASK, options))).toBe(reason);
+      }
+      fetchMock.mockImplementation(async () => json(ANSWER));
+      expect(await service.decide('t1', 'd1', ASK)).toEqual(ANSWER);
+    });
+
+    it('is asked by a probe all the same, which neither opens nor closes its breaker', async () => {
+      const probe = { probe: true };
+      away();
+      const { service } = setup();
+      for (let count = 0; count < BREAKER_FAILURES + 1; count++) {
+        expect(await reasonOf(service.decide('t1', 'd1', ASK, probe))).toBe('http_503');
+      }
+      expect(await reasonOf(service.decide('t1', 'd1', ASK))).toBe('http_503');
+      await reasonOf(service.decide('t1', 'd1', ASK));
+      await reasonOf(service.decide('t1', 'd1', ASK));
+      expect(await reasonOf(service.decide('t1', 'd1', ASK))).toBe('circuit_open');
+
+      fetchMock.mockClear().mockImplementation(async () => json(ANSWER));
+      expect(await service.decide('t1', 'd1', ASK, probe)).toEqual(ANSWER);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(await reasonOf(service.decide('t1', 'd1', ASK))).toBe('circuit_open');
     });
   });
 });

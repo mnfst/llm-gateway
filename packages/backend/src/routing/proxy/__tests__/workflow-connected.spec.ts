@@ -37,12 +37,13 @@ describe('calls to the services an account connected', () => {
     decide.mockResolvedValue({
       model: 'openai/x-2',
       answers: [answer],
-      usage: { total_tokens: 12 },
+      usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
     });
     expect(await decisionAsk(decisions, 't')(ref, question, 'the request')).toEqual({
       answer,
       model: 'openai/x-2',
       tokens: 12,
+      usage: { inputTokens: 10, outputTokens: 2 },
     });
     expect(decide).toHaveBeenCalledWith(
       't',

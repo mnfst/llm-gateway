@@ -16,7 +16,7 @@ describe('stream restore filter, messages', () => {
   beforeEach(() => {
     const vault = createMaskVault();
     placeholderFor(vault, 'EMAIL', 'jane@acme.com');
-    placeholderFor(vault, 'NAME', 'Ana "Boss"');
+    placeholderFor(vault, 'PERSON', 'Ana "Boss"');
     filter = createStreamRestoreFilter(vault, 'messages');
   });
 
@@ -27,7 +27,7 @@ describe('stream restore filter, messages', () => {
   });
 
   it('restores split tool input as valid JSON', () => {
-    const first = filter.push(sse(input('{"to":"[NAME')));
+    const first = filter.push(sse(input('{"to":"[PERSON')));
     expect(first).toBe(sse(input('{"to":"')));
     expect(filter.push(sse(input('_1]"}')))).toBe(sse(input('Ana \\"Boss\\""}')));
   });

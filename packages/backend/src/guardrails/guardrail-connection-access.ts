@@ -52,8 +52,11 @@ export function callSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-/** Failures a second try can get past: no answer in time, or a service that is briefly away. */
-const RETRYABLE_REASON = /^(timeout|network|http_(408|429|5\d\d))$/;
+/**
+ * Failures a second try can get past: no answer in time, or a service that is
+ * briefly away. A rate limit (429) is not one: asking again at once adds to it.
+ */
+const RETRYABLE_REASON = /^(timeout|network|http_(408|5\d\d))$/;
 /**
  * A call that has not answered gets a second try beside it after this part of
  * the time limit, and never later than SECOND_TRY_LATEST_MS: a hosted model
@@ -77,11 +80,14 @@ function isRetryable(error: unknown): boolean {
  * still silent after part of the limit (a hosted model is sometimes slow to
  * start, and the same call sent again answers in its usual time). The first
  * answer wins, and the other call is dropped. Rejects with the first failure.
+ * `beside: false` keeps the second try for a failure only: a check made of
+ * many calls must not double them all.
  */
 export function callWithSecondTry<T>(
   timeoutMs: number,
   signal: AbortSignal | undefined,
   call: (signal: AbortSignal) => Promise<T>,
+  beside = true,
 ): Promise<T> {
   const settled = new AbortController();
   const limit = callSignal(timeoutMs, signal);
@@ -110,7 +116,7 @@ export function callWithSecondTry<T>(
         },
       );
     };
-    const timer = setTimeout(attempt, secondTryDelay(timeoutMs));
+    const timer = beside ? setTimeout(attempt, secondTryDelay(timeoutMs)) : undefined;
     attempt();
   });
 }

@@ -9,6 +9,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type {
   WorkflowDefinition,
   WorkflowRunRecord,
@@ -18,17 +19,33 @@ import type {
 } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context.decorator';
 import type { Agent } from '../../entities/agent.entity';
+import { SERVICE_TEST_THROTTLE, ServiceCallGate } from '../../guardrails/service-call-gate';
 import { ResolveAgentService } from '../routing-core/resolve-agent.service';
 import { WorkflowRuntimeService } from '../proxy/workflow-runtime.service';
 import { WorkflowService } from './workflow.service';
 import { WorkflowRunService } from './workflow-run.service';
 
+/**
+ * Plain shapes, not DTO classes: the global ValidationPipe leaves them alone.
+ * The shared parser checks the workflow itself; the fields around it are
+ * checked here. A body holds 1 MB at most (`API_BODY_LIMIT`).
+ */
 interface SaveWorkflowBody {
   definition?: unknown;
   enabled?: boolean;
+  /** The `updated_at` the caller loaded; null when it saw no saved workflow. */
+  updated_at?: string | null;
 }
 
 const TEST_MESSAGE_MAX_CHARS = 8_000;
+
+/** The body as an object, or a 400: a list, a text or nothing is not a request. */
+function jsonObject<T extends object>(body: unknown): T {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new BadRequestException('The request body must be a JSON object');
+  }
+  return body as T;
+}
 
 /** Text entries only: anything else in a test payload is ignored. */
 function textEntries(value: unknown): Record<string, string> {
@@ -39,7 +56,7 @@ function textEntries(value: unknown): Record<string, string> {
   return Object.fromEntries(entries);
 }
 
-/** Request workflow of a key: the canvas the dashboard edits (proof of concept). */
+/** Request workflow of a key: the canvas the dashboard edits. */
 @Controller('api/v1')
 export class WorkflowController {
   constructor(
@@ -47,6 +64,7 @@ export class WorkflowController {
     private readonly runService: WorkflowRunService,
     private readonly runtime: WorkflowRuntimeService,
     private readonly resolveAgentService: ResolveAgentService,
+    private readonly gate: ServiceCallGate,
   ) {}
 
   @Get('routing/:agentName/workflow')
@@ -62,39 +80,45 @@ export class WorkflowController {
   async save(
     @TenantCtx() ctx: TenantContext,
     @Param('agentName') agentName: string,
-    @Body() body: SaveWorkflowBody,
+    @Body() body: unknown,
   ): Promise<WorkflowState> {
-    const enabled = body?.enabled;
+    const { definition, enabled, updated_at: loadedAt } = jsonObject<SaveWorkflowBody>(body);
     if (enabled !== undefined && typeof enabled !== 'boolean') {
       throw new BadRequestException('enabled must be true or false');
     }
+    if (loadedAt !== undefined && loadedAt !== null && typeof loadedAt !== 'string') {
+      throw new BadRequestException('updated_at must be the date the workflow was loaded with');
+    }
     const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName);
-    return this.workflowService.save(agent.id, agent.tenant_id, body?.definition, enabled);
+    return this.workflowService.save(agent.id, agent.tenant_id, definition, enabled, loadedAt);
   }
 
   /**
-   * Runs the steps before the model on a sample message. Steps that ask a
-   * model (detection) call it for real; the model step does not.
+   * Runs the steps before the model on a sample message. The guardrails and
+   * decision models of the steps are called for real; the model is not.
    */
   @Post('routing/:agentName/workflow/test')
   @HttpCode(200)
+  @Throttle(SERVICE_TEST_THROTTLE)
   async test(
     @TenantCtx() ctx: TenantContext,
     @Param('agentName') agentName: string,
-    @Body() body: WorkflowTestInput,
+    @Body() raw: unknown,
   ): Promise<WorkflowTestResult> {
-    const message = typeof body?.message === 'string' ? body.message.trim() : '';
+    const body = jsonObject<Partial<WorkflowTestInput>>(raw);
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
     if (message === '') throw new BadRequestException('Enter a message to test the workflow with');
     if (message.length > TEST_MESSAGE_MAX_CHARS) {
       throw new BadRequestException(
         `A test message holds at most ${TEST_MESSAGE_MAX_CHARS} characters`,
       );
     }
+    await this.gate.assertAllowed(ctx);
     const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName);
     const definition = await this.testDefinition(agent, body.definition);
     return this.runtime.test(
       definition,
-      { agentId: agent.id, tenantId: agent.tenant_id },
+      { agentId: agent.id, tenantId: agent.tenant_id, tags: agent.tags ?? {} },
       message,
       { metadata: textEntries(body.metadata), headers: textEntries(body.headers) },
     );

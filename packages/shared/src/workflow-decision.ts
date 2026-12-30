@@ -54,10 +54,23 @@ export interface WorkflowDecisionChoice {
   description: string;
 }
 
+/**
+ * What a step placed before the model reads of the request: the whole
+ * conversation with its system prompt, or only what is new since the user
+ * last wrote (their message, and what tools answered after it). A caller
+ * resends the earlier turns with every request: reading them again costs a
+ * call each time, and skipping them trusts that they were read when they
+ * were new.
+ */
+export const WORKFLOW_READS = ['conversation', 'latest'] as const;
+export type WorkflowReads = (typeof WORKFLOW_READS)[number];
+
 export interface WorkflowDecisionSettings {
   /** Null until a decision model is picked. */
   decision: WorkflowDecisionRef | null;
   place: WorkflowDecisionPlace;
+  /** Before the model: what the question is asked about. */
+  reads: WorkflowReads;
   kind: WorkflowDecisionKind;
   /** The question asked about the request, or about the answer. */
   instructions: string;
@@ -107,7 +120,9 @@ function choiceOutput(node: WorkflowDecisionSettings, answer: DecisionAnswer): s
   const picked = String(answer.choice);
   if (!node.choices.some((choice) => choice.value === picked)) return WORKFLOW_DECISION_UNSURE;
   const listed = answer.probabilities?.find((entry) => String(entry.value) === picked);
-  const confidence = answer.confidence ?? listed?.probability ?? 1;
+  const confidence = answer.confidence ?? listed?.probability;
+  // A model that gives no confidence cannot be held to a minimum: only a step that asks for none trusts it.
+  if (confidence === undefined) return node.minConfidence <= 0 ? picked : WORKFLOW_DECISION_UNSURE;
   // A confidence that is not a number is no confidence.
   return confidence >= node.minConfidence ? picked : WORKFLOW_DECISION_UNSURE;
 }

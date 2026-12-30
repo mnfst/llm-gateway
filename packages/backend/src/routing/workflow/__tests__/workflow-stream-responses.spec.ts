@@ -29,7 +29,7 @@ describe('stream restore filter, responses', () => {
   beforeEach(() => {
     const vault = createMaskVault();
     placeholderFor(vault, 'EMAIL', 'jane@acme.com');
-    placeholderFor(vault, 'NAME', 'Ana "Boss"');
+    placeholderFor(vault, 'PERSON', 'Ana "Boss"');
     filter = createStreamRestoreFilter(vault, 'responses');
   });
 
@@ -44,9 +44,9 @@ describe('stream restore filter, responses', () => {
     const type = 'response.function_call_arguments';
     const call = { item_id: 'f', output_index: 1 };
     const out =
-      filter.push(sse({ type: `${type}.delta`, ...call, delta: '{"to":"[NAME' })) +
+      filter.push(sse({ type: `${type}.delta`, ...call, delta: '{"to":"[PERSON' })) +
       filter.push(sse({ type: `${type}.delta`, ...call, delta: '_1]"}' })) +
-      filter.push(sse({ type: `${type}.done`, ...call, arguments: '{"to":"[NAME_1]"}' }));
+      filter.push(sse({ type: `${type}.done`, ...call, arguments: '{"to":"[PERSON_1]"}' }));
     const [first, second, last] = payloads(out);
     expect(JSON.parse(`${String(first.delta)}${String(second.delta)}`)).toEqual({
       to: 'Ana "Boss"',
@@ -109,7 +109,7 @@ describe('stream restore filter, responses', () => {
   it.each(['response.reasoning_summary_text.delta', 'response.custom_tool_call_input.delta'])(
     'restores a placeholder cut between two deltas of %s',
     (type) => {
-      const out = filter.push(sse({ type, delta: 'for [NA' }) + sse({ type, delta: 'ME_1]' }));
+      const out = filter.push(sse({ type, delta: 'for [PERS' }) + sse({ type, delta: 'ON_1]' }));
       expect(payloads(out).map((event) => event.delta)).toEqual(['for ', 'Ana "Boss"']);
     },
   );

@@ -1,10 +1,8 @@
 import type { GuardrailCheckResult } from 'manifest-shared';
 import type { GuardrailClientArgs } from '../guardrail-check.types';
-import { AZURE_TEXT_MAX_CHARS, postToContentSafety } from './azure-content-safety-api';
+import { postToContentSafety } from './azure-content-safety-api';
 import { isRecord, unreadable } from './guardrail-http';
-import { cutText } from './text-chunks';
 
-const MAX_DOCUMENTS = 5;
 export const PROMPT_ATTACK = 'Prompt attack';
 export const DOCUMENT_ATTACK = 'Document attack';
 
@@ -14,38 +12,20 @@ export interface ShieldBody {
 }
 
 /**
- * The last documents Azure takes in one call, cut so that together they hold
- * 10,000 characters at most. A short one leaves its room to the longer ones.
- */
-export function fitDocuments(texts: string[]): string[] {
-  const documents = texts.slice(-MAX_DOCUMENTS);
-  const shortestFirst = documents
-    .map((_, index) => index)
-    .sort((a, b) => documents[a].length - documents[b].length);
-  let room = AZURE_TEXT_MAX_CHARS;
-  shortestFirst.forEach((index, rank) => {
-    documents[index] = cutText(documents[index], Math.floor(room / (documents.length - rank)));
-    room -= documents[index].length;
-  });
-  return documents;
-}
-
-/**
- * A request is read as the user's message, the last text, after the earlier
- * texts as documents. An answer is read as a document, after what the user
- * wrote when it is known.
+ * What the user wrote is read as the user's prompt; everything else (the
+ * system prompt, what a tool answered, what the model wrote) as documents.
+ * The check service sends at most five texts and 10,000 characters a call,
+ * which is what Azure reads.
  */
 export function shieldBody(input: GuardrailClientArgs['input']): ShieldBody {
-  if (input.phase === 'request') {
-    const last = input.texts[input.texts.length - 1] ?? '';
-    return {
-      userPrompt: cutText(last, AZURE_TEXT_MAX_CHARS),
-      documents: fitDocuments(input.texts.slice(0, -1)),
-    };
-  }
-  const documents = fitDocuments(input.texts);
-  if (!input.userText) return { documents };
-  return { userPrompt: cutText(input.userText, AZURE_TEXT_MAX_CHARS), documents };
+  const fallback = input.phase === 'request' ? 'user' : 'assistant';
+  const prompts: string[] = [];
+  const documents: string[] = [];
+  input.texts.forEach((text, index) => {
+    const fromUser = (input.roles?.[index] ?? fallback) === 'user';
+    (fromUser ? prompts : documents).push(text);
+  });
+  return prompts.length === 0 ? { documents } : { userPrompt: prompts.join('\n'), documents };
 }
 
 function attackDetected(analysis: unknown): boolean {

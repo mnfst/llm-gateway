@@ -17,8 +17,6 @@ import {
  * header name) is read into the result.
  */
 
-/** A step that uses the gateway's own patterns instead of a connected service. */
-export const BUILTIN_SERVICE = 'builtin';
 const OTHER = 'other';
 const UNKNOWN = 'unknown';
 
@@ -28,16 +26,17 @@ export const WORKFLOW_TRAITS = [
   'decision_before',
   'decision_after',
   'condition',
+  'condition_tag',
   'restore',
   'block',
   'guard_mask',
   'guard_redact',
   'guard_block',
-  'guard_service',
-  'guard_patterns',
-  'guard_ai',
+  'guard_files_block',
+  'guard_reads_latest',
   'decision_predicate',
   'decision_choice',
+  'decision_reads_conversation',
   'own_model',
   'several_models',
   'fail_open',
@@ -48,8 +47,7 @@ const SERVICES: ReadonlySet<string> = new Set<string>(GUARDRAIL_PROVIDER_IDS);
 
 /** A service id as the report names it: the catalogue's id, or `other`. */
 export function serviceKey(provider: string | null | undefined): string {
-  if (!provider) return BUILTIN_SERVICE;
-  return SERVICES.has(provider) || provider === BUILTIN_SERVICE ? provider : OTHER;
+  return provider && SERVICES.has(provider) ? provider : OTHER;
 }
 
 /** `maker/model` is not a valid key for the receiver: it becomes `maker:model`. */
@@ -106,18 +104,14 @@ function readGuard(
   if (node.action === 'mask') seen.traits.add('guard_mask');
   else if (node.action === 'redact') seen.traits.add('guard_redact');
   else if (node.action === 'block') seen.traits.add('guard_block');
-  if (node.guardrail) {
-    seen.traits.add('guard_service');
-    seen.services.add(serviceKey(node.guardrail.provider));
-    if (node.guardrail.onError === 'continue') seen.traits.add('fail_open');
-    return;
-  }
-  seen.services.add(BUILTIN_SERVICE);
-  seen.traits.add('guard_patterns');
-  if (node.ai) {
-    seen.traits.add('guard_ai');
-    if (node.ai.onError === 'continue') seen.traits.add('fail_open');
-  }
+  // A step without a guardrail cannot run: an older draft, counted for its action only.
+  if (!node.guardrail) return;
+  seen.services.add(serviceKey(node.guardrail.provider));
+  if (node.guardrail.onError === 'continue') seen.traits.add('fail_open');
+  // Two settings of a step before the model: an answer is text, and is read whole.
+  if (after) return;
+  if (node.files === 'block') seen.traits.add('guard_files_block');
+  if (node.reads === 'latest') seen.traits.add('guard_reads_latest');
 }
 
 function readDecision(
@@ -128,6 +122,8 @@ function readDecision(
 ): void {
   seen.traits.add(after ? 'decision_after' : 'decision_before');
   seen.traits.add(node.kind === 'choice' ? 'decision_choice' : 'decision_predicate');
+  // Before the model a question is asked about the last turn, unless the step says otherwise.
+  if (!after && node.reads === 'conversation') seen.traits.add('decision_reads_conversation');
   if (!node.decision) return;
   seen.services.add(serviceKey(node.decision.provider));
   seen.models.add(decisionModelKey(node.decision.model ?? models.get(node.decision.id)));
@@ -148,6 +144,8 @@ function readWorkflow(definition: WorkflowDefinition, models: ReadonlyMap<string
       if (node.source === 'model') seen.traits.add('own_model');
     } else if (node.type === 'condition' || node.type === 'restore' || node.type === 'block') {
       seen.traits.add(node.type);
+      // A tag of the key: only the source is read, never the tag's name or its value.
+      if (node.type === 'condition' && node.source === 'tag') seen.traits.add('condition_tag');
     }
   }
   if (modelSteps > 1) seen.traits.add('several_models');

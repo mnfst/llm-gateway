@@ -223,6 +223,14 @@ function makeDeps(): McpToolDeps {
       reset: jest.fn().mockResolvedValue(PAGE_LAYOUT),
     } as never,
     routeTest: undefined as never,
+    // The workflow and guardrail tools have their own specs.
+    workflow: {} as never,
+    workflowRuns: {} as never,
+    workflowReviews: {} as never,
+    workflowRuntime: {} as never,
+    guardrails: {} as never,
+    guardrailChecks: {} as never,
+    serviceGate: {} as never,
   };
   // The route test runs for real against a mocked fetch, on the listener origin.
   deps.routeTest = new RouteTestService(deps.apiKeys, {

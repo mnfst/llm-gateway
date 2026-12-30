@@ -1,7 +1,11 @@
-import { restoreText } from 'manifest-shared';
-import { traceStep, type WorkflowWalk } from './workflow-engine';
+import { restoreText, type WorkflowGuardNode } from 'manifest-shared';
+import { addUsage, traceStep, type WorkflowWalk } from './workflow-engine';
 import { runDecisionOnAnswer } from './workflow-decision';
-import { GUARDRAIL_UNREACHABLE_MESSAGE, runGuardOnAnswer } from './workflow-guardrail';
+import {
+  GUARDRAIL_UNREACHABLE_MESSAGE,
+  runGuardOnAnswer,
+  type ConnectedGuardNode,
+} from './workflow-guardrail';
 import { failureReason, type StepOutcome, type WorkflowDeps } from './workflow-steps';
 
 /** The calls the steps placed after the model make. */
@@ -13,6 +17,16 @@ export function answerIsChecked(walk: WorkflowWalk): boolean {
     walk.result.outcome === 'model' &&
     walk.after.some((node) => node.type === 'guard' || node.type === 'decision')
   );
+}
+
+/** A Guardrail step without a guardrail cannot check anything: it fails, and the answer is held. */
+function guardOnAnswer(
+  node: WorkflowGuardNode,
+  answer: { text: string; userText: string },
+  check: AnswerDeps['check'],
+): Promise<StepOutcome> {
+  if (!node.guardrail) return Promise.reject(new Error('no_guardrail'));
+  return runGuardOnAnswer(node as ConnectedGuardNode, answer, check);
 }
 
 /**
@@ -36,7 +50,7 @@ export async function checkAnswer(
     const answer = { text, userText: walk.userText ?? '' };
     const ran =
       node.type === 'guard'
-        ? runGuardOnAnswer(node, answer, deps.check)
+        ? guardOnAnswer(node, answer, deps.check)
         : runDecisionOnAnswer(node, answer, deps.decide);
     const outcome = await ran.catch((error): StepOutcome => ({
       output: null,
@@ -44,6 +58,7 @@ export async function checkAnswer(
       detail: { failed: failureReason(error), blocked: true },
     }));
     steps.set(node.id, traceStep(node, 'response', outcome, startedAt));
+    addUsage(walk.result.usage, outcome.usage);
     if (outcome.blocked !== undefined) {
       walk.result.outcome = outcome.review ? 'review' : 'blocked';
       walk.result.blocked = { nodeId: node.id, message: outcome.blocked };

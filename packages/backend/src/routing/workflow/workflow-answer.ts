@@ -1,16 +1,13 @@
-import { randomUUID } from 'crypto';
 import type { ProxyApiMode } from '../proxy/proxy-types';
+import { readRequestTexts } from './workflow-body-text';
 import { isObject, type Json } from './workflow-response-events';
 
 /**
- * The answer of the model, for a guardrail placed after it: what the model
- * wrote, read from the answer in the caller's own API format, and the answer
- * the caller gets in its place when a guardrail stops it. Reading never
- * throws: a shape it does not know is skipped. Reasoning is left out.
+ * The answer of the model, for a guardrail placed after it: everything the
+ * caller would be given to read (text, refusals, readable reasoning, what the
+ * model asks its tools), read from the answer in the caller's own API format.
+ * Reading never throws: a shape it does not know is skipped.
  */
-const DEFAULT_MODEL = 'manifest';
-const BLOCKED_ITEM_ID = 'msg_blocked';
-
 function objects(value: unknown): Json[] {
   return Array.isArray(value) ? value.filter(isObject) : [];
 }
@@ -22,45 +19,34 @@ function joined(values: unknown[]): string {
     .join('\n');
 }
 
-function jsonText(value: unknown): unknown {
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return undefined;
-  }
+/**
+ * An answer holds what a request holds when the caller sends it back, so it
+ * is read the same way: one reader for both, and nothing one of them skips.
+ */
+function readAs(body: Json, apiMode: ProxyApiMode): string[] {
+  return readRequestTexts(body, apiMode).map((entry) => entry.text);
 }
 
 function chatTexts(json: Json): unknown[] {
-  return objects(json.choices).flatMap((choice) => {
-    const message = isObject(choice.message) ? choice.message : {};
-    const texts =
-      typeof message.content === 'string'
-        ? [message.content]
-        : objects(message.content)
-            .filter((part) => part.type === 'text')
-            .map((part) => part.text);
-    const calls = objects(message.tool_calls).map((call) =>
-      isObject(call.function) ? call.function.arguments : undefined,
-    );
-    return [...texts, ...calls];
-  });
+  const messages = objects(json.choices).map((choice) => choice.message);
+  return readAs({ messages: messages.filter(isObject) }, 'chat_completions');
 }
 
 function messagesTexts(json: Json): unknown[] {
-  return objects(json.content).map((block) => {
-    if (block.type === 'text') return block.text;
-    return block.type === 'tool_use' ? jsonText(block.input) : undefined;
-  });
+  // Reasoning the caller is shown. In a request it is left alone, as it is signed.
+  const thinking = objects(json.content).map((block) => block.thinking);
+  const message = { role: 'assistant', content: json.content };
+  return [...thinking, ...readAs({ messages: [message] }, 'messages')];
 }
 
 function responsesTexts(json: Json): unknown[] {
-  return objects(json.output).flatMap((item) => {
-    if (item.type === 'function_call') return [item.arguments];
-    if (item.type !== 'message') return [];
-    return objects(item.content)
-      .filter((part) => part.type === 'output_text')
-      .map((part) => part.text);
-  });
+  const items = objects(json.output);
+  const reasoning = items
+    .filter((item) => item.type === 'reasoning')
+    .flatMap((item) => [...objects(item.summary), ...objects(item.content)])
+    .map((part) => part.text);
+  const input = items.filter((item) => item.type !== 'reasoning');
+  return [...reasoning, ...readAs({ input }, 'responses')];
 }
 
 const ANSWER_READERS: Record<ProxyApiMode, (json: Json) => unknown[]> = {
@@ -69,10 +55,7 @@ const ANSWER_READERS: Record<ProxyApiMode, (json: Json) => unknown[]> = {
   responses: responsesTexts,
 };
 
-/**
- * Everything the model wrote in an answer that was not streamed: its text and
- * the arguments of its tool calls, one per line.
- */
+/** Everything the model wrote in an answer that was not streamed, one text per line. */
 export function readAnswerText(json: unknown, apiMode: ProxyApiMode): string {
   return isObject(json) ? joined(ANSWER_READERS[apiMode](json)) : '';
 }
@@ -80,28 +63,53 @@ export function readAnswerText(json: unknown, apiMode: ProxyApiMode): string {
 /** A piece of a streamed text, under a key that names the text it belongs to. */
 type Delta = [key: string, text: unknown];
 
+/** The fields of a streamed Chat Completions message that carry text. */
+const CHAT_DELTA_FIELDS = ['content', 'refusal', 'reasoning_content', 'reasoning'] as const;
+
 function chatDeltas(data: Json): Delta[] {
   return objects(data.choices).flatMap((choice) => {
     const delta = isObject(choice.delta) ? choice.delta : {};
     const prefix = String(choice.index ?? 0);
-    const calls = objects(delta.tool_calls).map((call): Delta => {
+    const calls = objects(delta.tool_calls).flatMap((call): Delta[] => {
+      const key = `${prefix}:tool:${String(call.index ?? 0)}`;
       const args = isObject(call.function) ? call.function.arguments : undefined;
-      return [`${prefix}:tool:${String(call.index ?? 0)}`, args];
+      const input = isObject(call.custom) ? call.custom.input : undefined;
+      return [
+        [key, args],
+        [`${key}:custom`, input],
+      ];
     });
-    return [[`${prefix}:text`, delta.content], ...calls];
+    // The form tool calls had before `tool_calls`, and what a spoken answer says.
+    const legacy = isObject(delta.function_call) ? delta.function_call.arguments : undefined;
+    const spoken = isObject(delta.audio) ? delta.audio.transcript : undefined;
+    const fields = CHAT_DELTA_FIELDS.map((field): Delta => [`${prefix}:${field}`, delta[field]]);
+    return [...fields, ...calls, [`${prefix}:function`, legacy], [`${prefix}:audio`, spoken]];
   });
 }
 
+/** The pieces of an Anthropic content block: its text, its reasoning, the input of a tool call. */
+const MESSAGES_DELTA_FIELDS: Readonly<Record<string, string>> = {
+  text_delta: 'text',
+  thinking_delta: 'thinking',
+  input_json_delta: 'partial_json',
+};
+
 function messagesDeltas(data: Json): Delta[] {
-  const delta = isObject(data.delta) ? data.delta : null;
-  if (data.type !== 'content_block_delta' || !delta) return [];
   // A content block holds one kind of delta, so its index names the text.
   const key = String(data.index ?? 0);
-  if (delta.type === 'text_delta') return [[key, delta.text]];
-  return delta.type === 'input_json_delta' ? [[key, delta.partial_json]] : [];
+  if (data.type === 'content_block_start' && isObject(data.content_block)) {
+    // A block that comes whole (what a built-in tool found) or starts with some text.
+    const message = { role: 'assistant', content: [data.content_block] };
+    return [[`${key}:start`, joined(readAs({ messages: [message] }, 'messages'))]];
+  }
+  const delta = isObject(data.delta) ? data.delta : null;
+  if (data.type !== 'content_block_delta' || !delta) return [];
+  const field = MESSAGES_DELTA_FIELDS[String(delta.type)];
+  return field ? [[key, delta[field]]] : [];
 }
 
-const RESPONSES_DELTA_RE = /^response\.(output_text|function_call_arguments)\.delta$/;
+/** Every piece of text of a Responses stream. Sound comes as base64: only what it says is read. */
+const RESPONSES_DELTA_RE = /^response\.(?!audio\.delta$)[a-z_.]+\.delta$/;
 
 function responsesDeltas(data: Json): Delta[] {
   const type = String(data.type ?? '');
@@ -153,143 +161,4 @@ export function readStreamAnswerText(sse: string, apiMode: ProxyApiMode): string
     }
   }
   return joined([...texts.values()]);
-}
-
-const now = (): number => Math.floor(Date.now() / 1000);
-
-const NEW_ID: Record<ProxyApiMode, () => string> = {
-  chat_completions: () => `chatcmpl-manifest-${randomUUID()}`,
-  messages: () => `msg_${randomUUID().replace(/-/g, '')}`,
-  responses: () => `resp_${randomUUID().replace(/-/g, '')}`,
-};
-
-function blockedPart(message: string): Json {
-  return { type: 'output_text', text: message, annotations: [] };
-}
-
-function blockedItem(message: string): Json {
-  const content = [blockedPart(message)];
-  return { type: 'message', id: BLOCKED_ITEM_ID, status: 'completed', role: 'assistant', content };
-}
-
-function blockedChat(original: Json, message: string): Json {
-  const reply = { role: 'assistant', content: message };
-  return {
-    id: NEW_ID.chat_completions(),
-    object: 'chat.completion',
-    created: now(),
-    model: DEFAULT_MODEL,
-    ...original,
-    choices: [{ index: 0, message: reply, finish_reason: 'content_filter' }],
-  };
-}
-
-function blockedMessage(original: Json, message: string): Json {
-  return {
-    id: NEW_ID.messages(),
-    type: 'message',
-    role: 'assistant',
-    model: DEFAULT_MODEL,
-    usage: { input_tokens: 0, output_tokens: 0 },
-    ...original,
-    content: [{ type: 'text', text: message }],
-    stop_reason: 'end_turn',
-    stop_sequence: null,
-  };
-}
-
-function blockedResponse(original: Json, message: string): Json {
-  return {
-    id: NEW_ID.responses(),
-    object: 'response',
-    created_at: now(),
-    model: DEFAULT_MODEL,
-    ...original,
-    status: 'completed',
-    output: [blockedItem(message)],
-    // The answer is whole now, whatever cut the one it replaces.
-    ...('incomplete_details' in original ? { incomplete_details: null } : {}),
-    ...('output_text' in original ? { output_text: message } : {}),
-  };
-}
-
-const BLOCKED_ANSWERS: Record<ProxyApiMode, (original: Json, message: string) => Json> = {
-  chat_completions: blockedChat,
-  messages: blockedMessage,
-  responses: blockedResponse,
-};
-
-/**
- * The answer the caller gets when a guardrail stops the model's: the same
- * envelope (id, model, usage…), one assistant text, the message, and no tool
- * call. Without an answer to start from, the smallest valid one of that API.
- */
-export function blockedAnswerJson(original: unknown, apiMode: ProxyApiMode, message: string): Json {
-  return BLOCKED_ANSWERS[apiMode](isObject(original) ? original : {}, message);
-}
-
-function sseEvent(name: string | null, data: Json): string {
-  return `${name === null ? '' : `event: ${name}\n`}data: ${JSON.stringify(data)}\n\n`;
-}
-
-function namedEvents(events: Json[]): string {
-  return events.map((data) => sseEvent(String(data.type), data)).join('');
-}
-
-function chatStream(message: string, id: string, model: string): string {
-  const head = { id, object: 'chat.completion.chunk', created: now(), model };
-  const chunk = (delta: Json, finish: string | null): string =>
-    sseEvent(null, { ...head, choices: [{ index: 0, delta, finish_reason: finish }] });
-  const first = chunk({ role: 'assistant', content: message }, null);
-  return `${first}${chunk({}, 'content_filter')}data: [DONE]\n\n`;
-}
-
-function messagesStream(message: string, id: string, model: string): string {
-  // The message as it starts: empty, not stopped yet, no token counted.
-  const start = { ...blockedMessage({ id, model }, ''), content: [], stop_reason: null };
-  const end = { stop_reason: 'end_turn', stop_sequence: null };
-  return namedEvents([
-    { type: 'message_start', message: start },
-    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: message } },
-    { type: 'content_block_stop', index: 0 },
-    { type: 'message_delta', delta: end, usage: { output_tokens: 0 } },
-    { type: 'message_stop' },
-  ]);
-}
-
-function responsesStream(message: string, id: string, model: string): string {
-  const item = blockedItem(message);
-  const opened = { ...item, status: 'in_progress', content: [] };
-  const at = { item_id: BLOCKED_ITEM_ID, output_index: 0, content_index: 0 };
-  const completed = blockedResponse({ id, model }, message);
-  const response = { ...completed, status: 'in_progress', output: [] };
-  const events: Json[] = [
-    { type: 'response.created', response },
-    { type: 'response.in_progress', response },
-    { type: 'response.output_item.added', output_index: 0, item: opened },
-    { type: 'response.content_part.added', ...at, part: blockedPart('') },
-    { type: 'response.output_text.delta', ...at, delta: message },
-    { type: 'response.output_text.done', ...at, text: message },
-    { type: 'response.content_part.done', ...at, part: blockedPart(message) },
-    { type: 'response.output_item.done', output_index: 0, item },
-    { type: 'response.completed', response: completed },
-  ];
-  return namedEvents(events.map((data, index) => ({ ...data, sequence_number: index })));
-}
-
-const BLOCKED_STREAMS: Record<ProxyApiMode, typeof chatStream> = {
-  chat_completions: chatStream,
-  messages: messagesStream,
-  responses: responsesStream,
-};
-
-/** A whole stream that gives the message as the answer, in the event order an SDK expects. */
-export function blockedAnswerStream(
-  apiMode: ProxyApiMode,
-  message: string,
-  meta: { id?: string; model?: string },
-): string {
-  const id = meta.id || NEW_ID[apiMode]();
-  return BLOCKED_STREAMS[apiMode](message, id, meta.model || DEFAULT_MODEL);
 }

@@ -13,9 +13,20 @@ import {
   type ConnectionRow,
   type WorkflowShapeRow,
 } from './workflow-shape';
+import {
+  GUARD_SAW_FILES,
+  REVIEWS_SQL,
+  RUN_WINDOW,
+  STEPS_OF_RUN,
+  STOPPED_FOR_FILES,
+  VERDICTS_SQL,
+  reviewFields,
+  verdictFields,
+  type ReviewRow,
+  type VerdictRow,
+} from './workflow-verdict-aggregates';
 
 const LIVE_AGENT = `a.deleted_at IS NULL AND a.is_playground = false`;
-const RUN_WINDOW = `wr.created_at >= NOW() - INTERVAL '24 hours'`;
 const OUTCOMES: ReadonlySet<string> = new Set(['model', 'blocked', 'review', 'error']);
 /** Definitions read to describe the workflows; the two counts above them are exact. */
 const DEFINITIONS_READ = 2000;
@@ -40,25 +51,27 @@ const CONNECTIONS_SQL = `
   SELECT c.id, c.provider, c.settings->>'model' AS model
   FROM guardrail_connections c`;
 
-const STEPS_OF_RUN = `jsonb_array_elements(
-  CASE WHEN jsonb_typeof(wr.result->'steps') = 'array' THEN wr.result->'steps' ELSE '[]'::jsonb END
-)`;
-
 /**
- * Runs of the window: how they ended, and the time their steps took. The row
- * with `is_total` is the whole window, the others one outcome each.
+ * Runs of the window: how they ended, the time their steps took, and whether
+ * a guard step met a file it cannot read. The row with `is_total` is the
+ * whole window, the others one outcome each.
  */
 const RUNS_SQL = `
   WITH runs AS (
     SELECT wr.result->>'outcome' AS outcome,
            COALESCE((wr.result->>'masked')::numeric, 0) AS masked,
            (SELECT SUM((s->>'durationMs')::numeric) FROM ${STEPS_OF_RUN} s
-             WHERE s->>'type' <> 'inference') AS step_ms
+             WHERE s->>'type' <> 'inference') AS step_ms,
+           EXISTS (SELECT 1 FROM ${STEPS_OF_RUN} s WHERE ${GUARD_SAW_FILES}) AS files,
+           EXISTS (SELECT 1 FROM ${STEPS_OF_RUN} s
+             WHERE ${GUARD_SAW_FILES} AND ${STOPPED_FOR_FILES}) AS files_blocked
     FROM workflow_runs wr
     WHERE ${RUN_WINDOW}
   )
   SELECT outcome AS bucket, GROUPING(outcome) = 1 AS is_total, COUNT(*) AS count,
          COUNT(*) FILTER (WHERE masked > 0) AS masked,
+         COUNT(*) FILTER (WHERE files) AS files,
+         COUNT(*) FILTER (WHERE files_blocked) AS files_blocked,
          percentile_cont(0.5) WITHIN GROUP (ORDER BY step_ms) AS p50,
          percentile_cont(0.95) WITHIN GROUP (ORDER BY step_ms) AS p95
   FROM runs
@@ -99,6 +112,8 @@ interface CountsRow {
 interface RunRow extends BucketRow {
   is_total: boolean;
   masked: string;
+  files?: string;
+  files_blocked?: string;
   p50: string | number | null;
   p95: string | number | null;
 }
@@ -122,6 +137,8 @@ type RunFields = Pick<
   | 'workflow_runs_24h'
   | 'workflow_runs_by_outcome'
   | 'workflow_runs_masked_24h'
+  | 'workflow_runs_with_files_24h'
+  | 'workflow_runs_files_blocked_24h'
   | 'workflow_ms_p50'
   | 'workflow_ms_p95'
 >;
@@ -133,13 +150,17 @@ type StepFields = Pick<
 
 /**
  * The report's workflow fields: how many keys have a workflow, what the
- * switched-on ones are made of, which services of the market they call, and
- * how their runs of the last 24 hours went. Read from the tables the feature
+ * switched-on ones are made of, which services of the market they call, how
+ * their runs of the last 24 hours went, what their checks answered and the
+ * answers they held for a person. Read from the tables the feature
  * already keeps (no counter per call). They travel as one group, marked by
  * `workflows_saved`: if a query fails the whole group is left out.
  *
- * Runs are read from `workflow_runs`, which keeps the last 5,000 of a key:
- * a busier key is counted up to that many.
+ * Runs are read from `workflow_runs`, which keeps them 30 days: every run of
+ * the window is counted.
+ *
+ * The queries run one after the other, so the report never holds more than
+ * one connection of the pool the requests are served from.
  */
 @Injectable()
 export class WorkflowAggregatesService {
@@ -153,14 +174,14 @@ export class WorkflowAggregatesService {
   async build(): Promise<TelemetryWorkflowFields | Record<string, never>> {
     const db = this.requests.manager;
     try {
-      const [counts, definitions, connections, runs, steps, models] = await Promise.all([
-        db.query<CountsRow[]>(COUNTS_SQL),
-        db.query<WorkflowShapeRow[]>(DEFINITIONS_SQL),
-        db.query<ConnectionRow[]>(CONNECTIONS_SQL),
-        db.query<RunRow[]>(RUNS_SQL),
-        db.query<StepRow[]>(STEPS_SQL),
-        db.query<ModelRow[]>(DECISION_MODELS_SQL),
-      ]);
+      const counts = await db.query<CountsRow[]>(COUNTS_SQL);
+      const definitions = await db.query<WorkflowShapeRow[]>(DEFINITIONS_SQL);
+      const connections = await db.query<ConnectionRow[]>(CONNECTIONS_SQL);
+      const runs = await db.query<RunRow[]>(RUNS_SQL);
+      const steps = await db.query<StepRow[]>(STEPS_SQL);
+      const models = await db.query<ModelRow[]>(DECISION_MODELS_SQL);
+      const verdicts = await db.query<VerdictRow[]>(VERDICTS_SQL);
+      const reviews = await db.query<ReviewRow[]>(REVIEWS_SQL);
       return {
         workflows_saved: Number(counts[0]?.saved ?? 0),
         workflows_enabled: Number(counts[0]?.enabled ?? 0),
@@ -170,6 +191,8 @@ export class WorkflowAggregatesService {
         ...runFields(runs),
         ...stepFields(steps),
         workflow_decision_calls_by_model: callsByModel(models),
+        ...verdictFields(verdicts),
+        ...reviewFields(reviews),
       };
     } catch (error) {
       this.logger.debug(
@@ -190,6 +213,8 @@ function runFields(rows: RunRow[]): RunFields {
       OUTCOMES,
     ),
     workflow_runs_masked_24h: Number(total?.masked ?? 0),
+    workflow_runs_with_files_24h: Number(total?.files ?? 0),
+    workflow_runs_files_blocked_24h: Number(total?.files_blocked ?? 0),
     workflow_ms_p50: roundMs(total?.p50),
     workflow_ms_p95: roundMs(total?.p95),
   };

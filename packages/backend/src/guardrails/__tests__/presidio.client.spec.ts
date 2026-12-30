@@ -1,5 +1,9 @@
 import type { GuardrailClientArgs } from '../guardrail-check.types';
-import { checkWithPresidio, presidioEntities } from '../clients/presidio.client';
+import {
+  checkWithPresidio,
+  MAX_ENTITIES_PER_TEXT,
+  presidioEntities,
+} from '../clients/presidio.client';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -47,6 +51,26 @@ describe('Presidio client', () => {
     });
   });
 
+  it('sends a minimum confidence of 0, which asks for every value found', async () => {
+    const call = args({
+      settings: { baseUrl: 'http://presidio:5002', scoreThreshold: ' 0 ' },
+      fetchFn: jest.fn().mockResolvedValue(json([])),
+    });
+    await checkWithPresidio(call);
+    expect(
+      JSON.parse((call.fetchFn as jest.Mock).mock.calls[0][1].body as string).score_threshold,
+    ).toBe(0);
+  });
+
+  it.each(['1.5', '-0.1', 'high'])(
+    'refuses the minimum confidence %p without a call',
+    async (scoreThreshold) => {
+      const call = args({ settings: { baseUrl: 'http://presidio:5002', scoreThreshold } });
+      await expect(checkWithPresidio(call)).rejects.toMatchObject({ reason: 'invalid_settings' });
+      expect(call.fetchFn).not.toHaveBeenCalled();
+    },
+  );
+
   it('checks at most 8 texts at a time and removes the duplicates', async () => {
     let running = 0;
     let most = 0;
@@ -77,6 +101,35 @@ describe('Presidio client', () => {
   it('counts positions in characters, as Presidio does, when a text holds an emoji', () => {
     const answer = [{ entity_type: 'PERSON', start: 3, end: 6, score: 1 }];
     expect(presidioEntities('😀 :Ada', answer)).toEqual([{ value: 'Ada', type: 'PERSON' }]);
+  });
+
+  it('reads several values of a text that holds emojis', () => {
+    const answer = [
+      { entity_type: 'PERSON', start: 2, end: 5 },
+      { entity_type: 'CITY', start: 8, end: 13 },
+    ];
+    expect(presidioEntities('😀 Ada 🎉 Paris', answer)).toEqual([
+      { value: 'Ada', type: 'PERSON' },
+      { value: 'Paris', type: 'CITY' },
+    ]);
+  });
+
+  it('answers two values for one found across two texts read as one', () => {
+    const text = 'call Ada\n\nLovelace now';
+    expect(presidioEntities(text, [{ entity_type: 'PERSON', start: 5, end: 18 }])).toEqual([
+      { value: 'Ada', type: 'PERSON' },
+      { value: 'Lovelace', type: 'PERSON' },
+    ]);
+    expect(presidioEntities(text, [{ entity_type: 'X', start: 8, end: 10 }])).toEqual([]);
+  });
+
+  it('refuses an answer with more values than a text can hold', () => {
+    const many = (count: number) =>
+      Array.from({ length: count }, () => ({ entity_type: 'ID', start: 0, end: 1 }));
+    expect(presidioEntities('abc', many(MAX_ENTITIES_PER_TEXT))).toHaveLength(
+      MAX_ENTITIES_PER_TEXT,
+    );
+    expect(() => presidioEntities('abc', many(MAX_ENTITIES_PER_TEXT + 1))).toThrow('unreadable');
   });
 
   it('leaves out a position that holds nothing', () => {

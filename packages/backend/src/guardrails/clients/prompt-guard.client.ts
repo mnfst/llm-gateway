@@ -12,8 +12,7 @@ import { splitText } from './text-chunks';
 
 /** The model reads 512 tokens: about this many characters. */
 const CHUNK_CHARS = 1500;
-const MAX_CHUNKS = 12;
-const PARALLEL_CHUNKS = 3;
+const PARALLEL_CHUNKS = 4;
 const MAX_TOKENS = 16;
 const DEFAULT_THRESHOLD = 0.5;
 export const PROMPT_INJECTION = 'Prompt injection';
@@ -26,14 +25,6 @@ const ATTACK_LABELS: ReadonlySet<string> = new Set([
   'UNSAFE',
 ]);
 const CLEAN_LABELS: ReadonlySet<string> = new Set(['BENIGN', 'SAFE', 'LABEL_0']);
-
-/** Every text in parts the model can read; the first and the last parts when there are too many. */
-export function promptGuardChunks(texts: string[]): string[] {
-  const chunks = texts.flatMap((text) => splitText(text, CHUNK_CHARS));
-  if (chunks.length <= MAX_CHUNKS) return chunks;
-  const half = MAX_CHUNKS / 2;
-  return [...chunks.slice(0, half), ...chunks.slice(-half)];
-}
 
 /**
  * Whether one answer of the model says attack. Hosts do not document what it
@@ -58,7 +49,9 @@ export async function checkWithPromptGuard(
     const content = await chatCompletionText(args, [{ role: 'user', content: chunk }], MAX_TOKENS);
     return isPromptAttack(content, threshold);
   };
-  const verdicts = await mapInBatches(promptGuardChunks(args.input.texts), PARALLEL_CHUNKS, check);
+  // The check service sends texts of the right size; a longer one is still read whole.
+  const chunks = args.input.texts.flatMap((text) => splitText(text, CHUNK_CHARS));
+  const verdicts = await mapInBatches(chunks, PARALLEL_CHUNKS, check);
   if (!verdicts.some(Boolean)) return notFlagged();
   return { flagged: true, categories: [PROMPT_INJECTION], entities: [] };
 }

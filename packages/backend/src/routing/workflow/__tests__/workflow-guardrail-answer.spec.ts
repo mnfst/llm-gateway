@@ -4,53 +4,26 @@ import {
   type WorkflowGuardNode,
   type WorkflowGuardrailRef,
 } from 'manifest-shared';
-import { GUARDRAIL_UNREACHABLE_MESSAGE, runGuardOnAnswer } from '../workflow-guardrail';
+import {
+  GUARDRAIL_UNREACHABLE_MESSAGE,
+  runGuardOnAnswer,
+  type ConnectedGuardNode,
+} from '../workflow-guardrail';
 
 const connected = (
   refOver: Partial<WorkflowGuardrailRef> = {},
   over: Partial<WorkflowGuardNode> = {},
-): WorkflowGuardNode => ({
+): ConnectedGuardNode => ({
   ...createGuardNode('g'),
   message: 'Withheld.',
-  guardrail: { id: 'c', provider: 'llama_guard', timeoutMs: 1000, onError: 'block', ...refOver },
   ...over,
+  guardrail: { id: 'c', provider: 'llama_guard', timeoutMs: 1000, onError: 'block', ...refOver },
 });
 const answer = (text: string) => ({ text, userText: 'the question' });
 
 describe('runGuardOnAnswer', () => {
   const check = jest.fn();
   beforeEach(() => check.mockReset());
-
-  describe('with the built-in patterns', () => {
-    const builtIn = (over: Partial<WorkflowGuardNode> = {}): WorkflowGuardNode => ({
-      ...createGuardNode('g'),
-      detectors: ['email'],
-      message: 'Withheld.',
-      ...over,
-    });
-
-    it('stops an answer that holds a value, whatever the action of the step', async () => {
-      expect(await runGuardOnAnswer(builtIn(), answer('ask jane@acme.com'), check)).toEqual({
-        output: null,
-        blocked: 'Withheld.',
-        detail: { action: 'block', found: 1, types: 'EMAIL 1', blocked: true },
-      });
-      expect(check).not.toHaveBeenCalled();
-    });
-
-    it('looks for the words of the step', async () => {
-      const node = builtIn({ detectors: [], terms: ['Bluebird'] });
-      const outcome = await runGuardOnAnswer(node, answer('project BLUEBIRD'), check);
-      expect(outcome.detail).toMatchObject({ found: 1, types: 'NAME 1' });
-    });
-
-    it.each(['all good', '', 'write to [EMAIL_1]'])('lets "%s" through', async (text) => {
-      expect(await runGuardOnAnswer(builtIn(), answer(text), check)).toEqual({
-        output: 'next',
-        detail: { action: 'block', found: 0, types: '' },
-      });
-    });
-  });
 
   describe('with a connected guardrail', () => {
     it('gives it the answer and the question, and lets a clean one through', async () => {

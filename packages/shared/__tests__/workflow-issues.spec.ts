@@ -29,10 +29,21 @@ const flow = (...nodes: WorkflowNode[]): WorkflowDefinition => ({
 const codes = (definition: WorkflowDefinition) =>
   workflowIssues(definition).map(({ nodeId, port, code }) => `${nodeId}/${port}/${code}`);
 const model = createInferenceNode('m', null);
+const ref = (provider: GuardrailProviderId): WorkflowGuardrailRef => ({
+  id: 'conn-1',
+  provider,
+  timeoutMs: 8000,
+  onError: 'block',
+});
 
 describe('workflowIssues', () => {
-  it.each(['masking', 'secrets'] as const)('finds none in the template %s', (id) => {
-    expect(workflowIssues(createWorkflowFromTemplate(id))).toEqual([]);
+  it('asks the masking template for its guardrail only', () => {
+    const template = createWorkflowFromTemplate('masking');
+    expect(codes(template)).toEqual(['mask/null/missing_guardrail']);
+    const nodes = template.nodes.map((node) =>
+      node.type === 'guard' ? { ...node, guardrail: ref('presidio') } : node,
+    );
+    expect(workflowIssues({ ...template, nodes })).toEqual([]);
   });
 
   it('asks the privacy template for its decision model and its private model only', () => {
@@ -80,24 +91,29 @@ describe('workflowIssues', () => {
     expect(codes(flow(exists, model))).toEqual([]);
   });
 
-  it('asks a guardrail what to look for, its model and its answer', () => {
-    const base = { ...createGuardNode('g'), detectors: [], outputs: { next: 'm' } };
-    const ai = { route: null, kinds: [], timeoutMs: 1000, onError: 'block' as const };
+  it('asks a Guardrail step for the guardrail that checks, and for its answer', () => {
+    const base = { ...createGuardNode('g'), outputs: { next: 'm' } };
     expect(workflowIssues(flow(base, model))).toEqual([
       {
         nodeId: 'g',
         port: null,
-        code: 'missing_detector',
-        message: 'Mask personal data: choose a guardrail, or what the patterns look for',
+        code: 'missing_guardrail',
+        message: 'Mask personal data: choose the guardrail that checks',
       },
     ]);
-    expect(codes(flow({ ...base, terms: ['Jane'] }, model))).toEqual([]);
-    expect(codes(flow({ ...base, ai: { ...ai, route, kinds: ['person'] } }, model))).toEqual([]);
-    expect(codes(flow({ ...base, ai, action: 'block', message: '' }, model))).toEqual([
-      'g/null/missing_detector',
-      'g/null/missing_model',
+    for (const action of ['mask', 'redact'] as const) {
+      expect(codes(flow({ ...base, action }, model))).toEqual(['g/null/missing_guardrail']);
+    }
+    expect(codes(flow({ ...base, action: 'block', message: '' }, model))).toEqual([
+      'g/null/missing_guardrail',
       'g/null/missing_message',
     ]);
+  });
+
+  it('has nothing the gateway could check with by itself: an older draft waits for a guardrail', () => {
+    const draft = { ...createGuardNode('g'), outputs: { next: 'm' }, detectors: ['email'] };
+    const older = { ...draft, terms: ['Jane'], ai: { route, kinds: ['person'] } };
+    expect(codes(flow(older as WorkflowGuardNode, model))).toEqual(['g/null/missing_guardrail']);
   });
 
   it('asks a Block step for its answer', () => {
@@ -136,7 +152,11 @@ describe('workflowIssues', () => {
 
   describe('a guardrail after the model', () => {
     const first = { ...model, outputs: { next: 'g' } };
-    const block = { ...createGuardNode('g'), action: 'block' as const };
+    const block = {
+      ...createGuardNode('g'),
+      guardrail: ref('presidio'),
+      action: 'block' as const,
+    };
 
     it('is in its place, and nothing has to follow it', () => {
       expect(codes(flow(first, block))).toEqual([]);
@@ -155,10 +175,14 @@ describe('workflowIssues', () => {
       ]);
     });
 
-    it('still needs what to look for and its answer', () => {
-      expect(codes(flow(first, { ...block, detectors: [], message: '' }))).toEqual([
-        'g/null/missing_detector',
+    it('still needs its guardrail and its answer', () => {
+      expect(codes(flow(first, { ...block, guardrail: null, message: '' }))).toEqual([
+        'g/null/missing_guardrail',
         'g/null/missing_message',
+      ]);
+      expect(codes(flow(first, { ...block, guardrail: null, action: 'mask' }))).toEqual([
+        'g/null/missing_guardrail',
+        'g/null/unsupported_action',
       ]);
     });
 
@@ -182,24 +206,16 @@ describe('workflowIssues', () => {
   });
 
   describe('a connected guardrail', () => {
-    const ref = (provider: GuardrailProviderId): WorkflowGuardrailRef => ({
-      id: 'conn-1',
-      provider,
-      timeoutMs: 8000,
-      onError: 'block',
-    });
     const connected = (provider: GuardrailProviderId, over: Partial<WorkflowGuardNode> = {}) => ({
       ...createGuardNode('g'),
-      detectors: [],
       guardrail: ref(provider),
       outputs: { next: 'm' },
       ...over,
     });
     const verdictOnly = GUARDRAIL_PROVIDERS.filter((def) => def.returns === 'verdict');
 
-    it('does not need the built-in detectors nor their model', () => {
-      const ai = { route: null, kinds: [], timeoutMs: 1000, onError: 'block' as const };
-      expect(codes(flow(connected('presidio', { ai }), model))).toEqual([]);
+    it('needs nothing else when its guardrail returns what it found, whatever the action', () => {
+      expect(codes(flow(connected('presidio'), model))).toEqual([]);
       expect(codes(flow(connected('presidio', { action: 'redact' }), model))).toEqual([]);
       expect(codes(flow(connected('presidio', { action: 'block' }), model))).toEqual([]);
     });

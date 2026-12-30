@@ -1,6 +1,6 @@
 import { readAnswerText, readStreamAnswerText } from '../../workflow/workflow-answer';
 import type { WorkflowExecution } from '../workflow-runtime.service';
-import { attachWorkflowToResponse } from '../workflow-response-hook';
+import { attachWorkflowToResponse, withheldAnswer } from '../workflow-response-hook';
 import type { ProxyApiMode } from '../proxy-types';
 import {
   API_MODES,
@@ -19,11 +19,12 @@ const BLOCKED_BY = 'X-Manifest-Workflow-Blocked-By';
 describe('an answer held for the guardrails placed after the model', () => {
   const checkAnswer = jest.fn();
   const finish = jest.fn();
+  const runtime = { checkAnswer, finish, keepForReview: jest.fn() };
   const attach = (
     res: FakeResponse,
     execution: WorkflowExecution,
     apiMode: ProxyApiMode = 'chat_completions',
-  ) => attachWorkflowToResponse(res.asExpress, execution, { checkAnswer, finish }, apiMode);
+  ) => attachWorkflowToResponse(res.asExpress, execution, runtime, apiMode);
   const blockWith = (message: string) =>
     checkAnswer.mockImplementation(async (execution: WorkflowExecution) => {
       execution.walk.result.blocked = { nodeId: 'guard', message };
@@ -46,7 +47,7 @@ describe('an answer held for the guardrails placed after the model', () => {
       const body = jsonAnswer(apiMode, 'hello');
       expect(res.json(body)).toBe(res);
       await settle();
-      expect(checkAnswer).toHaveBeenCalledWith(execution, 'hello');
+      expect(checkAnswer).toHaveBeenCalledWith(execution, 'hello', expect.any(AbortSignal));
       expect(res.bodies).toEqual([]);
 
       allow(null);
@@ -76,7 +77,7 @@ describe('an answer held for the guardrails placed after the model', () => {
       const body = jsonAnswer(apiMode, 'to [EMAIL_1]');
       res.json(body);
       await settle();
-      expect(checkAnswer).toHaveBeenCalledWith(execution, 'to [EMAIL_1]');
+      expect(checkAnswer).toHaveBeenCalledWith(execution, 'to [EMAIL_1]', expect.any(AbortSignal));
       expect(readAnswerText(res.bodies[0], apiMode)).toBe('to jane@acme.com');
       expect(readAnswerText(body, apiMode)).toBe('to [EMAIL_1]');
       res.emit('close');
@@ -92,7 +93,7 @@ describe('an answer held for the guardrails placed after the model', () => {
       expect(res.sent).toBe('');
       res.end();
       await settle();
-      expect(checkAnswer).toHaveBeenCalledWith(execution, 'café au lait');
+      expect(checkAnswer).toHaveBeenCalledWith(execution, 'café au lait', expect.any(AbortSignal));
       expect(res.sent).toBe(raw.toString());
       expect(res.ends).toBe(1);
     });
@@ -196,13 +197,21 @@ describe('an answer held for the guardrails placed after the model', () => {
 
   it('keeps the answer back when the check itself breaks', async () => {
     const res = new FakeResponse();
+    const execution = executionOf(guard);
     checkAnswer.mockRejectedValue(new Error('boom'));
-    attach(res, executionOf(guard));
+    attach(res, execution);
     res.json(jsonAnswer('chat_completions', 'hello'));
     await settle();
     expect(res.sent).toContain('could not be checked');
     expect(res.sent).not.toContain('hello');
     expect(res.getHeader(BLOCKED_BY)).toBeUndefined();
+    // Good test: the run says the workflow broke, so the request is recorded as M206, not as a
+    // refusal a step decided.
+    expect(execution.walk.result).toMatchObject({ outcome: 'error', error: 'answer_check_failed' });
+    expect(await withheldAnswer(execution)).toEqual({
+      errorCode: 'M206',
+      errorMessage: 'This answer could not be checked by a guardrail, so it was stopped.',
+    });
   });
 
   it('leaves what is neither JSON nor a stream alone', () => {

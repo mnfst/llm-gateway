@@ -1,4 +1,3 @@
-import { findSensitiveSpans } from '../src/workflow-detectors';
 import {
   createMaskVault,
   createStreamRestorer,
@@ -9,8 +8,12 @@ import {
   redactionLabel,
   restoreText,
 } from '../src/workflow-masking';
+import { createValueFinder } from '../src/workflow-spans';
 
-const detect = (text: string) => findSensitiveSpans(text, { detectors: ['email', 'iban'] });
+/** The addresses a connected guardrail reported, located in a text. */
+const detect = createValueFinder(
+  ['a@b.co', 'c@d.io', 'e@f.io'].map((value) => ({ tag: 'EMAIL' as const, value })),
+);
 
 describe('workflow masking', () => {
   it('gives a value one placeholder, numbered by first appearance', () => {
@@ -50,8 +53,8 @@ describe('workflow masking', () => {
 
   it('escapes a restored value that lands inside JSON text', () => {
     const vault = createMaskVault();
-    placeholderFor(vault, 'NAME', 'Ana "the boss"\nSouza');
-    const restored = restoreText('{"to":"[NAME_1]"}', vault, jsonStringEncoding).text;
+    placeholderFor(vault, 'PERSON', 'Ana "the boss"\nSouza');
+    const restored = restoreText('{"to":"[PERSON_1]"}', vault, jsonStringEncoding).text;
     expect(JSON.parse(restored)).toEqual({ to: 'Ana "the boss"\nSouza' });
   });
 

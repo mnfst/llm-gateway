@@ -1,9 +1,9 @@
 import { Logger } from '@nestjs/common';
 import type { WorkflowRunResult } from 'manifest-shared';
 import type { Repository } from 'typeorm';
+import { utcNow } from '../../../common/utils/postgres-sql';
 import type { WorkflowRun } from '../../../entities/workflow-run.entity';
 import {
-  WORKFLOW_RUNS_KEPT,
   WORKFLOW_RUNS_LIST_DEFAULT,
   WORKFLOW_RUNS_LIST_MAX,
   WorkflowRunService,
@@ -49,13 +49,10 @@ describe('WorkflowRunService', () => {
   afterEach(() => jest.restoreAllMocks());
 
   describe('record', () => {
-    it('stores the run under its tenant, agent and request, dated now in UTC', async () => {
-      jest.useFakeTimers().setSystemTime(new Date('2026-03-04T05:06:07.008Z'));
-      try {
-        await service.record('tenant-1', 'agent-1', 'req-1', result);
-      } finally {
-        jest.useRealTimers();
-      }
+    // Good test: the database dates the run in UTC. A JS date would be written in the time
+    // zone of the server and read back an offset away.
+    it('stores the run under its tenant, agent and request, dated by the database in UTC', async () => {
+      await service.record('tenant-1', 'agent-1', 'req-1', result);
       expect(insert).toHaveBeenCalledTimes(1);
       expect(insert).toHaveBeenCalledWith({
         id: expect.stringMatching(/^[0-9a-f-]{36}$/),
@@ -63,7 +60,7 @@ describe('WorkflowRunService', () => {
         agent_id: 'agent-1',
         request_id: 'req-1',
         result,
-        created_at: '2026-03-04T05:06:07.008Z',
+        created_at: utcNow,
       });
     });
 
@@ -76,41 +73,21 @@ describe('WorkflowRunService', () => {
       expect(first.id).not.toBe(second.id);
     });
 
-    it('deletes the runs of this agent beyond the newest ones it keeps', async () => {
-      find.mockResolvedValue([{ id: 'old-1' }, { id: 'old-2' }]);
+    it('only inserts: the old runs are left to the retention job', async () => {
       await service.record('tenant-1', 'agent-1', 'req-1', result);
-      expect(find).toHaveBeenCalledWith({
-        select: { id: true },
-        where: { agent_id: 'agent-1' },
-        order: { created_at: 'DESC' },
-        skip: WORKFLOW_RUNS_KEPT,
-        take: WORKFLOW_RUNS_LIST_MAX,
-      });
-      expect(remove).toHaveBeenCalledWith(['old-1', 'old-2']);
-      expect(insert.mock.invocationCallOrder[0]).toBeLessThan(find.mock.invocationCallOrder[0]);
-    });
-
-    it('deletes nothing while the agent has fewer runs than it keeps', async () => {
-      await service.record('tenant-1', 'agent-1', 'req-1', result);
+      expect(insert).toHaveBeenCalledTimes(1);
+      expect(find).not.toHaveBeenCalled();
       expect(remove).not.toHaveBeenCalled();
+      expect(createQueryBuilder).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
     });
 
-    it('never fails the request when the write fails, and does not prune', async () => {
+    it('never fails the request when the write fails', async () => {
       insert.mockRejectedValue(new Error('connection lost'));
       await expect(service.record('tenant-1', 'agent-1', 'req-1', result)).resolves.toBeUndefined();
-      expect(find).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(
         'Failed to record workflow run for agent=agent-1: Error: connection lost',
       );
-    });
-
-    it('never fails the request when pruning fails: the run stays recorded', async () => {
-      find.mockResolvedValue([{ id: 'old-1' }]);
-      remove.mockRejectedValue(new Error('deadlock'));
-      await expect(service.record('tenant-1', 'agent-1', 'req-1', result)).resolves.toBeUndefined();
-      expect(insert).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('agent=agent-1: Error: deadlock'));
     });
   });
 
