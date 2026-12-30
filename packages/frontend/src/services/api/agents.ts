@@ -76,6 +76,8 @@ export interface DuplicateAgentPreview {
     specificityAssignments: number;
     headerTiers: number;
     modelParams: number;
+    /** 1 when the key has a saved workflow. */
+    workflow: number;
     tags: number;
   };
   suggested_name: string;

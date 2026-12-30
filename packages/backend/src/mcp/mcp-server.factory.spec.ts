@@ -40,7 +40,30 @@ describe('buildMcpServer', () => {
     expect(server.tools).toContain('manifest_provider_connect');
     expect(server.tools).toContain('manifest_routing_test');
     expect(server.tools).toContain('manifest_guide');
+    for (const tool of [
+      'manifest_workflow_get',
+      'manifest_workflow_runs',
+      'manifest_workflow_update',
+      'manifest_workflow_reset',
+      'manifest_workflow_test',
+      'manifest_workflow_review_list',
+      'manifest_guardrail_list',
+      'manifest_guardrail_catalog',
+      'manifest_guardrail_connect',
+      'manifest_guardrail_update',
+      'manifest_guardrail_remove',
+      'manifest_guardrail_test',
+    ]) {
+      expect(server.tools).toContain(tool);
+    }
     expect(JSON.stringify(server.opts)).toContain('create, update, and delete');
+    expect(JSON.stringify(server.opts)).toContain('guardrails and decision models');
+    expect(JSON.stringify(server.opts)).toContain('once saved it always runs');
+    expect(JSON.stringify(server.opts)).toContain('never read, released or kept back from here');
+    // An answer held for a person is listed, and that is all: no tool reads or decides one.
+    expect(server.tools.filter((tool) => tool.includes('review'))).toEqual([
+      'manifest_workflow_review_list',
+    ]);
   });
 
   // A per-POST server can never push a list-changed notification, and the bit
@@ -63,6 +86,14 @@ describe('buildMcpServer', () => {
     } satisfies McpOperator) as unknown as FakeServer;
     expect(server.tools).toContain('manifest_agent_list');
     expect(server.tools).not.toContain('manifest_agent_create');
+    expect(server.tools).toContain('manifest_workflow_get');
+    expect(server.tools).toContain('manifest_guardrail_catalog');
+    expect(server.tools).toContain('manifest_workflow_review_list');
+    for (const tool of server.tools) {
+      expect(tool).not.toMatch(
+        /^manifest_(workflow|guardrail)_(update|reset|test|connect|remove)$/,
+      );
+    }
     expect(JSON.stringify(server.opts)).toContain('read-only');
   });
 });

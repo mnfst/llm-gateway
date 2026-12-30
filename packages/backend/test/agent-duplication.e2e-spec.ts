@@ -69,9 +69,7 @@ describe('Agent Duplication (e2e)', () => {
         model: 'anthropic/claude-opus-4-6',
       },
       auto_assigned_route: null,
-      fallback_routes: [
-        { provider: 'openai', authType: 'api_key', model: 'openai/gpt-4o-mini' },
-      ],
+      fallback_routes: [{ provider: 'openai', authType: 'api_key', model: 'openai/gpt-4o-mini' }],
       updated_at: now,
     });
     await ds.getRepository(SpecificityAssignment).insert({
@@ -133,6 +131,7 @@ describe('Agent Duplication (e2e)', () => {
       headerTiers: 1,
       modelParams: 1,
       tags: 0,
+      workflow: 0,
     });
     expect(res.body.suggested_name).toBe('test-agent-copy');
   });
@@ -161,6 +160,7 @@ describe('Agent Duplication (e2e)', () => {
       headerTiers: 1,
       modelParams: 1,
       tags: 0,
+      workflow: 0,
     });
 
     const newAgent = await ds.getRepository(Agent).findOne({

@@ -46,6 +46,7 @@ export const ENCRYPTED_COLUMNS: ReadonlyArray<EncryptedColumn> = [
   { table: 'tenant_providers', idColumn: 'id', column: 'api_key_encrypted' },
   { table: 'agent_api_keys', idColumn: 'id', column: 'key' },
   { table: 'email_provider_configs', idColumn: 'id', column: 'api_key_encrypted' },
+  { table: 'guardrail_connections', idColumn: 'id', column: 'api_key_encrypted' },
 ];
 
 interface EncryptedRow {

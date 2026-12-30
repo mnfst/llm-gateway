@@ -1,5 +1,6 @@
 import { SHARED_PROVIDER_BY_ID_OR_ALIAS, TIER_LABELS } from 'manifest-shared';
 import type { RoutedModelDeprecation } from './api/model-deprecations.js';
+import { keyLegacyRoutingPath, keyRoutingPath } from './key-paths.js';
 import { daysPhrase, formatShortDay } from './model-deprecation-copy.js';
 import { SPECIFICITY_STAGES } from './providers.js';
 
@@ -7,7 +8,7 @@ import { SPECIFICITY_STAGES } from './providers.js';
 export interface DeprecationNotification {
   /** Read-state key: key, provider, model and level, so a new level reads as new. */
   key: string;
-  /** The key's routing page. */
+  /** Where the model is changed: the key's Routing tab, or its former page for a retired tier. */
   href: string;
   model: string;
   /** What follows the model name, starting with a space. */
@@ -56,6 +57,17 @@ function usagePhrase(entry: RoutedModelDeprecation, otherPlaces: number): string
   return `It is ${role} of ${where}, and is used in ${more}.`;
 }
 
+/**
+ * Where the model of an entry is changed. The default route and the custom
+ * tiers are on the Routing tab; the complexity and task tiers, which are being
+ * retired, are only on the former Routing page.
+ */
+function placeHref(entry: RoutedModelDeprecation): string {
+  const retiredPlace =
+    entry.where === 'specificity' || (entry.where === 'tier' && entry.where_name !== 'default');
+  return retiredPlace ? keyLegacyRoutingPath(entry.agent) : keyRoutingPath(entry.agent);
+}
+
 /** Retired first, then the closest shutdown. */
 function urgency(entry: RoutedModelDeprecation): number {
   if (entry.level === 'retired') return -1;
@@ -86,7 +98,7 @@ export function buildDeprecationNotifications(
     .sort(([, a], [, b]) => urgency(a.lead) - urgency(b.lead))
     .map(([key, { lead, places }]) => ({
       key,
-      href: `/keys/${encodeURIComponent(lead.agent)}/routing`,
+      href: placeHref(lead),
       model: lead.model,
       text: ` ${statusPhrase(lead)}. ${usagePhrase(lead, places - 1)}`,
     }));

@@ -57,6 +57,8 @@ A successful Request has `requests.status = 'success'`. A successful newly writt
 
 When a Request with at least one Attempt succeeds, its Last Attempt must also be successful. A failed Request may have no Attempt at all, and `requests.status` remains authoritative if a Request-level failure happens outside the provider call.
 
+The reverse does not hold: a failed Request can end on a successful Attempt. When a step of the key's workflow stops the model's answer, or holds it for a person, the provider did answer and was paid, so the Attempt stays `success`, while the caller got the step's message, so the Request is `failed` with `error_code = 'M205'` and origin `policy`. Provider metrics count that Attempt as a success.
+
 ### Last Attempt
 
 The Last Attempt is the final Provider Attempt within a Request: the Attempt with the highest `attempt_number`. For a completed Request, it is also the Attempt that concluded the Request: the successful Attempt when the Request succeeded, otherwise the terminal non-superseded failure. A zero-attempt Request has no Last Attempt.
@@ -179,6 +181,7 @@ Only `retry_succeeded` means the Request was recovered by Autofix.
 | Primary Attempt fails, Autofix retry succeeds |                1 |                2 | `success`      | `failed`, `success`           | Autofix |
 | Autofix retry fails, fallback succeeds        |                1 |                3 | `success`      | `failed`, `failed`, `success` | Fallback |
 | Every Provider Attempt fails                   |                1 |                N | `failed`       | `failed` × N                  | None     |
+| A workflow step stops or holds the answer      |                1 |                1 | `failed`       | `success`                     | None     |
 
 The Counted Requests and Counted Attempts columns show how many rows the completed dashboard metrics count for each scenario; pending rows are excluded.
 

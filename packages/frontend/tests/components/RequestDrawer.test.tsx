@@ -1,10 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGetMessageDetails = vi.fn();
 
 vi.mock('../../src/services/api/messages.js', () => ({
   getMessageDetails: (...args: unknown[]) => mockGetMessageDetails(...args),
+}));
+
+const mockGetWorkflowRun = vi.fn();
+vi.mock('../../src/services/api/workflow.js', () => ({
+  getWorkflowRunOfRequest: (...args: unknown[]) => mockGetWorkflowRun(...args),
 }));
 
 vi.mock('../../src/components/ProviderIcon.jsx', () => ({
@@ -105,6 +110,157 @@ const fullMessage = {
 };
 
 describe('RequestDrawer', () => {
+  beforeEach(() => {
+    mockGetWorkflowRun.mockReset();
+    mockGetWorkflowRun.mockResolvedValue(null);
+  });
+
+  it('shows the steps of the workflow the request went through', async () => {
+    mockGetMessageDetails.mockResolvedValue({ message: fullMessage });
+    mockGetWorkflowRun.mockResolvedValue({
+      result: {
+        steps: [
+          {
+            nodeId: 'request',
+            type: 'start',
+            label: 'Request',
+            phase: 'request',
+            output: 'next',
+            detail: {},
+            durationMs: 0,
+          },
+          {
+            nodeId: 'mask',
+            type: 'guard',
+            label: 'Mask personal data',
+            phase: 'request',
+            output: 'next',
+            detail: { guardrail: 'presidio', flagged: true, found: 2, action: 'mask' },
+            durationMs: 4,
+          },
+          {
+            // A step kept from a version that had another kind of step.
+            nodeId: 'check',
+            type: 'classifier',
+            label: 'Off-limits topic?',
+            phase: 'request',
+            output: 'no',
+            detail: { failed: 'timeout' },
+            durationMs: 900,
+          },
+          {
+            nodeId: 'stop',
+            type: 'block',
+            label: 'Block',
+            phase: 'request',
+            output: null,
+            detail: {},
+            durationMs: 0,
+          },
+          {
+            nodeId: 'restore',
+            type: 'restore',
+            label: 'Restore data',
+            phase: 'response',
+            output: 'next',
+            detail: { restored: 2 },
+            durationMs: 0,
+          },
+        ],
+        outcome: 'blocked',
+        usage: { calls: 1, inputTokens: 10, outputTokens: 2, costUsd: 0.00002 },
+        durationMs: 1200,
+        error: null,
+      },
+    });
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+
+    const list = await waitFor(() => screen.getByTestId('drawer-workflow-steps'));
+    expect(mockGetWorkflowRun).toHaveBeenCalledWith(fullMessage.id);
+    const rows = Array.from(list.querySelectorAll('.wf-steps__row'));
+    const cell = (row: Element, name: string) =>
+      row.querySelector(`.wf-steps__${name}`)?.textContent ?? '';
+    expect(rows.map((row) => cell(row, 'name'))).toEqual([
+      'Request',
+      'Mask personal data',
+      'Off-limits topic?',
+      'Block',
+      'Restore data',
+    ]);
+    expect(rows.map((row) => cell(row, 'stage'))).toEqual([
+      'Before the model',
+      '',
+      '',
+      '',
+      'After the model',
+    ]);
+    expect(cell(rows[1], 'kind')).toBe('Guardrail · Presidio');
+    expect(cell(rows[1], 'outcome')).toBe('2 masked');
+    expect(cell(rows[2], 'outcome')).toBe('no');
+    expect(rows[2].classList.contains('wf-steps__row--warn')).toBe(true);
+    expect(rows[3].classList.contains('wf-steps__row--blocked')).toBe(true);
+    expect(cell(rows[4], 'outcome')).toBe('2 restored');
+    expect(cell(rows[2], 'time')).toBe('900 ms');
+    expect(list.querySelector('.wf-steps__meta')?.textContent).toBe(
+      '5 steps · steps $0.00002 · 1.2 s in steps',
+    );
+    expect(list.querySelector('.wf-steps__error')).toBeNull();
+  });
+
+  it('names the guardrail and the route of a step, and shows why a run failed', async () => {
+    mockGetMessageDetails.mockResolvedValue({ message: fullMessage });
+    const step = (over: Record<string, unknown>) => ({
+      nodeId: 'n',
+      label: '',
+      phase: 'request',
+      output: 'next',
+      durationMs: 1200,
+      detail: {},
+      ...over,
+    });
+    mockGetWorkflowRun.mockResolvedValue({
+      result: {
+        steps: [
+          step({
+            type: 'guard',
+            label: 'Llama Guard',
+            detail: { guardrail: 'llama_guard', flagged: false, costUsd: 0.0004 },
+          }),
+          step({ type: 'inference', detail: { source: 'routing', tier: null } }),
+          // A route that is gone keeps its id: a run stores no name.
+          step({ type: 'inference', detail: { source: 'tier', tier: 'tier-gone' } }),
+        ],
+        outcome: 'error',
+        usage: { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
+        durationMs: 5,
+        error: 'The workflow did not reach a model.',
+      },
+    });
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+
+    const list = await waitFor(() => screen.getByTestId('drawer-workflow-steps'));
+    const rows = Array.from(list.querySelectorAll('.wf-steps__row'));
+    expect(rows[0].querySelector('.wf-steps__kind')?.textContent).toBe('Guardrail · Llama Guard');
+    expect(rows[0].querySelector('.wf-steps__outcome')?.textContent).toBe('nothing flagged');
+    expect(rows[0].querySelector('.wf-steps__time')?.textContent).toBe('$0.00040 · 1.2 s');
+    expect(rows[1].querySelector('.wf-steps__outcome')?.textContent).toBe('Default route');
+    expect(rows[2].querySelector('.wf-steps__outcome')?.textContent).toBe('tier-gone');
+    expect(rows[1].querySelector('.wf-steps__stage')?.textContent).toBe('Model');
+    expect(list.querySelector('.wf-steps__meta')?.textContent).toBe('3 steps · 5 ms in steps');
+    expect(list.querySelector('.wf-steps__error')?.textContent).toBe(
+      'The workflow did not reach a model.',
+    );
+  });
+
+  it('shows no workflow steps when the request went through none, or the lookup fails', async () => {
+    mockGetMessageDetails.mockResolvedValue({ message: fullMessage });
+    mockGetWorkflowRun.mockRejectedValue(new Error('offline'));
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+
+    await waitFor(() => expect(mockGetWorkflowRun).toHaveBeenCalled());
+    expect(screen.queryByTestId('drawer-workflow-steps')).toBeNull();
+  });
+
   it('renders request attempts, metadata, tabs, and close interactions', async () => {
     mockGetMessageDetails.mockResolvedValue({ message: fullMessage });
     const onClose = vi.fn();

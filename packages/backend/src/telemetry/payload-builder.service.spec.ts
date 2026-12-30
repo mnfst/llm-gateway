@@ -6,8 +6,9 @@ import { AgentMessage } from '../entities/agent-message.entity';
 import { ManifestRequest } from '../entities/request.entity';
 import { DepthAggregatesService } from './depth-aggregates.service';
 import type { BucketRow } from './buckets';
-import type { TelemetryDepthFields } from './dto/telemetry-payload';
+import type { TelemetryDepthFields, TelemetryWorkflowFields } from './dto/telemetry-payload';
 import { PayloadBuilderService } from './payload-builder.service';
+import { WorkflowAggregatesService } from './workflow-aggregates.service';
 
 interface ProviderRow {
   provider: string | null;
@@ -62,6 +63,8 @@ interface MockData {
   mcpQueryError: Error | undefined;
   /** What the depth service returns: the whole group, or `{}` when it failed. */
   depth: TelemetryDepthFields | Record<string, never>;
+  /** What the workflow service returns: the whole group, or `{}` when it failed. */
+  workflows: TelemetryWorkflowFields | Record<string, never>;
 }
 
 function defaultData(): MockData {
@@ -79,6 +82,7 @@ function defaultData(): MockData {
     mcpNames: [],
     mcpQueryError: undefined,
     depth: {},
+    workflows: {},
   };
 }
 
@@ -158,6 +162,7 @@ async function makeServiceWithRepo(partial: Partial<MockData>): Promise<MakeServ
       { provide: getRepositoryToken(ManifestRequest), useValue: requestsRepo },
       { provide: getRepositoryToken(ApiKey), useValue: apiKeysRepo },
       { provide: DepthAggregatesService, useValue: { build: async () => data.depth } },
+      { provide: WorkflowAggregatesService, useValue: { build: async () => data.workflows } },
     ],
   }).compile();
 
@@ -208,6 +213,41 @@ describe('PayloadBuilderService', () => {
     expect(payload).not.toHaveProperty('deployment');
     expect(payload).not.toHaveProperty('features_in_use');
     expect(payload.schema_version).toBe(1);
+  });
+
+  it('adds the workflow fields to the report, and leaves them out when they could not be built', async () => {
+    const workflows: TelemetryWorkflowFields = {
+      workflows_saved: 2,
+      workflows_enabled: 1,
+      workflows_by_trait: { guard_before: 1 },
+      workflows_by_service: { presidio: 1 },
+      workflows_by_decision_model: {},
+      guardrail_connections_by_service: { presidio: 1 },
+      workflow_requests_24h: 40,
+      workflow_runs_24h: 40,
+      workflow_runs_by_outcome: { model: 38, blocked: 2 },
+      workflow_runs_masked_24h: 12,
+      workflow_runs_with_files_24h: 3,
+      workflow_runs_files_blocked_24h: 1,
+      workflow_step_calls: { presidio: 40 },
+      workflow_step_failures: {},
+      workflow_step_ms_p50: { presidio: 30 },
+      workflow_step_ms_p95: { presidio: 300 },
+      workflow_decision_calls_by_model: {},
+      workflow_step_verdicts: { 'presidio:flagged': 12, 'presidio:clean': 27 },
+      workflow_decision_verdicts_by_model: {},
+      workflow_reviews_24h: {},
+      workflow_reviews_pending: 0,
+      workflow_ms_p50: 31,
+      workflow_ms_p95: 310,
+    };
+
+    const sent = await (await makeService({ workflows })).build('inst', '1.0.0');
+    const without = await (await makeService({ workflows: {} })).build('inst', '1.0.0');
+
+    expect(sent).toMatchObject(workflows);
+    expect(without).not.toHaveProperty('workflows_saved');
+    expect(without.schema_version).toBe(1);
   });
 
   it('aggregates message counts and token totals across the 24h window', async () => {

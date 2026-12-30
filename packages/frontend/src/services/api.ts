@@ -12,6 +12,9 @@ export * from './api/free-models.js';
 export * from './api/model-params.js';
 export * from './api/playground.js';
 export * from './api/version.js';
+export * from './api/workflow.js';
+export * from './api/workflow-reviews.js';
+export * from './api/guardrails.js';
 export {
   getProviders as getGlobalProviders,
   getProviderUsage as getGlobalProviderUsage,

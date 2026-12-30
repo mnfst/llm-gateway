@@ -9,6 +9,7 @@ import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.enti
 import { TierAssignment } from '../../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
 import { HeaderTier } from '../../entities/header-tier.entity';
+import { AgentWorkflow } from '../../entities/agent-workflow.entity';
 import { hashKey, keyPrefix } from '../../common/utils/hash.util';
 import { encrypt, getEncryptionSecret } from '../../common/utils/crypto.util';
 import { sqlNow } from '../../common/utils/postgres-sql';
@@ -23,6 +24,7 @@ import {
   copyModelParams,
   copySpecificity,
   copyTierAssignments,
+  copyWorkflow,
   findCopyableModelParams,
 } from './agent-duplication-copies';
 
@@ -32,6 +34,8 @@ export interface DuplicateAgentSummary {
   specificityAssignments: number;
   headerTiers: number;
   modelParams: number;
+  /** 1 when the key has a saved workflow: the copy gets its steps, and runs them too. */
+  workflow: number;
   /** The key's tags: the copy's requests count against the same tag limits. */
   tags: number;
 }
@@ -81,19 +85,23 @@ export class AgentDuplicationService {
     const source = await this.findOwnedAgent(tenantId, sourceName);
     if (!source) throw new NotFoundException(`Key "${sourceName}" not found`);
 
-    const [providers, tierAssignments, specificityAssignments, headerTiers] = await Promise.all([
-      // Providers (including custom providers) are tenant-global; access is the
-      // agent_enabled_providers row, so the copyable unit is the enabled-provider count,
-      // not the credential rows.
-      this.dataSource.getRepository(AgentEnabledProvider).count({ where: { agent_id: source.id } }),
-      this.dataSource.getRepository(TierAssignment).count({ where: { agent_id: source.id } }),
-      this.dataSource
-        .getRepository(SpecificityAssignment)
-        .count({ where: { agent_id: source.id } }),
-      this.dataSource
-        .getRepository(HeaderTier)
-        .find({ where: { agent_id: source.id }, select: { id: true } }),
-    ]);
+    const [providers, tierAssignments, specificityAssignments, headerTiers, workflow] =
+      await Promise.all([
+        // Providers (including custom providers) are tenant-global; access is the
+        // agent_enabled_providers row, so the copyable unit is the enabled-provider count,
+        // not the credential rows.
+        this.dataSource
+          .getRepository(AgentEnabledProvider)
+          .count({ where: { agent_id: source.id } }),
+        this.dataSource.getRepository(TierAssignment).count({ where: { agent_id: source.id } }),
+        this.dataSource
+          .getRepository(SpecificityAssignment)
+          .count({ where: { agent_id: source.id } }),
+        this.dataSource
+          .getRepository(HeaderTier)
+          .find({ where: { agent_id: source.id }, select: { id: true } }),
+        this.dataSource.getRepository(AgentWorkflow).count({ where: { agent_id: source.id } }),
+      ]);
     const modelParams = await findCopyableModelParams(
       this.dataSource,
       source.id,
@@ -106,6 +114,7 @@ export class AgentDuplicationService {
       specificityAssignments,
       headerTiers: headerTiers.length,
       modelParams: modelParams.length,
+      workflow,
       tags: Object.keys(source.tags ?? {}).length,
     };
   }
@@ -158,12 +167,14 @@ export class AgentDuplicationService {
       const specificityAssignments = await copySpecificity(manager, source.id, newAgentId, now);
       const headerTierIds = await copyHeaderTiers(manager, source.id, newAgentId, now);
       const modelParams = await copyModelParams(manager, source.id, newAgentId, now, headerTierIds);
+      const workflow = await copyWorkflow(manager, source.id, newAgentId, headerTierIds);
       return {
         providers,
         tierAssignments,
         specificityAssignments,
         headerTiers: headerTierIds.size,
         modelParams,
+        workflow,
         tags: Object.keys(tags).length,
       };
     });

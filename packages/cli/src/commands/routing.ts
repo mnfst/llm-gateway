@@ -12,6 +12,11 @@ const URL_ONLY = { strings: ['url'] } as const;
  * the DEFAULT route (one model + fallbacks) and CUSTOM header-triggered
  * tiers. The deprecated complexity tiers (simple/standard/complex/reasoning)
  * are deliberately absent.
+ *
+ * A custom tier is a branch of the key's routing workflow (`mnfst workflow`).
+ * The same header-tier API keeps a saved workflow in step: creating a tier
+ * adds its branch (409 when it cannot be placed, passed through as is) and
+ * deleting one removes it. A key without a saved workflow is served as before.
  */
 
 function agentPath(agent: string, suffix: string): string {
@@ -143,7 +148,8 @@ export const routingCustom = {
   /**
    * Create a custom tier and route it in one command. The tier triggers on
    * `<header-key>: <header-value>` (defaults: x-manifest-tier: <name>), so a
-   * caller opts in per request with a single header.
+   * caller opts in per request with a single header. On a key with a saved
+   * workflow the server adds the branch that checks that header.
    *
    * Models are validated against the agent's discovered set — the same gate
    * `agent configure` applies, so the two ways of writing a route cannot

@@ -406,6 +406,11 @@ h6 {
   color: hsl(var(--muted-foreground));
 }
 
+/* A status of several words (a request its workflow stopped) stays on one line. */
+.status-badge--nowrap {
+  white-space: nowrap;
+}
+
 .free-tag {
   display: inline-flex;
   align-items: center;

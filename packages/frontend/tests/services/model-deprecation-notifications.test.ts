@@ -3,14 +3,31 @@ import { buildDeprecationNotifications } from '../../src/services/model-deprecat
 import { routed } from './model-deprecation-fixtures.js';
 
 describe('buildDeprecationNotifications', () => {
-  it('describes an imminent primary model and links to the key routing page', () => {
+  it('describes an imminent primary model and links to where the model is changed', () => {
     expect(buildDeprecationNotifications([routed({ agent: 'my agent' })])).toEqual([
       {
         key: 'deprecation|my agent|openai|gpt-4o-mini-tts|imminent',
-        href: '/keys/my%20agent/routing',
+        // A complexity tier is only on the former Routing page.
+        href: '/keys/my%20agent/routing/legacy',
         model: 'gpt-4o-mini-tts',
         text: " retires in 12 days. It is the primary model of Alpha's Standard tier.",
       },
+    ]);
+  });
+
+  it('links the default route and the custom tiers to the Routing tab, the rest to the former page', () => {
+    const hrefs = buildDeprecationNotifications([
+      routed({ model: 'm1', where_name: 'default', days_until_shutdown: 1 }),
+      routed({ model: 'm2', where: 'header', where_name: 'Premium', days_until_shutdown: 2 }),
+      routed({ model: 'm3', where: 'specificity', where_name: 'coding', days_until_shutdown: 3 }),
+      routed({ model: 'm4', where_name: 'simple', days_until_shutdown: 4 }),
+    ]).map((item) => item.href);
+
+    expect(hrefs).toEqual([
+      '/keys/alpha/routing',
+      '/keys/alpha/routing',
+      '/keys/alpha/routing/legacy',
+      '/keys/alpha/routing/legacy',
     ]);
   });
 

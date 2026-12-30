@@ -6,12 +6,21 @@ import {
   sqlNow,
   sqlSanitizeCost,
   sqlUtcTimestamp,
+  SQL_UTC_NOW,
   storageTimeZone,
   toSqlTimestamp,
   toLocalSqlTimestamp,
+  utcNow,
 } from './postgres-sql';
 
 describe('postgres-sql', () => {
+  describe('utcNow', () => {
+    it('is SQL that reads the clock of the database in UTC, whatever the session timezone', () => {
+      expect(utcNow()).toBe(SQL_UTC_NOW);
+      expect(SQL_UTC_NOW).toBe("(NOW() AT TIME ZONE 'UTC')");
+    });
+  });
+
   describe('computeCutoff', () => {
     const FIXED_NOW = new Date('2026-04-20T12:00:00').getTime();
 

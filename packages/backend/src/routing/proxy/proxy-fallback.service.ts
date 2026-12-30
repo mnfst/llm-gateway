@@ -604,6 +604,13 @@ export class ProxyFallbackService {
     };
   }
 
+  /** Credentials of one route, for a caller that forwards outside the fallback chain. */
+  resolveCredentialsForRoute(
+    args: Parameters<typeof resolveRouteCredentials>[1],
+  ): ReturnType<typeof resolveRouteCredentials> {
+    return resolveRouteCredentials(this.routeCredentialDeps(), args);
+  }
+
   async tryForwardToProvider(opts: ForwardProviderOptions): Promise<ForwardResult> {
     const cooldown = this.getActiveRateLimitCooldown(opts);
     if (cooldown) {

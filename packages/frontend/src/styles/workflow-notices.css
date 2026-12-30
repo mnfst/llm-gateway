@@ -1,0 +1,77 @@
+/* ── Workflow page: what a change took away, and what is worth a look ─────────────────────────── */
+
+/* ── Undo: on the canvas, above the flow ── */
+.wf-undo {
+  position: absolute;
+  top: 14px;
+  left: calc((100% - var(--wf-inset-right, 0px)) / 2);
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, calc(100% - var(--wf-inset-right, 0px) - 120px));
+  padding: 8px 8px 8px 14px;
+  transform: translateX(-50%);
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--card));
+  box-shadow: var(--shadow-md);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  animation: wf-rise 180ms ease-out;
+}
+
+.wf-undo__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.wf-undo .btn {
+  flex-shrink: 0;
+}
+
+/* ── "To finish": the lines it folds away ── */
+.wf-issues__more {
+  padding: 0;
+  border: none;
+  background: none;
+  color: hsl(var(--foreground));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wf-issues__item:focus-visible,
+.wf-issues__more:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ── "Worth a look": nothing to fix, so no amber ── */
+.wf-issues--note {
+  border-color: hsl(var(--border));
+  background: hsl(var(--muted) / 0.6);
+}
+
+.wf-issues--note > svg {
+  color: hsl(var(--muted-foreground));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-undo {
+    animation: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .wf-undo {
+    top: 56px;
+    left: 50%;
+    width: calc(100% - 28px);
+    max-width: none;
+  }
+}

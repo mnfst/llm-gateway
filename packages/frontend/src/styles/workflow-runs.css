@@ -1,0 +1,165 @@
+/* ── Workflow page: recent requests ─────────────────────────── */
+
+/* ── Recent requests: the table of the Requests log (.panel, .data-table) ── */
+.wf-runs {
+  margin-top: var(--gap-lg);
+}
+
+.wf-runs__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  margin-bottom: var(--gap-lg);
+}
+
+.wf-runs__title {
+  margin: 0;
+}
+
+.wf-runs__empty {
+  margin: 0;
+  padding: var(--gap-xl) var(--gap-lg);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.wf-runs__table th.wf-runs__num,
+.wf-run__duration {
+  text-align: right;
+}
+
+.wf-run__status,
+.wf-run__time,
+.wf-run__duration {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.wf-run__time,
+.wf-run__duration {
+  color: hsl(var(--muted-foreground));
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+/* Every other column is as narrow as its content, so the steps get the rest. */
+.wf-run__step {
+  max-width: 360px;
+}
+
+.wf-run__model {
+  width: 1%;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+.wf-run__model-name {
+  display: block;
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-run:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
+
+/* Held for a person: the amber of .model-deprecation-tag--warning, text in the
+ * foreground colour because amber on amber is hard to read at this size. */
+.status-badge--warning {
+  background: hsl(var(--chart-5) / 0.15);
+  color: hsl(var(--foreground));
+}
+
+.wf-run__step--warn {
+  border-color: hsl(var(--chart-5) / 0.5);
+  background: hsl(var(--chart-5) / 0.15);
+}
+
+.wf-run__step--blocked {
+  border-color: hsl(var(--destructive) / 0.3);
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
+}
+
+/* ── Filter, more, and the way to every request ── */
+.wf-runs__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--gap-sm);
+}
+
+.wf-runs__actions .wf-segmented__option {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.wf-runs__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  margin-top: var(--gap-md);
+}
+
+.wf-runs__footer > :only-child {
+  margin-left: auto;
+}
+
+.wf-runs__all {
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.wf-runs__all:hover {
+  color: hsl(var(--primary));
+}
+
+/* ── A selected request: its steps, under its row ── */
+.wf-run-detail > td {
+  padding: var(--gap-md) var(--gap-lg) var(--gap-lg);
+  background: hsl(var(--muted) / 0.4);
+  white-space: normal;
+}
+
+.wf-run-detail .wf-steps {
+  margin-top: 0;
+}
+
+.wf-run-detail__note {
+  margin: 0 0 var(--gap-md);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.wf-run-detail__open {
+  margin-top: var(--gap-md);
+}
+
+@media (max-width: 767px) {
+  .wf-runs__header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .wf-runs__actions {
+    justify-content: flex-start;
+  }
+
+  /* The table scrolls sideways on a phone: the steps of a request stay in view, at its width. */
+  .wf-run-detail__body {
+    position: sticky;
+    left: var(--gap-lg);
+    max-width: calc(100vw - 112px);
+  }
+}

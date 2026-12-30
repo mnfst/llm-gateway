@@ -1,0 +1,102 @@
+/* ── Workflow canvas: menus and dialogs ─────────────────────────── */
+
+/* ── Add-step menu ── */
+.wf-menu {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  width: 288px;
+  /* Never taller than the canvas: a long menu scrolls. */
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 14px;
+  background: hsl(var(--popover));
+  box-shadow: var(--shadow-lg);
+  cursor: default;
+  animation: fadeInUp 140ms ease-out;
+}
+
+.wf-menu__heading {
+  padding: 6px 8px 4px;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wf-menu__heading--divided {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.wf-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: hsl(var(--foreground));
+  font-family: var(--font-family);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-menu__item:hover,
+.wf-menu__item:focus-visible {
+  background: hsl(var(--accent));
+  outline: none;
+}
+
+.wf-menu__tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.wf-menu__tile--inference,
+.wf-menu__tile--link {
+  background: hsl(var(--success) / 0.14);
+  color: hsl(var(--bar-input));
+}
+
+.wf-menu__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wf-menu__title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.wf-menu__hint {
+  overflow: hidden;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-menu__note {
+  margin: 0;
+  padding: 6px 8px;
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+}
+
+.wf-menu__divider {
+  height: 1px;
+  margin: 6px 0;
+  background: hsl(var(--border));
+}

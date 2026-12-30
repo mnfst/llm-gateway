@@ -1,0 +1,250 @@
+/*
+ * Guardrails (/guardrails) and Decision models (/decision-models): the
+ * connections of the account, then the services that can be connected, laid
+ * out like the provider pages. The chips are `.tag-chip` (tags.css), the
+ * connections are in guardrail-connections.css and the dialogs in
+ * guardrail-dialogs.css, which their shell imports. Imported by
+ * GuardrailServicesPage only.
+ */
+@import './guardrail-connections.css';
+
+/* The header of a provider page: no rule under it. */
+.guardrails-header {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.guardrails-section {
+  margin-top: var(--gap-xl);
+}
+
+.guardrails-section__title {
+  margin: 0 0 12px;
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-base);
+  font-weight: 600;
+}
+
+/* A title with its one-line description: the description takes the gap. */
+.guardrails-section .guardrails-section__title {
+  margin-bottom: 0;
+}
+
+.guardrails-section__desc {
+  margin: var(--gap-xs) 0 12px;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+}
+
+/* ── Logo ────────────────────────────────────────── */
+.guardrail-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: hsl(var(--foreground));
+}
+
+.guardrail-mark img {
+  display: block;
+  object-fit: contain;
+}
+
+/* A service without a logo: the tile of a provider without one. */
+.guardrail-mark__letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--radius) - 4px);
+  color: white;
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+}
+
+.guardrail-mark--lg .guardrail-mark__letter {
+  font-size: var(--font-size-xs);
+}
+
+/* ── Catalogue ───────────────────────────────────── */
+.guardrails-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--gap-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guardrail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 0;
+  padding: var(--gap-md);
+}
+
+.guardrail-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.guardrail-card__identity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.guardrail-card__name {
+  margin: 0;
+  overflow: hidden;
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guardrail-card__vendor {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+}
+
+.guardrail-card__hosting {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.guardrail-card__tagline {
+  margin: 0;
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.guardrail-card .tag-chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The other categories a service serves, after the one it is listed under. */
+.guardrail-card__also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+}
+
+.guardrail-card__also ul {
+  display: contents;
+  list-style: none;
+}
+
+/* The outlined tag the provider pages put next to a custom provider. */
+.guardrail-tag {
+  display: inline-flex;
+  padding: 1px 6px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-sm);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+/* ── Models of a service ─────────────────────────── */
+.guardrail-models {
+  font-size: var(--font-size-xs);
+}
+
+.guardrail-models__summary {
+  width: fit-content;
+  color: hsl(var(--muted-foreground));
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.guardrail-models__summary:hover {
+  color: hsl(var(--foreground));
+}
+
+.guardrail-models__summary:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* An open list scrolls in its card, so the cards next to it keep their height. */
+.guardrail-models__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  margin: var(--gap-sm) 0 0;
+  overflow-y: auto;
+}
+
+.guardrail-models__lab dt {
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+
+.guardrail-models__lab dd {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  line-height: 1.45;
+}
+
+/* ── Foot of a card ──────────────────────────────── */
+.guardrail-card__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* The buttons of a row of cards line up whatever the length of their text. */
+  margin-top: auto;
+}
+
+.guardrail-card__connected {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  color: hsl(var(--success));
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.guardrail-card__docs {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.guardrail-card__docs:hover {
+  color: hsl(var(--foreground));
+}
+
+.guardrail-card__docs:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.guardrail-card__foot .btn {
+  margin-left: auto;
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .guardrails-grid {
+    grid-template-columns: 1fr;
+  }
+}

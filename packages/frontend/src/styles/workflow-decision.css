@@ -1,0 +1,83 @@
+/* ── Decision step: its form, its tiles, and a run held for review ── */
+
+.wf-inspector__tile--decision,
+.wf-menu__tile--decision {
+  border-color: transparent;
+  background: hsl(var(--surface-tint));
+  color: hsl(var(--primary));
+}
+
+/* The name of an option or of a branch can be long: its label stays between two steps. */
+.wf-edge-label {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wf-thresholds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-lg);
+}
+
+.wf-threshold {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wf-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.wf-choice__name {
+  font-family: var(--font-mono);
+}
+
+.wf-choice__problem {
+  grid-column: 1 / -1;
+  color: hsl(var(--destructive));
+}
+
+/* The combobox of the model, sized like the other fields of the panel. */
+.wf-inspector .header-combo__input {
+  height: 46px;
+}
+
+/* A request, or an answer, held until a person has looked: the warning tone. */
+.wf-node--traced.wf-node--held,
+.wf-node--traced.wf-node--held:hover {
+  border-color: hsl(var(--warning));
+  box-shadow:
+    0 0 0 3px hsl(var(--warning) / 0.22),
+    var(--shadow-sm);
+}
+
+.wf-test__result--review,
+.wf-preview__text--review {
+  background: hsl(var(--warning) / 0.16);
+}
+
+.wf-test__result--review .wf-test__arrow {
+  color: hsl(var(--warning));
+}
+
+/* Who answers and what is asked: the summary of a Decision step takes two lines. */
+.wf-node--decision .wf-node__summary {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

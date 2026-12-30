@@ -69,6 +69,8 @@ import { openAiModelId, subscriptionOpenAiModelId } from './openai-model-id';
 import { openAiModelCapabilities, type OpenAiModelCapabilities } from './openai-model-capabilities';
 import { contextLengthFloor, memoizedContextWindow } from './model-context-length';
 import { AutoRouteCandidatesService } from './auto-route-candidates.service';
+import { WorkflowRuntimeService, type WorkflowExecution } from './workflow-runtime.service';
+import { attachWorkflowToResponse, withheldAnswer } from './workflow-response-hook';
 import { PlanService } from '../../billing/plan.service';
 import { StreamFailure } from './stream-protocol';
 import { AgentRecordingConfigService } from '../../common/services/agent-recording-config.service';
@@ -149,6 +151,8 @@ export class ProxyController {
     private readonly recordingConfig?: AgentRecordingConfigService,
     @Optional()
     private readonly attemptRecording?: AttemptRecordingService,
+    // Not @Optional: a gateway that cannot run workflows must not start and serve around them.
+    private readonly workflowRuntime?: WorkflowRuntimeService,
   ) {}
 
   @Get('models')
@@ -265,6 +269,7 @@ export class ProxyController {
     let headersSent = false;
     let slotAcquired = false;
     let currentMeta: RoutingMeta | undefined;
+    let workflow: WorkflowExecution | undefined;
     let recordingEnabled = false;
     let currentAttempt: ProviderAttemptRef | undefined;
     let currentAttemptStart: ProviderAttemptStart | undefined;
@@ -419,6 +424,12 @@ export class ProxyController {
           headers: req.headers,
           apiMode,
           startProviderAttempt,
+          requestId,
+          onWorkflow: (execution) => {
+            workflow = execution;
+            const runtime = this.workflowRuntime;
+            if (runtime) attachWorkflowToResponse(res, execution, runtime, apiMode);
+          },
         });
       currentMeta = meta;
 
@@ -536,6 +547,9 @@ export class ProxyController {
       }
 
       await forward.attempt?.finishRecording?.();
+      // An answer held for the steps placed after the model is on its way out
+      // by now: the request is recorded, and its slot freed, once they are done.
+      const withheld = await withheldAnswer(workflow);
 
       // A friendly stub (no provider key, no providers, usage limit) leaves the
       // proxy as an HTTP 200 assistant message, so it lands here — but it is a
@@ -571,6 +585,7 @@ export class ProxyController {
             (meta.fallbackFromModel ? (failedFallbacks?.length ?? 0) + 1 : 0),
           apiMode,
           fallbackAutofix,
+          withheld,
         );
       }
     } catch (err: unknown) {

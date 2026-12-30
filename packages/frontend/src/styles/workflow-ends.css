@@ -1,0 +1,72 @@
+/* ── Workflow canvas: open branches and the response ─────────────────────────── */
+
+.wf-add {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px dashed hsl(var(--foreground) / 0.25);
+  border-radius: 12px;
+  background: hsl(var(--card) / 0.7);
+  color: hsl(var(--muted-foreground));
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  animation: wf-pop 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.wf-add:hover,
+.wf-add:focus-visible {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.04);
+  color: hsl(var(--primary));
+  outline: none;
+}
+
+.wf-end {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px 24px 24px 12px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.wf-end--traced {
+  border-color: hsl(var(--success));
+  background: hsl(var(--success) / 0.14);
+  color: hsl(var(--bar-input));
+}
+
+.wf-route-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: white;
+  font-weight: 700;
+}
+
+/* ── Touch: no pointer hovers the canvas, so the "+" of a branch always shows ── */
+@media (hover: none) {
+  .wf-edge-add {
+    width: 28px;
+    height: 28px;
+    opacity: 1;
+  }
+}

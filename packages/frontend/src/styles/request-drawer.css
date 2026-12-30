@@ -1040,3 +1040,70 @@
 .dark .language-json .hljs-literal {
   color: hsl(340 75% 68%);
 }
+
+/* ── A request its key's workflow ended: what happened, and its review ── */
+.request-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--destructive) / 0.25);
+  border-radius: var(--radius);
+  background: hsl(var(--destructive) / 0.06);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.request-note__text,
+.request-note__review {
+  margin: 0;
+}
+
+.request-note__message {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.request-note__review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.request-note__held {
+  font-weight: 600;
+}
+
+/* The pills of the review inbox. The text of the amber one is in the
+   foreground colour: amber on amber is too pale at this size. */
+.request-note__state--warning {
+  background: hsl(var(--chart-5) / 0.2);
+  color: hsl(var(--foreground));
+}
+
+.request-note__state--ok {
+  background: hsl(var(--success) / 0.22);
+  color: hsl(var(--foreground));
+}
+
+.request-note__state--neutral {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.request-note__link {
+  width: fit-content;
+  color: hsl(var(--foreground));
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.request-note__link:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}

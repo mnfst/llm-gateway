@@ -144,6 +144,28 @@ describe('proxy-response-handler', () => {
 
       expect(headers).not.toHaveProperty('X-Manifest-Specificity');
     });
+
+    it('says what the workflow of the key did', () => {
+      const workflow = { path: 'request>mask>model', metadata: { team: 'ops' }, masked: 2 };
+      const headers = buildMetaHeaders({ ...makeMeta(), workflow });
+      expect(headers).toMatchObject({
+        'X-Manifest-Workflow-Path': 'request>mask>model',
+        'X-Manifest-Workflow-Masked': '2',
+        'x-manifest-metadata-team': 'ops',
+      });
+      expect(headers).not.toHaveProperty('X-Manifest-Workflow-Blocked-By');
+      expect(headers).not.toHaveProperty('X-Manifest-Workflow-Outcome');
+    });
+
+    it('names the step that stopped a request, and says when it waits for a review', () => {
+      const stopped = { path: 'request>risk', metadata: {}, masked: 0, blockedBy: 'blocked' };
+      const refused = buildMetaHeaders({ ...makeMeta(), workflow: stopped });
+      expect(refused['X-Manifest-Workflow-Blocked-By']).toBe('blocked');
+      expect(refused).not.toHaveProperty('X-Manifest-Workflow-Masked');
+      expect(refused).not.toHaveProperty('X-Manifest-Workflow-Outcome');
+      const held = buildMetaHeaders({ ...makeMeta(), workflow: { ...stopped, review: true } });
+      expect(held['X-Manifest-Workflow-Outcome']).toBe('review');
+    });
   });
 
   /* ── handleProviderError ── */

@@ -45,6 +45,10 @@ import { CacheInvalidation } from '../src/entities/cache-invalidation.entity';
 import { TenantTag } from '../src/entities/tenant-tag.entity';
 import { ListView } from '../src/entities/list-view.entity';
 import { PageLayout } from '../src/entities/page-layout.entity';
+import { AgentWorkflow } from '../src/entities/agent-workflow.entity';
+import { WorkflowRun } from '../src/entities/workflow-run.entity';
+import { WorkflowReview } from '../src/entities/workflow-review.entity';
+import { GuardrailConnection } from '../src/entities/guardrail-connection.entity';
 import { AuthModule } from '../src/auth/auth.module';
 import { HealthModule } from '../src/health/health.module';
 import { AnalyticsModule } from '../src/analytics/analytics.module';
@@ -100,6 +104,10 @@ const entities = [
   TenantTag,
   ListView,
   PageLayout,
+  AgentWorkflow,
+  WorkflowRun,
+  WorkflowReview,
+  GuardrailConnection,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 // Catalogs the backend downloads while it boots. No spec reads them, and

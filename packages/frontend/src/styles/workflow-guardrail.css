@@ -1,0 +1,67 @@
+/* ── Choice of a guardrail in a Guardrail step ── */
+.wf-guardrails {
+  display: grid;
+  gap: 6px;
+}
+
+.wf-guardrail {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-md, 8px);
+  background: hsl(var(--card));
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: hsl(var(--foreground));
+}
+
+.wf-guardrail:hover {
+  border-color: hsl(var(--foreground) / 0.35);
+}
+
+.wf-guardrail--on {
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 1px hsl(var(--primary));
+}
+
+.wf-guardrail__name {
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+
+.wf-guardrail__meta {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-field__hint--lead {
+  margin: 0 0 14px;
+}
+
+.wf-guardrail:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* A plain choice among a few: a radio mark and one line. */
+.wf-guardrail--plain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.wf-guardrail__mark {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid hsl(var(--foreground) / 0.45);
+  border-radius: 50%;
+}
+
+.wf-guardrail--on .wf-guardrail__mark {
+  border: 4px solid hsl(var(--primary));
+}

@@ -55,6 +55,8 @@ import { ThinkingBlockCache } from './thinking-block-cache';
 import { AgentModelParamsService } from '../routing-core/agent-model-params.service';
 import { ProviderParamSpecService } from '../routing-core/provider-param-spec.service';
 import { buildFriendlyResponse, getDashboardUrl } from './proxy-friendly-response';
+import { WorkflowRuntimeService, type WorkflowExecution } from './workflow-runtime.service';
+import { workflowPathHeader } from '../workflow/workflow-request';
 import { formatManifestError, type ManifestErrorCode } from '../../common/errors/error-codes';
 import { ManifestError } from '../../common/errors/manifest-error';
 import {
@@ -91,6 +93,16 @@ type ResolvedRouting = Awaited<ReturnType<ResolveService['resolve']>> & {
 };
 
 /**
+ * What the saved workflow of a key decided about the route of a request. Its
+ * If steps took the place of the header match of the custom tiers, so routing
+ * is not shown the headers of such a request.
+ */
+interface WorkflowRouting {
+  /** The route of the custom tier a model step named; null for the key's routing. */
+  tier: ResolvedRouting | null;
+}
+
+/**
  * Roles excluded from scoring. AI agents (OpenClaw, Hermes, and
  * similar tools) inject a large, keyword-rich system prompt with every
  * request. Scoring it inflates every request to the most expensive tier.
@@ -99,6 +111,17 @@ type ResolvedRouting = Awaited<ReturnType<ResolveService['resolve']>> & {
  */
 const SCORING_EXCLUDED_ROLES = new Set(['system', 'developer']);
 const SCORING_RECENT_MESSAGES = 10;
+
+/** What a key's workflow did to a request, for the response headers. */
+export interface WorkflowMeta {
+  path: string;
+  metadata: Record<string, string>;
+  masked: number;
+  /** Id of the step that refused the request. */
+  blockedBy?: string;
+  /** Set when the request waits for a person instead of being refused. */
+  review?: boolean;
+}
 
 export interface RoutingMeta {
   tier: TierSlot | 'direct';
@@ -112,6 +135,8 @@ export interface RoutingMeta {
    */
   manifest_error_code?: ManifestErrorCode;
   manifest_error_message?: string;
+  /** Set when the key's workflow handled the request: the path taken and what it did. */
+  workflow?: WorkflowMeta;
   auth_type?: AuthType;
   specificity_category?: string;
   header_tier_id?: string;
@@ -210,6 +235,8 @@ interface HealedReforwardContext {
   stream: boolean;
   specificityOverride?: ProxyRequestOptions['specificityOverride'];
   headers?: ProxyRequestOptions['headers'];
+  /** The headers routing may read: none when the key's workflow decided the route. */
+  routingHeaders?: ProxyRequestOptions['headers'];
   signatureLookup: SignatureLookup;
   thinkingLookup: ThinkingBlockLookup;
   startProviderAttempt?: StartProviderAttempt;
@@ -267,9 +294,102 @@ export class ProxyService {
     private readonly modelParamsService: AgentModelParamsService,
     private readonly providerParamSpecs: ProviderParamSpecService,
     private readonly autofixService: AutofixService,
+    // Not @Optional: a gateway that cannot run workflows must not start and serve around them.
+    private readonly workflowRuntime?: WorkflowRuntimeService,
   ) {}
 
+  /**
+   * Serves one request. A key with a saved workflow runs its steps first: they
+   * can change the body, pick the route or refuse the request.
+   */
   async proxyRequest(opts: ProxyRequestOptions): Promise<ProxyResult> {
+    const { body, tenantId, agentName, tags } = opts;
+    const apiMode = opts.apiMode ?? 'chat_completions';
+    this.validatePayload(body, apiMode);
+    if (opts.routingBody && opts.routingBody !== body) {
+      this.validatePayload(opts.routingBody, apiMode);
+    }
+
+    const limitMessage = await this.enforceLimits(tenantId, agentName, tags);
+    if (limitMessage) {
+      return buildFriendlyResponse(limitMessage, body.stream === true, 'limit_exceeded', 'M200');
+    }
+
+    const execution = await this.beginWorkflow(opts, apiMode);
+    if (!execution) return this.routeAndForward(opts);
+    opts.onWorkflow?.(execution);
+
+    const { result } = execution.walk;
+    const workflow: WorkflowMeta = {
+      path: workflowPathHeader(result),
+      metadata: result.metadata,
+      masked: result.masked,
+    };
+    if (result.outcome !== 'model') {
+      // A step refused the request, or the workflow could not finish. Both stop
+      // here: a workflow that protects data must not let a request around it.
+      // Why a workflow could not run stays in its run, for the dashboard: the
+      // caller is not told the names of the steps.
+      const failed = result.outcome === 'error';
+      const refused = buildFriendlyResponse(
+        failed
+          ? formatManifestError('M206')
+          : (result.blocked?.message ?? formatManifestError('M205')),
+        body.stream === true,
+        failed ? 'workflow_failed' : 'guardrail_blocked',
+        failed ? 'M206' : 'M205',
+      );
+      workflow.blockedBy = result.blocked?.nodeId;
+      workflow.review = result.outcome === 'review';
+      return { ...refused, meta: { ...refused.meta, workflow } };
+    }
+
+    const proxied = await this.routeAndForward(
+      { ...opts, body: execution.body, routingBody: execution.routingBody },
+      { tier: await this.workflowTierRoute(opts, result.tier) },
+    );
+    proxied.meta.workflow = workflow;
+    // A message of Manifest itself (no provider key, a limit) is not an answer to check.
+    if (proxied.meta.manifest_error_code) execution.ownAnswer = true;
+    return proxied;
+  }
+
+  private async beginWorkflow(
+    opts: ProxyRequestOptions,
+    apiMode: ProxyApiMode,
+  ): Promise<WorkflowExecution | null> {
+    if (!this.workflowRuntime) return null;
+    return this.workflowRuntime.begin({
+      agentId: opts.agentId,
+      tenantId: opts.tenantId,
+      body: opts.body,
+      routingBody: opts.routingBody,
+      apiMode,
+      headers: opts.headers,
+      tags: opts.tags,
+      requestId: opts.requestId,
+      signal: opts.signal,
+    });
+  }
+
+  /**
+   * The route of the custom tier a model step of the workflow named. Null for
+   * a step that uses the key's routing, and for a tier that has no model, no
+   * available route or no longer exists: the request then goes to the key's
+   * routing, as it does when a matched tier falls through.
+   */
+  private async workflowTierRoute(
+    opts: ProxyRequestOptions,
+    tierId: string | null,
+  ): Promise<ResolvedRouting | null> {
+    if (!tierId) return null;
+    return this.resolveService.resolveHeaderTierById(opts.agentId, opts.tenantId, tierId);
+  }
+
+  private async routeAndForward(
+    opts: ProxyRequestOptions,
+    workflow?: WorkflowRouting,
+  ): Promise<ProxyResult> {
     const {
       agentId,
       tenantId,
@@ -279,7 +399,6 @@ export class ProxyService {
       providerCacheKey,
       sessionMomentumKey,
       agentName,
-      tags,
       signal,
       specificityOverride,
       headers,
@@ -292,24 +411,23 @@ export class ProxyService {
       routingSource === body
         ? resolveChatBody
         : this.createChatBodyResolver(apiMode, routingSource);
-    this.validatePayload(body, apiMode);
-    if (routingSource !== body) this.validatePayload(routingSource, apiMode);
 
-    const limitMessage = await this.enforceLimits(tenantId, agentName, tags);
-    if (limitMessage) {
-      return buildFriendlyResponse(limitMessage, body.stream === true, 'limit_exceeded', 'M200');
-    }
-
-    const resolved = await this.resolveRouting(
-      agentId,
-      tenantId,
-      routingSource,
-      resolveRoutingChatBody,
-      sessionMomentumKey,
-      specificityOverride,
-      headers,
-      apiMode,
-    );
+    // A key without a saved workflow gets the header match of its custom tiers
+    // here. With one, its If steps already decided: routing is not shown the
+    // headers, so a tier is never matched on its own.
+    const routingHeaders = workflow ? undefined : headers;
+    const resolved =
+      workflow?.tier ??
+      (await this.resolveRouting(
+        agentId,
+        tenantId,
+        routingSource,
+        resolveRoutingChatBody,
+        sessionMomentumKey,
+        specificityOverride,
+        routingHeaders,
+        apiMode,
+      ));
     const responseMode = resolved.response_mode ?? DEFAULT_RESPONSE_MODE;
     const stream = body.stream === true || responseMode === 'stream';
     if (!resolved.route) {
@@ -525,6 +643,7 @@ export class ProxyService {
                 stream,
                 specificityOverride,
                 headers,
+                routingHeaders,
                 provider: route.provider,
                 apiKey: credentials.apiKey,
                 rawApiKey: credentials.rawApiKey,
@@ -838,7 +957,7 @@ export class ProxyService {
       resolveRoutingChatBody,
       ctx.sessionMomentumKey,
       ctx.specificityOverride,
-      ctx.headers,
+      ctx.routingHeaders,
       ctx.apiMode,
     );
     const route = resolved.route;

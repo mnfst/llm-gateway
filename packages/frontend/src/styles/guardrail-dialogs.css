@@ -1,0 +1,146 @@
+/*
+ * Dialogs of the Guardrails and Decision models pages: connect and edit,
+ * test, remove. Imported by their shell, GuardrailDialog, which the review of
+ * a held answer uses too.
+ */
+
+/* ── Dialogs ─────────────────────────────────────── */
+.guardrail-dialog {
+  max-height: calc(100dvh - 2 * var(--gap-lg));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.guardrail-dialog__field + .guardrail-dialog__field {
+  margin-top: var(--gap-md);
+}
+
+.guardrail-dialog__optional {
+  color: hsl(var(--muted-foreground));
+  font-weight: 400;
+}
+
+.guardrail-dialog__textarea {
+  display: block;
+  height: auto;
+  min-height: 6rem;
+  padding: 8px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.guardrail-dialog__help {
+  margin: 4px 0 0;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.guardrail-dialog__error {
+  margin-top: 4px;
+  color: hsl(var(--destructive));
+  font-size: var(--font-size-xs);
+}
+
+.guardrail-dialog__alert {
+  margin-top: var(--gap-md);
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--destructive) / 0.4);
+  border-radius: var(--radius);
+  background: hsl(var(--destructive) / 0.08);
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* A button whose action is under way keeps the focus, so it is not `disabled`. */
+.guardrail-dialog .btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.guardrail-dialog .confirm-modal__footer {
+  margin-top: var(--gap-md);
+}
+
+/* ── Test result ─────────────────────────────────── */
+.guardrail-test__result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: var(--gap-md);
+  padding: 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / 0.4);
+}
+
+.guardrail-test__result .guardrail-dialog__alert {
+  margin-top: 0;
+}
+
+.guardrail-test__result [role='status'] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.guardrail-test__verdict {
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.guardrail-test__verdict--flagged {
+  color: hsl(var(--destructive));
+}
+
+.guardrail-test__result .tag-chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The share of yes in the answer of a decision model. */
+.guardrail-test__share {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted));
+}
+
+.guardrail-test__share span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--foreground));
+}
+
+.guardrail-test__entities {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: hsl(var(--foreground));
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--font-size-xs);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.guardrail-test__entity-type {
+  color: hsl(var(--muted-foreground));
+}
+
+.guardrail-test__duration {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+}
+
+/* The suggestions of a field stay inside the dialog, which scrolls what goes past it. */
+.guardrail-dialog .header-combo__menu {
+  max-height: 176px;
+}

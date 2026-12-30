@@ -90,6 +90,29 @@ describe('HeaderTierController', () => {
     expect(out).toEqual({ id: 'ht-1' });
   });
 
+  it('create forwards a tier that is created switched off', async () => {
+    const { controller, service } = makeController();
+    const body = {
+      name: 'Later',
+      header_key: 'x',
+      header_value: 'y',
+      badge_color: 'indigo' as const,
+      enabled: false,
+    };
+    await controller.create(ctx, 'my-agent', body);
+    expect(service.create).toHaveBeenCalledWith('agent-1', 'tenant-1', body);
+  });
+
+  it('toggle resolves the agent then switches the tier', async () => {
+    const { controller, service, resolveAgentService } = makeController();
+    const setEnabled = jest.fn().mockResolvedValue({ id: 'ht-1', enabled: false });
+    (service as unknown as { setEnabled: jest.Mock }).setEnabled = setEnabled;
+    const out = await controller.toggle(ctx, 'my-agent', 'ht-1', { enabled: false });
+    expect(resolveAgentService.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent');
+    expect(setEnabled).toHaveBeenCalledWith('agent-1', 'ht-1', false);
+    expect(out).toEqual({ id: 'ht-1', enabled: false });
+  });
+
   it('update calls service.update with the patch', async () => {
     const { controller, service } = makeController();
     await controller.update(ctx, 'my-agent', 'ht-1', { name: 'Updated' });

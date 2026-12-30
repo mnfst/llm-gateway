@@ -1,0 +1,234 @@
+/* ── Routing tab of a key (the canvas of steps) ───────────────────────── */
+@import './workflow-canvas.css';
+@import './workflow-steps.css';
+@import './workflow-ends.css';
+@import './workflow-inspector.css';
+@import './workflow-fields.css';
+@import './workflow-panels.css';
+@import './workflow-test.css';
+@import './workflow-runs.css';
+@import './workflow-decision.css';
+@import './workflow-notices.css';
+@import './workflow-routes.css';
+@import './workflow-branches.css';
+
+/* Tokens the canvas needs on top of the dashboard theme. On :root because the
+   step drawer is rendered outside the page element. */
+:root {
+  --backdrop: rgb(40 40 48 / 0.2);
+  --bar-input: 178 75% 28%;
+  --font-size-card-title: 0.9375rem;
+  --font-size-section: 1.375rem;
+  --private: 238 56% 42%;
+  --private-foreground: 0 0% 100%;
+  --radius-card: 16px;
+  --radius-icon-button: 12px;
+  --success-foreground: 0 0% 100%;
+  --surface-tint: 221 73% 96%;
+  --transition-reveal: 260ms ease-out;
+  /* One colour per family of steps: protecting data, refusing a request. */
+  --wf-guard: 162 72% 27%;
+  --wf-guard-tint: 160 60% 93%;
+  --wf-block: 0 72% 45%;
+  --wf-block-tint: 0 84% 95%;
+  /* Text on the teal of a run and on the amber of a warning, light and dark page alike. */
+  --wf-on-bright: 200 60% 8%;
+}
+
+.dark {
+  --bar-input: 178 70% 62%;
+  --private: 241 87% 65%;
+  --surface-tint: 237 39% 19%;
+  --wf-guard: 160 62% 60%;
+  --wf-guard-tint: 162 45% 16%;
+  --wf-block: 0 84% 70%;
+  --wf-block-tint: 0 50% 18%;
+}
+
+.wf-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+
+/* ── Toolbar ── */
+.wf-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--gap-lg);
+  flex-wrap: wrap;
+}
+
+.wf-toolbar__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 260px;
+  flex: 1;
+}
+
+.wf-toolbar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  flex-wrap: wrap;
+}
+
+.wf-toolbar__right .btn {
+  gap: 6px;
+}
+
+.wf-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.wf-status__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.wf-status--on {
+  background: hsl(var(--success) / 0.14);
+  color: hsl(var(--bar-input));
+}
+
+.wf-status--on .wf-status__dot {
+  opacity: 1;
+  box-shadow: 0 0 0 3px hsl(var(--success) / 0.2);
+}
+
+.wf-status--draft {
+  background: hsl(var(--warning) / 0.16);
+  color: hsl(var(--foreground));
+}
+
+.wf-issues {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 9px 14px;
+  border: 1px solid hsl(var(--warning) / 0.4);
+  border-radius: var(--radius);
+  background: hsl(var(--warning) / 0.1);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+}
+
+.wf-issues > svg {
+  color: hsl(var(--warning));
+  flex-shrink: 0;
+}
+
+.wf-issues__label {
+  font-weight: 600;
+}
+
+.wf-issues__item {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+
+.wf-issues__item:hover {
+  text-decoration-style: solid;
+}
+
+.wf-issues__item + .wf-issues__item::before {
+  content: '·';
+  display: inline-block;
+  margin-right: 10px;
+  text-decoration: none;
+}
+
+/* A note and the button that shows its step stay together when the bar wraps. */
+.wf-issues__note {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.wf-issues__more {
+  color: hsl(var(--muted-foreground));
+}
+
+/* ── Motion ── */
+@keyframes wf-pop {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes wf-flow {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+@keyframes wf-slide {
+  from {
+    opacity: 0;
+    translate: 16px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes wf-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes wf-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-edge--traced,
+  .wf-node,
+  .wf-add,
+  .wf-inspector,
+  .wf-test,
+  .wf-canvas--loading {
+    animation: none;
+  }
+
+  .wf-stage {
+    transition: none;
+  }
+}

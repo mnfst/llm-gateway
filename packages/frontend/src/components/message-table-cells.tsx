@@ -27,7 +27,12 @@ import { authBadgeFor, authLabel } from './AuthBadge.js';
 import { isSuccessStatus } from 'manifest-shared';
 import { RETIRED_TIER_BUBBLE, isRetiredTier } from '../services/tier-filter-options.js';
 import { keyIcon } from '../services/key-icon.js';
-import { isPlanRequestLimitMessage } from '../services/message-error-taxonomy.js';
+import {
+  WORKFLOW_STOP_HINTS,
+  WORKFLOW_STOP_LABELS,
+  isPlanRequestLimitMessage,
+  workflowStopOf,
+} from '../services/message-error-taxonomy.js';
 import { TagChips } from './TagChip.jsx';
 import { PLATFORM_COLUMN_ID, platformLabel, tagNameOfColumn } from '../services/list-view-model.js';
 import { tagPagePath } from '../services/tag-filters.js';
@@ -468,7 +473,8 @@ function statusErrorDescriptor(item: MessageRow): string | null {
 
 /**
  * Outcome status pill. Pending and caller-cancelled work is neutral; completed
- * outcomes remain the familiar Success/Failed binary.
+ * outcomes remain the familiar Success/Failed binary, but for a request its
+ * key's workflow ended: the pill then says so, since no provider failed.
  */
 function describeStatusPill(item: MessageRow): {
   label: string;
@@ -484,6 +490,17 @@ function describeStatusPill(item: MessageRow): {
     return {
       label: item.status === 'pending' ? 'Pending' : 'Cancelled',
       cls: 'status-badge status-badge--neutral',
+      limitAgent: null,
+    };
+  }
+  // A step stopped the request, or the workflow could not run. Not a limit of
+  // the key either, though both are a policy: the pill links to no limits page.
+  const stop = workflowStopOf(item);
+  if (stop) {
+    return {
+      label: WORKFLOW_STOP_LABELS[stop],
+      title: WORKFLOW_STOP_HINTS[stop],
+      cls: 'status-badge status-badge--error status-badge--nowrap',
       limitAgent: null,
     };
   }

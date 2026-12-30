@@ -11,6 +11,9 @@ import { registerModelTools } from './tools/models.tools';
 import { registerProviderTools } from './tools/providers.tools';
 import { registerRequestTools } from './tools/requests.tools';
 import { registerRoutingTools } from './tools/routing.tools';
+import { registerWorkflowTools } from './tools/workflow.tools';
+import { registerWorkflowReviewTools } from './tools/workflow-review.tools';
+import { registerGuardrailTools } from './tools/guardrails.tools';
 
 /**
  * Build the MCP server for ONE request.
@@ -33,8 +36,11 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
       capabilities: { tools: { listChanged: false } },
       instructions:
         'This is the Manifest control plane. Use these tools to manage keys ' +
-        '(agents), provider connections, routing, model catalogs, and to read the request ' +
-        'ledger. ' +
+        '(agents), provider connections, routing, model catalogs, the workflow of a key ' +
+        '(the steps of its Routing tab, around the model call: once saved it always runs) ' +
+        'and the guardrails and decision models it calls, ' +
+        'and to read the request ledger. An answer a workflow step holds for a person can be ' +
+        'listed, never read, released or kept back from here: a person decides it. ' +
         (canWrite
           ? 'This token can also create, update, and delete resources.'
           : 'This token is read-only; reconnect with the mcp:write scope to change anything.'),
@@ -49,6 +55,9 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
+  registerWorkflowTools(server, deps, operator);
+  registerWorkflowReviewTools(server, deps, operator);
+  registerGuardrailTools(server, deps, operator);
   registerModelTools(server, deps, operator);
   registerRequestTools(server, deps, operator);
   registerGuideTool(server);

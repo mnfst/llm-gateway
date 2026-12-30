@@ -1,11 +1,13 @@
 import type { EntityManager } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
-import { modelParamsScopeForHeaderTier } from 'manifest-shared';
+import { modelParamsScopeForHeaderTier, type WorkflowDefinition } from 'manifest-shared';
 import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.entity';
 import { TierAssignment } from '../../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
 import { AgentModelParams } from '../../entities/agent-model-params.entity';
 import { HeaderTier } from '../../entities/header-tier.entity';
+import { AgentWorkflow } from '../../entities/agent-workflow.entity';
+import { utcNow } from '../../common/utils/postgres-sql';
 
 // The routing configuration a duplicated key copies from its source, one table
 // per function. Each runs inside the duplication transaction and returns the
@@ -193,4 +195,49 @@ export async function copyModelParams(
     );
   }
   return modelParams.length;
+}
+
+/**
+ * The key's saved workflow: the copy runs it like the source does. Its steps
+ * name guardrails and decision models by the id of their connection, which
+ * belongs to the tenant, so those references stay valid. A custom tier is
+ * copied under a new id: `headerTierIds` gives it, by the id of the source's.
+ */
+export async function copyWorkflow(
+  manager: EntityManager,
+  sourceAgentId: string,
+  newAgentId: string,
+  headerTierIds: ReadonlyMap<string, string>,
+): Promise<number> {
+  const [workflow] = await manager
+    .getRepository(AgentWorkflow)
+    .find({ where: { agent_id: sourceAgentId } });
+  if (!workflow) return 0;
+  // Dated like the rows WorkflowService writes: UTC wall-clock.
+  await manager.getRepository(AgentWorkflow).insert({
+    agent_id: newAgentId,
+    tenant_id: workflow.tenant_id,
+    definition: withCopiedTiers(workflow.definition, headerTierIds),
+    created_at: utcNow,
+    updated_at: utcNow,
+  });
+  return 1;
+}
+
+/**
+ * The definition with each model step pointing at the copy of its custom tier.
+ * A step whose tier was not copied (it was deleted from under the workflow)
+ * keeps its id, and is served by the default route as on the source.
+ */
+function withCopiedTiers(
+  definition: WorkflowDefinition,
+  headerTierIds: ReadonlyMap<string, string>,
+): WorkflowDefinition {
+  // A stored definition that can no longer be read is copied as it is.
+  if (!Array.isArray(definition?.nodes)) return definition;
+  const nodes = definition.nodes.map((node) => {
+    if (node?.type !== 'inference' || node.source !== 'tier' || !node.tier) return node;
+    return { ...node, tier: headerTierIds.get(node.tier) ?? node.tier };
+  });
+  return { ...definition, nodes };
 }

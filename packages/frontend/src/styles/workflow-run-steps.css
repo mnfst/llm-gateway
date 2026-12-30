@@ -1,0 +1,188 @@
+/* ── Every step of a request's workflow, in the request details panel ── */
+.wf-steps {
+  margin-top: 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-md, 8px);
+  background: hsl(var(--card));
+  font-size: var(--font-size-xs);
+}
+
+.wf-steps__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.wf-steps__title {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: var(--font-size-2xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-steps__meta,
+.wf-steps__time {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-steps__list {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.wf-steps__row {
+  display: grid;
+  grid-template-columns:
+    112px 20px minmax(110px, 1.1fr) minmax(120px, 1fr) minmax(120px, 1.4fr)
+    auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  color: hsl(var(--foreground));
+}
+
+/* A thin rule where the model starts, and where the answer starts. */
+.wf-steps__row--stage:not(:first-child) {
+  border-top: 1px dashed hsl(var(--border));
+}
+
+.wf-steps__stage {
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-steps__num {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: hsl(var(--muted));
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-steps__row[data-stage='model'] .wf-steps__num {
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+
+.wf-steps__name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-steps__kind {
+  color: hsl(var(--muted-foreground));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-steps__outcome {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xs);
+}
+
+.wf-steps__time {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.wf-steps__row--blocked {
+  background: hsl(var(--destructive) / 0.08);
+}
+
+.wf-steps__row--blocked .wf-steps__outcome {
+  color: hsl(var(--destructive));
+  font-weight: 600;
+}
+
+.wf-steps__row--warn .wf-steps__outcome {
+  color: hsl(var(--warning));
+}
+
+/* Held until a person has looked: the warning tone, as plain as a refusal. */
+.wf-steps__row--review {
+  background: hsl(var(--warning) / 0.1);
+}
+
+.wf-steps__row--review .wf-steps__outcome {
+  font-weight: 600;
+}
+
+.wf-steps__error {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid hsl(var(--border));
+  color: hsl(var(--destructive));
+}
+
+.wf-steps__note {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid hsl(var(--border));
+  color: hsl(var(--muted-foreground));
+  line-height: 1.45;
+}
+
+/* A narrow panel: each step on two lines, its result under its name. */
+@media (max-width: 767px) {
+  .wf-steps__row {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 7px 12px;
+  }
+
+  .wf-steps__stage {
+    display: none;
+  }
+
+  .wf-steps__row--stage .wf-steps__stage {
+    display: block;
+    grid-column: 1 / -1;
+    margin-bottom: 2px;
+  }
+
+  .wf-steps__num {
+    grid-column: 1;
+    grid-row: span 3;
+    align-self: start;
+  }
+
+  .wf-steps__row--stage .wf-steps__num {
+    grid-row: 2 / span 3;
+  }
+
+  .wf-steps__name,
+  .wf-steps__kind,
+  .wf-steps__outcome {
+    grid-column: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .wf-steps__time {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .wf-steps__row--stage .wf-steps__time {
+    grid-row: 2;
+  }
+
+  .wf-steps__head {
+    flex-wrap: wrap;
+  }
+}

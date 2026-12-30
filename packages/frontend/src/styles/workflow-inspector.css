@@ -1,0 +1,201 @@
+/* ── Workflow canvas: side panel ─────────────────────────── */
+
+/* ── Side drawer: beside the canvas on a wide screen, above it on a phone ── */
+.wf-drawer-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  background: var(--backdrop);
+  animation: wf-fade var(--transition-reveal);
+}
+
+.wf-inspector {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-width: 100vw;
+  overflow: hidden;
+  border-left: 1px solid hsl(var(--border));
+  border-radius: 0;
+  background: hsl(var(--popover));
+  box-shadow: var(--shadow-lg);
+  animation: wf-drawer-in var(--transition-reveal);
+}
+
+@keyframes wf-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes wf-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.wf-inspector:focus {
+  outline: none;
+}
+
+/* Links read as they do in the dialogs of the dashboard. */
+.wf-inspector__body a {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.wf-inspector__body a:hover {
+  color: hsl(var(--primary));
+}
+
+.wf-inspector__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: var(--gap-lg) var(--gap-lg) var(--gap-md);
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.wf-inspector__tile {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--background));
+  color: hsl(var(--muted-foreground));
+}
+
+.wf-inspector__tile--start {
+  border-color: transparent;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+.wf-inspector__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.wf-inspector__kind {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--font-size-section);
+  font-weight: 700;
+  line-height: 1.3;
+  color: hsl(var(--foreground));
+}
+
+.wf-inspector__hint {
+  margin-top: 2px;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+}
+
+.wf-inspector__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--gap-lg);
+  padding: var(--gap-lg);
+  font-size: var(--font-size-base);
+  overflow-y: auto;
+}
+
+.wf-inspector__note {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+}
+
+.wf-inspector__issues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid hsl(var(--warning) / 0.4);
+  border-radius: var(--radius);
+  background: hsl(var(--warning) / 0.1);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  list-style: none;
+}
+
+.wf-inspector__issues li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.wf-inspector__issues svg {
+  flex-shrink: 0;
+  color: hsl(var(--warning));
+}
+
+.wf-inspector__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: var(--gap-md) var(--gap-lg);
+  border-top: 1px solid hsl(var(--border));
+}
+
+/* The dev-only Wingman button (44px tall, 22px from the corner) sits on this
+   corner and would cover Save. Production builds never render it. */
+body:has(.wingman-fab) .wf-inspector__footer {
+  padding-bottom: calc(22px + 44px + var(--gap-sm));
+}
+
+.wf-inspector__step-actions,
+.wf-inspector__save {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wf-inspector__save {
+  margin-left: auto;
+}
+
+/* Worth knowing, not to fix: quieter than what is left to finish. */
+.wf-inspector__issues--note {
+  border-color: hsl(var(--border));
+  background: hsl(var(--muted) / 0.6);
+}
+
+.wf-inspector__issues--note svg {
+  color: hsl(var(--muted-foreground));
+}
+
+@media (max-width: 767px) {
+  .wf-drawer-backdrop {
+    display: block;
+  }
+
+  .wf-inspector {
+    width: 100vw;
+    border-left: none;
+  }
+}
+
+.wf-page :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}

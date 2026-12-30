@@ -19,6 +19,18 @@ export function timestampDefault(): () => string {
 }
 
 /**
+ * The current UTC wall-clock time, for a `timestamp` column that holds UTC
+ * whatever the timezone of the Node process and of the session (the workflow
+ * and guardrail tables). Never write such a column from a JS Date or an ISO
+ * string through TypeORM: it turns both into a Date, which the pg driver
+ * serialises in the process's local time.
+ */
+export const SQL_UTC_NOW = `(NOW() AT TIME ZONE 'UTC')`;
+
+/** {@link SQL_UTC_NOW} as the value of a column in a TypeORM insert or update. */
+export const utcNow = (): string => SQL_UTC_NOW;
+
+/**
  * Compute an ISO cutoff for an interval string (e.g. '7 days').
  *
  * Returns a local-time ISO string (no 'Z' suffix) because the pg driver

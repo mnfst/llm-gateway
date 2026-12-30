@@ -30,6 +30,8 @@ describe("legacyKeyPath", () => {
     ["/harnesses/demo-agent/messages/", "?range=7d", "", "/keys/demo-agent/requests?range=7d"],
     ["/agents", "", "", "/keys"],
     ["/agents/demo-agent/routing", "", "", "/keys/demo-agent/routing"],
+    ["/agents/demo-agent/workflow", "", "", "/keys/demo-agent/routing"],
+    ["/harnesses/my%20agent/workflow/", "?run=r1", "#runs", "/keys/my%20agent/routing?run=r1#runs"],
     ["/agents/demo-agent/limits/", "?a=1", "", "/keys/demo-agent/guardrails?a=1"],
     ["/agents/my%20agent/messages", "?request=r1", "#top", "/keys/my%20agent/requests?request=r1#top"],
     ["/agents/100%/messages", "", "", "/keys/100%/requests"],

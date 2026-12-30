@@ -2,11 +2,12 @@ import { Logger } from '@nestjs/common';
 import { v4 as uuid } from 'uuid';
 import { Response as ExpressResponse } from 'express';
 import { IngestionContext } from '../../otlp/interfaces/ingestion-context.interface';
-import { RoutingMeta } from './proxy.service';
+import { RoutingMeta, type WorkflowMeta } from './proxy.service';
+import { workflowMetadataHeader } from 'manifest-shared';
 import { getAutofixRetry, type AutofixRecord } from '../autofix/autofix.types';
 import { FailedFallback } from './proxy-fallback.service';
 import { ForwardResult } from './provider-client';
-import { ProxyMessageRecorder } from './proxy-message-recorder';
+import { ProxyMessageRecorder, type WithheldAnswer } from './proxy-message-recorder';
 import { ProviderClient } from './provider-client';
 import {
   initSseHeaders,
@@ -183,7 +184,19 @@ export function buildMetaHeaders(meta: RoutingMeta): Record<string, string> {
     headers['X-Manifest-Fallback-From'] = meta.fallbackFromModel;
     headers['X-Manifest-Fallback-Index'] = String(meta.fallbackIndex ?? 0);
   }
+  if (meta.workflow) addWorkflowHeaders(headers, meta.workflow);
   return headers;
+}
+
+/** What the key's workflow did: the path taken, and the metadata the caller sends back. */
+function addWorkflowHeaders(headers: Record<string, string>, workflow: WorkflowMeta): void {
+  headers['X-Manifest-Workflow-Path'] = workflow.path;
+  if (workflow.masked > 0) headers['X-Manifest-Workflow-Masked'] = String(workflow.masked);
+  if (workflow.blockedBy) headers['X-Manifest-Workflow-Blocked-By'] = workflow.blockedBy;
+  if (workflow.review) headers['X-Manifest-Workflow-Outcome'] = 'review';
+  for (const [key, value] of Object.entries(workflow.metadata)) {
+    headers[workflowMetadataHeader(key)] = value;
+  }
 }
 
 function setHeaders(res: ExpressResponse, headers: Record<string, string>): void {
@@ -985,65 +998,86 @@ export function recordSuccess(
    * of the primary's record.
    */
   fallbackAutofix?: AutofixRecord,
+  /**
+   * Set when a step of the key's workflow stopped or held back the answer the
+   * model gave: the Attempt is recorded as the success it is, then the Request
+   * as failed, with what the caller got instead.
+   */
+  withheld?: WithheldAnswer,
 ): void {
+  // Also when the Attempt could not be written: the caller did not get the model's answer.
+  const then = (written: Promise<void>): Promise<void> =>
+    withheld
+      ? written.then(
+          () => recorder.recordAnswerWithheld(ctx, requestId, withheld),
+          async (error: unknown) => {
+            await recorder.recordAnswerWithheld(ctx, requestId, withheld);
+            throw error;
+          },
+        )
+      : written;
   if (meta.fallbackFromModel && fallbackSuccessTs) {
     const requestDurationMs = startTime == null ? undefined : Date.now() - startTime;
     recordSafely(
-      recorder.recordFallbackSuccess(ctx, meta.model, meta.tier, {
-        requestId,
-        attemptNumber,
-        attempt: meta.attempt,
-        requestDurationMs,
-        traceId,
-        provider: meta.provider,
-        fallbackFromModel: meta.fallbackFromModel,
-        fallbackIndex: meta.fallbackIndex ?? 0,
-        timestamp: fallbackSuccessTs,
-        authType: meta.auth_type,
-        reason: meta.reason,
-        providerKeyLabel: meta.provider_key_label,
-        tenantProviderId: meta.tenantProviderId,
-        usage: streamUsage ?? undefined,
-        callerAttribution,
-        requestHeaders,
-        requestParams: meta.request_params,
-        headerTierId: meta.header_tier_id,
-        headerTierName: meta.header_tier_name,
-        headerTierColor: meta.header_tier_color,
-        // `autofix` is the primary's record (request-level status); the winning
-        // fallback's own record is passed separately so only it can stamp the
-        // fallback-success row.
-        autofix,
-        fallbackAutofix,
-        apiMode,
-      }),
+      then(
+        recorder.recordFallbackSuccess(ctx, meta.model, meta.tier, {
+          requestId,
+          attemptNumber,
+          attempt: meta.attempt,
+          requestDurationMs,
+          traceId,
+          provider: meta.provider,
+          fallbackFromModel: meta.fallbackFromModel,
+          fallbackIndex: meta.fallbackIndex ?? 0,
+          timestamp: fallbackSuccessTs,
+          authType: meta.auth_type,
+          reason: meta.reason,
+          providerKeyLabel: meta.provider_key_label,
+          tenantProviderId: meta.tenantProviderId,
+          usage: streamUsage ?? undefined,
+          callerAttribution,
+          requestHeaders,
+          requestParams: meta.request_params,
+          headerTierId: meta.header_tier_id,
+          headerTierName: meta.header_tier_name,
+          headerTierColor: meta.header_tier_color,
+          // `autofix` is the primary's record (request-level status); the winning
+          // fallback's own record is passed separately so only it can stamp the
+          // fallback-success row.
+          autofix,
+          fallbackAutofix,
+          apiMode,
+        }),
+      ),
       'fallback success',
     );
   } else {
     const usage = streamUsage ?? { prompt_tokens: 0, completion_tokens: 0 };
     const durationMs = startTime ? Date.now() - startTime : undefined;
     recordSafely(
-      recorder.recordSuccessMessage(ctx, meta.model, meta.tier, meta.reason, usage, {
-        requestId,
-        attemptNumber,
-        attempt: meta.attempt,
-        traceId,
-        provider: meta.provider,
-        authType: meta.auth_type,
-        sessionKey,
-        durationMs,
-        specificityCategory: meta.specificity_category,
-        providerKeyLabel: meta.provider_key_label,
-        tenantProviderId: meta.tenantProviderId,
-        callerAttribution,
-        requestHeaders,
-        requestParams: meta.request_params,
-        headerTierId: meta.header_tier_id,
-        headerTierName: meta.header_tier_name,
-        headerTierColor: meta.header_tier_color,
-        autofix,
-        apiMode,
-      }),
+      then(
+        recorder.recordSuccessMessage(ctx, meta.model, meta.tier, meta.reason, usage, {
+          requestId,
+          attemptNumber,
+          attempt: meta.attempt,
+          traceId,
+          provider: meta.provider,
+          authType: meta.auth_type,
+          sessionKey,
+          durationMs,
+          specificityCategory: meta.specificity_category,
+          providerKeyLabel: meta.provider_key_label,
+          tenantProviderId: meta.tenantProviderId,
+          callerAttribution,
+          requestHeaders,
+          requestParams: meta.request_params,
+          headerTierId: meta.header_tier_id,
+          headerTierName: meta.header_tier_name,
+          headerTierColor: meta.header_tier_color,
+          autofix,
+          apiMode,
+        }),
+      ),
       'success message',
     );
   }

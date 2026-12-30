@@ -24,9 +24,6 @@ const AgentDetail: ParentComponent = (props) => {
     if (sub === '' || sub === '/overview') {
       return location.pathname === path('') || location.pathname === path('/overview');
     }
-    if (sub === '/routing') {
-      return location.pathname === path('/routing');
-    }
     return location.pathname.startsWith(p);
   };
 

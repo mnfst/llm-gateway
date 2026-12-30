@@ -34,7 +34,8 @@ function tierLabel(tierId: string): string {
   return stage?.label ?? tierId;
 }
 
-function getIncompatibleModels(
+/** The models of these tiers that cannot stream: they keep Stream mode from being switched on. */
+export function getIncompatibleModels(
   tiers: TierAssignment[],
   models: AvailableModel[],
 ): IncompatibleModel[] {

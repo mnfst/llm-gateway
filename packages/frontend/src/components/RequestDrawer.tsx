@@ -24,7 +24,12 @@ import { providerIcon } from './ProviderIcon.jsx';
 import { AutofixIcon, FallbackIcon } from './message-table-cells.jsx';
 import { authBadgeFor } from './AuthBadge.js';
 import RequestMessages, { type RecordingView } from './RequestMessages.jsx';
+import RequestWorkflowNote, {
+  requestWorkflowReason,
+  requestWorkflowStatus,
+} from './RequestWorkflowNote.jsx';
 import { TagChips } from './TagChip.jsx';
+import WorkflowRunSteps from './workflow/WorkflowRunSteps.jsx';
 import '../styles/request-drawer.css';
 
 export interface RequestDrawerProps {
@@ -322,7 +327,8 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                 </div>
                 <div class="drawer__meta-row">
                   <span class={`drawer-status ${requestStatusClass(requestStatus())}`}>
-                    {statusLabel(requestStatus())}
+                    {requestWorkflowStatus({ ...msg(), status: requestStatus() }) ??
+                      statusLabel(requestStatus())}
                   </span>
                   <Show when={msg().autofix_status as AutofixStatus | null}>
                     {(autofixStatus) => (
@@ -359,6 +365,13 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                     </Show>
                     <TagChips tags={msg().tags} />
                   </div>
+                </Show>
+                <RequestWorkflowNote
+                  request={{ ...msg(), status: requestStatus() }}
+                  answered={attempts().some((attempt) => isSuccessStatus(attempt.status))}
+                />
+                <Show when={msg().id}>
+                  {(id) => <WorkflowRunSteps requestId={id()} agentName={msg().agent_name} />}
                 </Show>
               </div>
 
@@ -434,7 +447,8 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                         <div class="drawer__body">
                           <Show when={tab() === 'details'}>
                             <div style="color: hsl(var(--muted-foreground));">
-                              Manifest rejected this request before contacting a provider.
+                              {requestWorkflowReason({ ...msg(), status: requestStatus() }) ??
+                                'Manifest rejected this request before contacting a provider.'}
                             </div>
                           </Show>
                         </div>

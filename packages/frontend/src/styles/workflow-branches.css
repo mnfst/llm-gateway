@@ -1,0 +1,104 @@
+/* ── Routing canvas: the branches of an If step, in the step drawer ── */
+
+.wf-branches {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-branch {
+  border: 1px solid hsl(var(--border));
+  border-radius: 11px;
+  background: hsl(var(--background));
+}
+
+.wf-branch--open {
+  border-color: hsl(var(--foreground) / 0.28);
+  box-shadow: var(--shadow-sm);
+}
+
+.wf-branch__head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px 3px 3px;
+}
+
+.wf-branch__toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: hsl(var(--foreground));
+  font-family: var(--font-family);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-branch__toggle:hover {
+  background: hsl(var(--accent));
+}
+
+.wf-branch__chevron {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: hsl(var(--muted-foreground));
+  transition: rotate var(--transition-fast);
+}
+
+.wf-branch--open .wf-branch__chevron {
+  rotate: 90deg;
+}
+
+.wf-branch__name {
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-branch__actions {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.wf-branch__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+/* The last line: where a request goes when no branch matches. It cannot be moved or removed. */
+.wf-branch--otherwise {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-style: dashed;
+  background: none;
+}
+
+.wf-branch__note {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-branch__chevron {
+    transition: none;
+  }
+}

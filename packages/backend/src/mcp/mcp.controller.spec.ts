@@ -123,8 +123,11 @@ describe('McpController', () => {
     );
   });
 
-  it('hands the tools the injected route test, list view and page layout services', () => {
-    const args: unknown[] = new Array(30).fill(undefined);
+  it('hands the tools the injected route test, list view, page layout and workflow services', () => {
+    const args: unknown[] = new Array(31).fill(undefined);
+    const workflow = { getState: jest.fn() };
+    const guardrails = { list: jest.fn() };
+    args[30] = { toolDeps: () => ({ workflow, guardrails }) };
     const routeTest = { run: jest.fn() };
     const listViews = { get: jest.fn() };
     args[27] = routeTest;
@@ -136,9 +139,11 @@ describe('McpController', () => {
     );
     const deps = (
       controller as unknown as {
-        deps: () => { routeTest: unknown; listViews: unknown; pageLayouts: unknown };
+        deps: () => Record<string, unknown>;
       }
     ).deps();
+    expect(deps.workflow).toBe(workflow);
+    expect(deps.guardrails).toBe(guardrails);
     expect(deps.routeTest).toBe(routeTest);
     expect(deps.listViews).toBe(listViews);
     expect(deps.pageLayouts).toBe(pageLayouts);

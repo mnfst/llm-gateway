@@ -270,6 +270,12 @@ export interface FallbackSuccessOpts extends HeaderTierRef {
   apiMode?: ProxyApiMode;
 }
 
+/** What the caller got in place of an answer that a step of the key's workflow stopped. */
+export interface WithheldAnswer {
+  errorCode: 'M205' | 'M206';
+  errorMessage: string;
+}
+
 export interface SuccessMessageOpts extends HeaderTierRef {
   requestId?: string;
   attemptNumber?: number;
@@ -983,6 +989,35 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
       });
     }
     await this.persistAttempt(row);
+    this.eventBus.emit(ctx.tenantId, 'message', ctx.userId);
+  }
+
+  /**
+   * A Request the model answered, whose answer a step of the key's workflow
+   * stopped or held back. Its Attempts stay as they are (the provider did its
+   * work, and its tokens count); the Request, which says what the caller got,
+   * is failed with the message sent in place of the answer.
+   */
+  async recordAnswerWithheld(
+    ctx: IngestionContext,
+    requestId: string,
+    withheld: WithheldAnswer,
+  ): Promise<void> {
+    const classified = classifyMessageError({
+      status: 'error',
+      routingReason: MANIFEST_CODE_TO_REASON[withheld.errorCode],
+    });
+    await this.messageRepo.manager.getRepository(ManifestRequest).update(
+      { id: requestId, tenant_id: ctx.tenantId },
+      {
+        status: FAILED_STATUS,
+        error_message: scrubSecrets(withheld.errorMessage).slice(0, 2000) || FAILED_WITHOUT_MESSAGE,
+        error_code: withheld.errorCode,
+        error_http_status: null,
+        error_origin: classified.error_origin,
+        error_class: classified.error_class,
+      },
+    );
     this.eventBus.emit(ctx.tenantId, 'message', ctx.userId);
   }
 

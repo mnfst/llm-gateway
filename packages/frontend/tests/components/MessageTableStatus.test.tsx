@@ -58,4 +58,44 @@ describe('MessageTable status labels', () => {
     expect(link.getAttribute('href')).toBe('/keys/demo-agent/guardrails');
     expect(link.getAttribute('title')).toBe('Manifest usage limit reached - open your limits');
   });
+
+  it('says a step of the workflow stopped the request, and links to no limits page', () => {
+    renderStatus({
+      status: 'failed',
+      error_code: 'M205',
+      error_origin: 'policy',
+      error_class: 'guardrail_blocked',
+    });
+
+    const pill = screen.getByText('Stopped by the workflow');
+    expect(screen.queryByText('Failed')).toBeNull();
+    // A policy, but not a limit of the key: a plain pill, the row opens the details.
+    expect(pill.tagName).toBe('SPAN');
+    expect(pill.closest('a')).toBeNull();
+    expect(pill.className).toBe('status-badge status-badge--error status-badge--nowrap');
+    expect(pill.getAttribute('title')).toBe(
+      "A step of this key's workflow stopped this request or its answer.",
+    );
+  });
+
+  it('says the workflow could not run', () => {
+    renderStatus({
+      status: 'failed',
+      error_code: 'M206',
+      error_origin: 'config',
+      error_class: 'workflow_failed',
+    });
+
+    const pill = screen.getByText('Workflow could not run');
+    expect(pill.tagName).toBe('SPAN');
+    expect(pill.getAttribute('title')).toBe(
+      "This key's workflow could not run, so the request was stopped.",
+    );
+  });
+
+  it('keeps a request that went through as a success, whatever its class says', () => {
+    renderStatus({ status: 'success', error_class: 'guardrail_blocked' });
+    expect(screen.getByText('Success')).toBeDefined();
+    expect(screen.queryByText('Stopped by the workflow')).toBeNull();
+  });
 });
