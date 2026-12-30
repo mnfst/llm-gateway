@@ -47,6 +47,7 @@ import {
 } from './proxy-types';
 import { CodexSessionAffinity } from './codex-session-affinity';
 import { ModelsDevReasoningCatalog } from './reasoning-model-catalog';
+import { ReasoningEffortSupport } from './reasoning-effort-support';
 import { isConfigurableModelParameter } from './modelparams-capabilities';
 import { toNativeResponsesRequest } from './responses-adapter';
 import { responsesToolNames, ResponsesToolNames } from './responses-tools';
@@ -366,6 +367,8 @@ export class ProviderClient {
     codexAffinity?: CodexSessionAffinity,
     @Optional()
     private readonly reasoningCatalog?: ModelsDevReasoningCatalog,
+    @Optional()
+    private readonly effortSupport?: ReasoningEffortSupport,
   ) {
     this.codexAffinity = codexAffinity ?? new CodexSessionAffinity();
   }
@@ -443,6 +446,10 @@ export class ProviderClient {
           opts.apiMode === 'responses' ? responsesToolNames(body.tools) : undefined,
       };
     }
+    const acceptedReasoningEfforts =
+      endpoint.format === 'openai'
+        ? await this.effortSupport?.acceptedEfforts(provider, authType, model)
+        : undefined;
     const { url, headers, requestBody } = this.buildRequest({
       endpoint,
       endpointKey,
@@ -462,6 +469,7 @@ export class ProviderClient {
       clientAnthropicBeta: opts.clientAnthropicBeta,
       providerResource: opts.providerResource,
       providerCacheKey: opts.providerCacheKey,
+      acceptedReasoningEfforts,
     });
 
     // The Codex backend only serves prompt-cache hits with session affinity
@@ -774,6 +782,7 @@ export class ProviderClient {
     clientAnthropicBeta?: ForwardOptions['clientAnthropicBeta'];
     providerResource?: string;
     providerCacheKey?: string;
+    acceptedReasoningEfforts?: readonly string[];
   }): BuiltProviderRequest {
     const { endpoint, endpointKey, bareModel, apiKey, authType, body, chatBody, stream } = ctx;
     // Native matching targets read `body` directly. Cross-protocol targets
@@ -993,6 +1002,7 @@ export class ProviderClient {
       dropReasoningNone: runtimeCapabilities?.rejectsReasoningNone === true,
       nullEmptyToolCallContent: isBedrockRuntimeGpt,
       keepReasoningEffort: isMinimax || bedrockAcceptsEffort(requestSource.reasoning_effort),
+      acceptedReasoningEfforts: ctx.acceptedReasoningEfforts,
     });
     // The translated Chat body no longer carries the native Messages output_config.
     // Restore its effort only where the Chat API implements `reasoning_effort`.
@@ -1004,6 +1014,7 @@ export class ProviderClient {
       typeof body.output_config.effort === 'string' &&
       (isMinimax ||
         acceptsChatReasoningEffort(endpointKey) ||
+        ctx.acceptedReasoningEfforts?.includes(body.output_config.effort) ||
         bedrockAcceptsEffort(body.output_config.effort))
     ) {
       sanitized.reasoning_effort ??= body.output_config.effort;
