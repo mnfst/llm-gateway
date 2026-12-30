@@ -1,5 +1,5 @@
 import { createSignal, Show, type Component } from 'solid-js';
-import { PROVIDERS } from '../services/providers.js';
+import { DEFAULT_STAGE, PROVIDERS } from '../services/providers.js';
 import type { StageDef } from '../services/providers.js';
 import { getModelLabel } from '../services/provider-utils.js';
 import { providerIcon, customProviderLogo } from '../components/ProviderIcon.js';
@@ -13,6 +13,7 @@ import {
 import { effectiveTierRoute } from '../services/effective-tier-route.js';
 import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import FallbackList from '../components/FallbackList.js';
+import RoutingNoDefaultModel from '../components/RoutingNoDefaultModel.jsx';
 import ModelParamsAffordance from '../components/ModelParamsAffordance.jsx';
 import RouteKeyChip from '../components/RouteKeyChip.js';
 import ModelDeprecationTag from '../components/ModelDeprecationTag.jsx';
@@ -150,6 +151,9 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
     return t ? effectiveRoute(t)?.provider : undefined;
   };
   const isManual = () => props.tier()?.override_route != null;
+  // The Default card explains what a key without a default model does; the
+  // retiring tiers keep their one-line "+ Add model".
+  const explainsEmpty = () => props.stage.id === DEFAULT_STAGE.id;
   const hasFallbacks = () => (props.tier()?.fallback_routes ?? []).length > 0;
   const hasCustomizations = () => isManual() || hasFallbacks();
   const [confirmReset, setConfirmReset] = createSignal(false);
@@ -381,7 +385,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
             Reset
           </button>
         </Show>
-        <Show when={!eff() && !props.tiersLoading}>
+        <Show when={!eff() && !props.tiersLoading && !explainsEmpty()}>
           <button
             class="routing-card__header-add"
             onClick={() => props.onDropdownOpen(props.stage.id)}
@@ -412,7 +416,14 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
         }
       >
         <div class="routing-card__body">
-          <Show when={eff()} fallback={null}>
+          <Show
+            when={eff()}
+            fallback={
+              <Show when={explainsEmpty()}>
+                <RoutingNoDefaultModel onAdd={() => props.onDropdownOpen(props.stage.id)} />
+              </Show>
+            }
+          >
             {(modelName) => {
               const provId = () =>
                 manualProviderId() ?? providerIdForModel(modelName(), props.models());

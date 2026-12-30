@@ -1,6 +1,7 @@
 name: Publish CLI
 
-# Publishes mnfst-gateway-cli to npm on demand, decoupled from a release.
+# Publishes the CLI to npm on demand, decoupled from a release: as `manifest`,
+# and as mnfst-gateway-cli, its former name.
 #
 # The release path publishes the CLI as part of a version bump, which is right
 # for the normal case. It is wrong for recovering from a failed publish: the
@@ -42,16 +43,24 @@ jobs:
       - run: npm ci
       - name: Stamp the CLI version from packages/manifest/package.json
         run: npm run set-version --workspace=packages/cli
-      - name: Check whether this version is already on npm
+      - name: Check whether this version is already on npm as manifest
         id: published
         run: bash .github/scripts/check-cli-npm-status.sh
+      - name: Check whether this version is already on npm under the former name
+        id: published_legacy
+        run: bash .github/scripts/check-cli-npm-status.sh
+        env:
+          NPM_PACKAGE_NAME: mnfst-gateway-cli
+          NPM_PACKAGE_MAINTAINER: guillaumegay
       - name: Build shared, then the CLI
-        if: steps.published.outputs.skip != 'true'
+        if: steps.published.outputs.skip != 'true' || steps.published_legacy.outputs.skip != 'true'
         run: |
           npm run build --workspace=packages/shared
           npm run build --workspace=packages/cli
-      - name: Publish
-        if: steps.published.outputs.skip != 'true'
+      # The former name goes first: a failure on `manifest` must not leave the
+      # installs of the former name without the release.
+      - name: Publish under the former name
+        if: steps.published_legacy.outputs.skip != 'true'
         # access + provenance come from publishConfig in packages/cli/package.json.
         #
         # --dry-run builds and inspects the tarball. It does NOT contact the
@@ -60,11 +69,17 @@ jobs:
         # publishConfig.access removed — the exact config that failed the 6.25.1
         # publish with EUSAGE — a dry run still exits 0. Never read a green dry
         # run as evidence that the real publish will succeed.
-        run: |
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
-            npm publish --workspace=packages/cli --dry-run
-          else
-            npm publish --workspace=packages/cli
-          fi
+        run: bash .github/scripts/publish-cli-as.sh mnfst-gateway-cli
         env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          # Only used until this workflow is a trusted publisher of the former
+          # name too; npm prefers trusted publishing when it is configured.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # No token: npm trusts this workflow file for `manifest` (trusted publishing,
+      # OIDC through `id-token: write`). npm stops accepting tokens for direct
+      # publishing in January 2027.
+      - name: Publish as manifest
+        if: steps.published.outputs.skip != 'true'
+        run: bash .github/scripts/publish-cli-as.sh manifest
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}

@@ -104,7 +104,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (353 BEM blocks, 1682 classes)
+## Blocks (353 BEM blocks, 1686 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -325,7 +325,7 @@ request-tool (request-drawer.css): request-tool request-tool--available request-
 request-tools-section (request-drawer.css): request-tools-section request-tools-section__count request-tools-section__title
 response-mode-btn (routing.css): response-mode-btn response-mode-btn__icon
 response-mode-modal (routing.css): response-mode-modal response-mode-modal__blocker response-mode-modal__blocker-list response-mode-modal__blocker-meta response-mode-modal__blocker-model response-mode-modal__blocker-row response-mode-modal__blocker-text response-mode-modal__body response-mode-modal__desc response-mode-modal__field-header response-mode-modal__field-title
-routing-card (routing-header-tiers.css, routing.css): routing-card routing-card--header-tier routing-card__auto-tag routing-card__body routing-card__chip-action routing-card__chip-action--configured routing-card__chip-action--dialog-open routing-card__chip-footer routing-card__chip-main routing-card__chip-meta routing-card__chip-price routing-card__header routing-card__header-action routing-card__header-action--danger routing-card__header-add routing-card__main routing-card__model-chip routing-card__model-chip--dragging routing-card__model-chip--drop-target routing-card__model-chip--skipped routing-card__override routing-card__override-icon routing-card__right routing-card__skipped-badge routing-card__tier
+routing-card (routing-header-tiers.css, routing.css): routing-card routing-card--header-tier routing-card__auto-tag routing-card__body routing-card__chip-action routing-card__chip-action--configured routing-card__chip-action--dialog-open routing-card__chip-footer routing-card__chip-main routing-card__chip-meta routing-card__chip-price routing-card__empty routing-card__empty-code routing-card__empty-desc routing-card__empty-title routing-card__header routing-card__header-action routing-card__header-action--danger routing-card__header-add routing-card__main routing-card__model-chip routing-card__model-chip--dragging routing-card__model-chip--drop-target routing-card__model-chip--skipped routing-card__override routing-card__override-icon routing-card__right routing-card__skipped-badge routing-card__tier
 routing-cards (routing.css, welcome.css): routing-cards routing-cards--centered routing-cards--unified-compact routing-cards--wide
 routing-cards-backdrop (routing.css): routing-cards-backdrop
 routing-deprecation (routing-deprecation.css): routing-deprecation routing-deprecation__body routing-deprecation__icon routing-deprecation__link routing-deprecation__title
