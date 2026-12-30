@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-manifest",
-  "version": "0.2.4",
-  "description": "Use the Manifest LLM Gateway (OpenAI-compatible) from n8n workflows.",
+  "version": "0.2.5",
+  "description": "Use Manifest, the open-source LLM gateway (OpenAI-compatible), from n8n workflows.",
   "license": "MIT",
   "homepage": "https://manifest.build",
   "keywords": [
@@ -20,11 +20,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mnfst/llm-gateway.git",
+    "url": "git+https://github.com/mnfst/manifest.git",
     "directory": "integrations/n8n-nodes-manifest"
   },
   "bugs": {
-    "url": "https://github.com/mnfst/llm-gateway/issues"
+    "url": "https://github.com/mnfst/manifest/issues"
   },
   "scripts": {
     "build": "n8n-node build",

@@ -7,7 +7,7 @@ const KEY = 'mnfst_secret';
 describe('agentInstructions', () => {
   it('gives the address, the key and the auto model without a platform', () => {
     const text = agentInstructions(BASE, KEY);
-    expect(text.split('\n')[0]).toBe('Use this Manifest LLM gateway for model inference.');
+    expect(text.split('\n')[0]).toBe('Use this Manifest endpoint for model inference.');
     expect(text).toContain(`Gateway URL: ${BASE}`);
     expect(text).toContain(`API key: ${KEY}`);
     expect(text).toContain('Model: auto');
@@ -33,7 +33,7 @@ describe('agentInstructions', () => {
   it('ends with the check request and the docs link', () => {
     const lines = agentInstructions(BASE, KEY, 'openclaw').split('\n');
     expect(lines.at(-2)).toBe('After the setup, send one short request to check the connection.');
-    expect(lines.at(-1)).toBe('Docs: https://manifest.build/llm-gateway/docs');
+    expect(lines.at(-1)).toBe('Docs: https://manifest.build/docs');
   });
 
   it("adds the platform's own snippet, filled in, with what to do with it", () => {

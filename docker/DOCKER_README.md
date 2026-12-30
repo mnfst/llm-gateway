@@ -1,23 +1,23 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mnfst/llm-gateway/HEAD/.github/assets/logo-light-new.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/mnfst/llm-gateway/HEAD/.github/assets/logo-dark-new.png" />
-    <img src="https://raw.githubusercontent.com/mnfst/llm-gateway/HEAD/.github/assets/logo-dark-new.png" alt="Manifest Gateway" height="53" title="Manifest Gateway"/>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mnfst/manifest/HEAD/.github/assets/logo-white.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/mnfst/manifest/HEAD/.github/assets/logo-dark.svg" />
+    <img src="https://raw.githubusercontent.com/mnfst/manifest/HEAD/.github/assets/logo-dark.svg" alt="Manifest" height="53" title="Manifest"/>
   </picture>
 </p>
 <p align="center">
   <a href="https://hub.docker.com/r/manifestdotbuild/manifest"><img src="https://img.shields.io/docker/pulls/manifestdotbuild/manifest?color=2496ED&label=docker%20pulls" alt="Docker pulls" /></a>
   &nbsp;
-  <a href="https://github.com/mnfst/llm-gateway/stargazers"><img src="https://img.shields.io/github/stars/mnfst/llm-gateway?style=flat" alt="GitHub stars" /></a>
+  <a href="https://github.com/mnfst/manifest/stargazers"><img src="https://img.shields.io/github/stars/mnfst/manifest?style=flat" alt="GitHub stars" /></a>
   &nbsp;
-  <a href="https://github.com/mnfst/llm-gateway/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mnfst/llm-gateway?color=blue" alt="license" /></a>
+  <a href="https://github.com/mnfst/manifest/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mnfst/manifest?color=blue" alt="license" /></a>
   &nbsp;
   <a href="https://discord.gg/FepAked3W7"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
 
-## What is Manifest Gateway?
+## What is Manifest?
 
-Manifest Gateway is an open-source LLM gateway for agents and apps. It sits between your agents and LLM providers such as OpenAI, Anthropic, Gemini, and local models, covering 700+ models overall, and gives you complete control over routing decisions. Define custom routing rules, set fallbacks when models fail, enable self-healing with Autofix, and track everything from one dashboard.
+Manifest is an open-source LLM gateway for agents and apps. It sits between your agents and LLM providers such as OpenAI, Anthropic, Gemini, and local models, covering 700+ models overall, and gives you complete control over routing decisions. Define custom routing rules, set fallbacks when models fail, enable self-healing with Autofix, and track everything from one dashboard.
 
 - **Custom routing rules**: route by model, header, complexity, or task type
 - **Automatic fallbacks**: if a model fails, the next one picks up instantly
@@ -26,7 +26,7 @@ Manifest Gateway is an open-source LLM gateway for agents and apps. It sits betw
 - **Tags on keys**: tag your keys (`user`, `project`, `client`…) to split spend and cap budgets per tag
 - **Self-hosted**: your requests, your providers, your data — complete privacy
 
-![Manifest LLM Gateway requests log](https://manifest.build/images/screenshots/gateway-requests.webp)
+![Manifest requests log](https://manifest.build/images/screenshots/gateway-requests.webp)
 
 ---
 
@@ -57,7 +57,7 @@ Three paths, ordered from fastest to most hands-on. All three end in the same pl
 One command. The installer downloads the compose file, generates the secrets, and brings up the stack. First boot pulls the app image and Postgres, so give it up to a couple of minutes.
 
 ```bash
-bash <(curl -sSL https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/install.sh)
+bash <(curl -sSL https://raw.githubusercontent.com/mnfst/manifest/main/docker/install.sh)
 ```
 
 <details>
@@ -66,7 +66,7 @@ bash <(curl -sSL https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker
 Download the script:
 
 ```bash
-curl -sSLO https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/install.sh
+curl -sSLO https://raw.githubusercontent.com/mnfst/manifest/main/docker/install.sh
 ```
 
 Review it (optional):
@@ -94,8 +94,8 @@ Same underlying flow as the install script, but you drive it yourself so you can
 1. Download the compose file and the env template into the same directory:
 
 ```bash
-curl -O https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/docker-compose.yml
-curl -O https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/.env.example
+curl -O https://raw.githubusercontent.com/mnfst/manifest/main/docker/docker-compose.yml
+curl -O https://raw.githubusercontent.com/mnfst/manifest/main/docker/.env.example
 cp .env.example .env
 ```
 
@@ -225,7 +225,7 @@ explicit choice and falls back to your routing config if it matches nothing.
 
 Errors from Manifest itself carry an `M###` code, a plain-English cause, and a
 link to the matching page under
-[manifest.build/llm-gateway/docs/errors](https://manifest.build/llm-gateway/docs/errors/) — including
+[manifest.build/docs/errors](https://manifest.build/docs/errors/) — including
 `M100` (no provider connected yet) and `M003`/`M005` (bad or unknown key), the
 three you are most likely to hit on a fresh install.
 
@@ -235,7 +235,7 @@ Published images are signed with cosign keyless signing (Sigstore). Verify befor
 
 ```bash
 cosign verify manifestdotbuild/manifest:<version> \
-  --certificate-identity-regexp="^https://github.com/mnfst/llm-gateway/" \
+  --certificate-identity-regexp="^https://github.com/mnfst/(manifest|llm-gateway)/" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 ```
 
@@ -420,7 +420,7 @@ refuses to run under `NODE_ENV=production` regardless of `SEED_DATA`. Use the
 first-run setup wizard to create your admin account.
 
 Full env var reference:
-[manifest.build/llm-gateway/docs/reference/environment-variables](https://manifest.build/llm-gateway/docs/reference/environment-variables/)
+[manifest.build/docs/reference/environment-variables](https://manifest.build/docs/reference/environment-variables/)
 
 ## Privacy and outbound calls
 
@@ -430,15 +430,15 @@ Besides your provider traffic, Manifest makes three outbound calls, each with an
 - **Anonymous usage report**: every 24h, aggregates only. Set `MANIFEST_TELEMETRY_DISABLED=1` to turn it off.
 - **Autofix**: off by default for every agent. When on, failed requests, with secrets scrubbed, go to `https://autofix.manifest.build`. Set `AUTOFIX_GLOBAL_ENABLED=false` to make no Autofix calls at all.
 
-Details: [manifest.build/llm-gateway/docs/self-hosted#telemetry](https://manifest.build/llm-gateway/docs/self-hosted/#telemetry).
+Details: [manifest.build/docs/self-hosted#telemetry](https://manifest.build/docs/self-hosted/#telemetry).
 
 ## Links
 
-- [GitHub](https://github.com/mnfst/llm-gateway)
+- [GitHub](https://github.com/mnfst/manifest)
 - [Website](https://manifest.build)
-- [Docs](https://manifest.build/llm-gateway/docs/introduction/)
+- [Docs](https://manifest.build/docs/introduction/)
 - [Discord](https://discord.gg/FepAked3W7)
 
 ## License
 
-[MIT](https://github.com/mnfst/llm-gateway/blob/main/LICENSE)
+[MIT](https://github.com/mnfst/manifest/blob/main/LICENSE)

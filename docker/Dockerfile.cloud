@@ -73,8 +73,8 @@ WORKDIR /app
 LABEL org.opencontainers.image.title="Manifest" \
       org.opencontainers.image.description="Open-source LLM gateway for AI agents and apps. Connect your providers to one OpenAI-compatible endpoint." \
       org.opencontainers.image.url="https://manifest.build" \
-      org.opencontainers.image.documentation="https://manifest.build/llm-gateway/docs/introduction/" \
-      org.opencontainers.image.source="https://github.com/mnfst/llm-gateway" \
+      org.opencontainers.image.documentation="https://manifest.build/docs/introduction/" \
+      org.opencontainers.image.source="https://github.com/mnfst/manifest" \
       org.opencontainers.image.vendor="MNFST Inc." \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.base.name="gcr.io/distroless/nodejs24-debian13:nonroot" \

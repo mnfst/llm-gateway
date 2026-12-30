@@ -1,6 +1,6 @@
-# Gateway contracts
+# API contracts
 
-These tests protect stable behavior exposed by the Manifest gateway. They run
+These tests protect stable behavior exposed by Manifest. They run
 against the built application over HTTP and must not import backend source code
 or test helpers.
 

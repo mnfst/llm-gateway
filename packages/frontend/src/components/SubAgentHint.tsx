@@ -1,7 +1,6 @@
 import type { Component } from 'solid-js';
 
-const DOCS_URL =
-  'https://manifest.build/llm-gateway/docs/llm-gateway#sub-agents-and-multiple-agents';
+const DOCS_URL = 'https://manifest.build/docs/llm-gateway#sub-agents-and-multiple-agents';
 
 /** For platforms where one config serves an agent and the sub-agents it starts. */
 const SubAgentHint: Component = () => (
