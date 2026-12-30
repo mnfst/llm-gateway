@@ -20,6 +20,7 @@ const catalog = (...models: Array<Record<string, unknown>>) =>
     providers: [
       { id: 'openai', name: 'OpenAI' },
       { id: 'moonshot', name: 'Moonshot' },
+      { id: 'fireworks', name: 'Fireworks AI' },
     ],
     models: models.map((m) => ({ auth_type: 'api_key', status: 'active', ...m })),
   });
@@ -51,6 +52,16 @@ describe('request parameters from the model catalog', () => {
     publish(catalog({ ...kimi, wire_id: 'k9', params: [param('min_p')] }));
     expect(await paths('moonshot', 'subscription', 'k9')).toEqual(['min_p']);
     expect(await paths('moonshot', 'subscription', 'kimi-k9')).toEqual(['min_p']);
+  });
+
+  // Good test: modelparams.dev calls this one `kimi-k3`, and the catalog uses the id sent.
+  it('replace those of a model modelparams.dev names by a shorter id', async () => {
+    const id = 'accounts/fireworks/models/kimi-k3';
+    const listed = specs.listModelIds().length;
+    publish(catalog({ provider: 'fireworks', id, params: [param('min_p')] }));
+    expect(await paths('fireworks', 'api_key', id)).toEqual(['min_p']);
+    expect(await paths('fireworks', 'api_key', 'kimi-k3')).toEqual(['min_p']);
+    expect(specs.listModelIds()).toHaveLength(listed);
   });
 
   it('leave a model alone when they are missing or malformed, and go when it does', async () => {
