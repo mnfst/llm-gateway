@@ -208,14 +208,10 @@ jobs:
       - name: Publish under the former name
         if: steps.published_legacy.outputs.skip != 'true'
         # access + provenance come from publishConfig in packages/cli/package.json.
+        # No token, here and below: npm trusts this workflow file of mnfst/manifest
+        # for both names (trusted publishing, OIDC through `id-token: write`). npm
+        # stops accepting tokens for direct publishing in January 2027.
         run: bash .github/scripts/publish-cli-as.sh mnfst-gateway-cli
-        env:
-          # Only used until this workflow is a trusted publisher of the former
-          # name too; npm prefers trusted publishing when it is configured.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-      # No token: npm trusts this workflow file for `manifest` (trusted publishing,
-      # OIDC through `id-token: write`). npm stops accepting tokens for direct
-      # publishing in January 2027.
       - name: Publish as manifest
         if: steps.published.outputs.skip != 'true'
         run: bash .github/scripts/publish-cli-as.sh manifest
