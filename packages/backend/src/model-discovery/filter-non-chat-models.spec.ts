@@ -381,5 +381,13 @@ describe('filterNonChatModels', () => {
       expect(PROVIDER_BLOCKLIST.mistral.has('voxtral-mini-latest')).toBe(false);
       expect(PROVIDER_BLOCKLIST.mistral.has('voxtral-mini-2507')).toBe(false);
     });
+
+    it('drops claude-haiku-4, which was never a model, and keeps Haiku 4.5', () => {
+      const kept = filterNonChatModels(
+        [makeModel('claude-haiku-4'), makeModel('claude-haiku-4-5')],
+        'anthropic-subscription',
+      );
+      expect(kept.map((m) => m.id)).toEqual(['claude-haiku-4-5']);
+    });
   });
 });

@@ -497,6 +497,9 @@ export const PROVIDER_NON_CHAT: Record<string, RegExp> = {
  * or metadata field can catch the model. Document WHY each entry exists.
  */
 export const PROVIDER_BLOCKLIST: Record<string, ReadonlySet<string>> = {
+  'anthropic-subscription': new Set([
+    'claude-haiku-4', // modelparams.dev lists it, but Anthropic never released it (Haiku 4.5 is claude-haiku-4-5)
+  ]),
   'openai-subscription': new Set([
     'gpt-5.3-codex', // ChatGPT Codex returns 400: not supported with a ChatGPT account
     'gpt-5.2-codex', // ChatGPT Codex returns 400: not supported with a ChatGPT account
