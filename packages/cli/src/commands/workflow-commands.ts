@@ -9,8 +9,7 @@ type Handler = (io: CliIo, argv: string[]) => Promise<number | void>;
 export const WORKFLOW_COMMANDS: Record<string, Handler> = {
   'workflow show': workflow.workflowShow,
   'workflow set': workflow.workflowSet,
-  'workflow enable': workflow.workflowEnable,
-  'workflow disable': workflow.workflowDisable,
+  'workflow reset': workflow.workflowReset,
   'workflow test': workflow.workflowTest,
   'workflow runs': workflow.workflowRuns,
 
@@ -28,11 +27,12 @@ export const WORKFLOW_COMMANDS: Record<string, Handler> = {
 };
 
 /** Their section of `mnfst --help`. */
-export const WORKFLOW_USAGE = `Workflow of a key (steps around the model call: guardrails, decision models, conditions)
-  mnfst workflow show <agent>                          (definition, enabled, issues to fix before it can be switched on)
+export const WORKFLOW_USAGE = `Workflow of a key (the steps of its Routing tab: conditions, guardrails and decision models around the model call; a saved workflow always runs)
+  mnfst workflow show <agent>                          (definition, saved, issues to fix before it can be saved)
   mnfst workflow set <agent> --file <definition.json|->
-    (a definition, or what workflow show printed; "-" reads stdin; refused if the workflow changed in between)
-  mnfst workflow enable <agent> | mnfst workflow disable <agent>
+    (a definition, or what workflow show printed; "-" reads stdin; refused with what to fix when it has issues,
+     and when the workflow changed in between; a Model step uses the default route or a custom tier by its id)
+  mnfst workflow reset <agent> --yes                   (removes the saved workflow: the key is served by its routing as before)
   mnfst workflow test <agent> --message <text> [--metadata <key=value> ...] [--header <key=value> ...] [--file <draft.json|->]
     (runs the steps before the model on the message; their guardrails and decision models are called for real,
      the model is not; --file tests a draft without saving it; exit 1 when the workflow is broken)

@@ -180,14 +180,14 @@ Models
   mnfst models <agent> [--provider <p>] [--cost] [--capabilities]   (like /v1/models: bare ids; flags opt into metadata)
   mnfst model prices [--provider <p>]                  (install-wide price list — no agent needed)
 
-Routing readouts + custom-tier lifecycle (route writes go through mnfst agent configure; params set writes model params)
+Routing readouts + custom tiers, the branches of a key's routing workflow (route writes go through mnfst agent configure; params set writes model params)
   mnfst routing status <agent>
   mnfst routing test <agent> [prompt...] [--tier <t>] [--model <m>] [--as <platform>]
     (one real request through the surface the agent's platform uses — anthropic-family via /v1/messages)
   mnfst routing fallbacks get|clear <agent> [--yes]
-  mnfst routing custom list <agent>
+  mnfst routing custom list <agent> | mnfst routing custom delete <agent> <name> --yes
   mnfst routing custom create <agent> --name <n> --model <m> --provider <p> [--auth-type <a>] [--fallbacks <m1,m2>] [--header-key <k>] [--header-value <v>] [--force]
-  mnfst routing custom delete <agent> <name> --yes
+    (on a key with a saved workflow, create adds a branch to it, refused with 409 when none can be placed; delete removes the branch)
   mnfst routing autofix get <agent> | mnfst routing autofix set <agent> --enabled true|false
   mnfst routing recording get <agent> | mnfst routing recording set <agent> --enabled true|false
   mnfst routing params get <agent> [--tier <t>] [--model <m>]

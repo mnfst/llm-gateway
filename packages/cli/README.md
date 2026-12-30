@@ -105,7 +105,7 @@ The pages are `overview` (the global Overview) and `key_overview` (the Overview 
 
 ## Workflows, guardrails and decision models
 
-A key can have a workflow: steps that run before and after its model call. A step calls a guardrail (it checks a text, then masks, removes or blocks) or a decision model (it answers a typed question, and the workflow branches on the answer). Guardrails and decision models are services of the market that the account connects once, then uses in the workflow of any key.
+A key can have a workflow: steps that run before and after its model call. It is what the key's Routing tab shows in the dashboard. An If step sends a request down the first of its branches whose rule holds (on a header, the request's metadata or a tag of the key), a Model step answers with the key's default route or one of its custom tiers, and a step calls a guardrail (it checks a text, then masks, removes or blocks) or a decision model (it answers a typed question, and the workflow branches on the answer). Guardrails and decision models are services of the market that the account connects once, then uses in the workflow of any key.
 
 ```bash
 mnfst guardrail catalog                           # every service, the settings it needs, whether it takes an API key
@@ -116,10 +116,10 @@ mnfst guardrail test PII --text "Call me at 555 0100"   # one real call to the s
 mnfst guardrail update PII --setting scoreThreshold=0.7 # the other settings are kept; --setting key= removes one
 mnfst guardrail remove PII --yes                  # refused while a saved workflow uses it
 
-mnfst workflow show my-app > workflow.json        # definition, enabled, issues to fix before it can be switched on
-mnfst workflow set my-app --file workflow.json    # a definition, or what show printed; "-" reads stdin
-mnfst workflow test my-app --message "My email is ada@example.com" --metadata private=true
-mnfst workflow enable my-app                      # the requests of the key now go through it; disable switches it off
+mnfst workflow show my-app > workflow.json        # definition, saved, issues to fix before it can be saved
+mnfst workflow test my-app --message "My email is ada@example.com" --metadata private=true --file workflow.json
+mnfst workflow set my-app --file workflow.json    # a definition, or what show printed; "-" reads stdin; it runs from then on
+mnfst workflow reset my-app --yes                 # removes the saved workflow: the key is served by its routing as before
 mnfst workflow runs my-app --limit 10             # the path past requests took, step by step
 mnfst workflow runs --request <request-id>        # the run of one request
 
@@ -131,7 +131,13 @@ mnfst review reject <review-id> --yes             # keeps it back: the answer is
 
 The API key of a service is never a command-line argument: pass `--credential-stdin` or `--credential-env <name>`, or type it at the prompt of an interactive terminal. It is stored encrypted and never printed back; a connection only says `has_api_key`. `--kind guardrail` or `--kind decision` narrows `guardrail list` and `guardrail catalog`.
 
-`workflow set` reads the workflow just before it saves and sends its `updated_at`, so a workflow someone else saved in between is not overwritten: the save is refused. A definition with issues can be saved but not switched on, and a workflow that is switched on applies to every request of the key. `workflow test` and `guardrail test` call the connected services for real, which may incur their charges; `workflow test` does not call the model. `workflow test` exits 1 when the workflow is broken, `guardrail test` when the check could not run; a blocked or flagged text is a result and exits 0. A run holds counts and verdicts, never the text of a message.
+A workflow has no on/off switch: a saved workflow applies to every request of the key. While a key has none (`saved: false`), it is served by its routing as it always was, and `workflow show` prints the workflow worked out from it: the default route, behind one If step with a branch per custom tier. `workflow set` reads the workflow just before it saves and sends its `updated_at`, so a workflow someone else saved in between is not overwritten: the save is refused (409). A definition with issues is refused too (400), with the first thing to fix. `workflow reset` removes the saved workflow and needs `--yes`, because its steps are gone for good.
+
+In a definition, an If step (`type: "condition"`) has `rules`, each `{ id, label, source: "metadata" | "header" | "tag", key, operator: "equals" | "contains" | "exists", value }`. Its `outputs` name the next step per rule id, then `else` for a request no rule holds for; the rules are checked in order. A Model step (`type: "inference"`) has `source: "routing"` (the key's default route) or `source: "tier"` with `tier`, the id of a custom tier from `mnfst routing custom list`. A model, its fallbacks and its parameters are never written in the workflow: they belong to the route, set with `mnfst agent configure` and `mnfst routing`. In a saved workflow the If steps decide which tier answers: the header of a custom tier no longer selects it by itself.
+
+`mnfst routing custom create` on a key with a saved workflow adds a branch for the new tier next to the default route, and is refused (409) when the workflow has no place for it; `routing custom delete` removes the branch with the tier.
+
+`workflow test` and `guardrail test` call the connected services for real, which may incur their charges; `workflow test` does not call the model. `workflow test` exits 1 when the workflow is broken, `guardrail test` when the check could not run; a blocked or flagged text is a result and exits 0. A run holds counts and verdicts, never the text of a message.
 
 When a step placed after the model cannot tell, it holds the answer for a person: the caller gets the step's message, with the id of the review in the `X-Manifest-Workflow-Review` header, and the answer waits, encrypted. `review list` prints the reviews (`--status`, `--agent <name>` and `--limit` narrow it) and `pending`, the number that wait; it never prints an answer. `review show` prints one review with the `text` of its answer. `review approve` releases it: the caller then reads it at `GET /v1/reviews/<review-id>` with the same agent key. `review reject` keeps it back and needs `--yes`, because the answer is deleted at once. An answer nobody decided on within 7 days is deleted too (`expired`), and a review is kept 30 days. A second decision on the same review is refused (409).
 

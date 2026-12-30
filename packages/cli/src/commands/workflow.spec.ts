@@ -8,7 +8,6 @@ const BASE = `${HOST}/api/v1/routing/my-app/workflow`;
 const DEFINITION = { version: 1, start: 'request', nodes: [{ id: 'request', type: 'start' }] };
 const SAVED_AT = '2026-12-30T10:00:00.000Z';
 const STATE = {
-  enabled: false,
   saved: true,
   definition: DEFINITION,
   issues: [],
@@ -38,6 +37,7 @@ describe('workflow', () => {
     expect(USAGE).toContain('mnfst workflow set <agent> --file <definition.json|->');
     expect(USAGE).toMatch(/workflow test <agent> --message <text>[^\n]*--metadata <key=value>/);
     expect(USAGE).toContain('mnfst workflow runs <agent> [--limit <1-50>]');
+    expect(USAGE).toContain('mnfst workflow reset <agent> --yes');
   });
 
   it('show prints the workflow of the key, whose name is slugified', async () => {
@@ -114,6 +114,19 @@ describe('workflow', () => {
       });
     });
 
+    it('says what to fix when the definition has issues: nothing is saved', async () => {
+      const message =
+        'Fix this before saving: Pick the custom tier this model step uses (and 1 more).';
+      const { io, calls } = authedIo([
+        { status: 200, body: STATE },
+        { status: 400, body: { statusCode: 400, error: 'Bad Request', message } },
+      ]);
+      const file = writeFile(io, 'wf.json', JSON.stringify(DEFINITION));
+      expect(await run(io, ['workflow', 'set', 'my-app', '--file', file])).toBe(1);
+      expect(io.lastJson()).toMatchObject({ message, status: 400 });
+      expect(sent(calls[1])).not.toHaveProperty('enabled');
+    });
+
     it.each([
       ['a missing file', undefined, 'file_not_found'],
       ['a file that is not JSON', '{nope', 'invalid_json'],
@@ -142,49 +155,24 @@ describe('workflow', () => {
     });
   });
 
-  describe('enable and disable', () => {
-    it.each([
-      ['enable', true],
-      ['disable', false],
-    ])(
-      '%s writes the steps back as read, with the switch and updated_at',
-      async (verb, enabled) => {
-        const { io, calls } = authedIo([
-          { status: 200, body: STATE },
-          { status: 200, body: { ...STATE, enabled } },
-        ]);
-        expect(await run(io, ['workflow', verb, 'my-app'])).toBe(0);
-        expect(calls[1]).toMatchObject({ url: BASE, method: 'PUT' });
-        expect(sent(calls[1])).toEqual({ definition: DEFINITION, enabled, updated_at: SAVED_AT });
-        expect(io.lastJson()).toMatchObject({ enabled });
-      },
-    );
-
-    it('refuses to switch a workflow whose saved steps cannot be read', async () => {
-      const { io, calls } = authedIo([{ status: 200, body: { ...STATE, problem: 'unreadable' } }]);
-      expect(await run(io, ['workflow', 'enable', 'my-app'])).toBe(1);
-      expect(io.lastJson()).toMatchObject({
-        error: 'workflow_unreadable',
-        hint: 'Save a definition first: mnfst workflow set my-app --file <definition.json>',
-      });
-      expect(calls).toHaveLength(1);
-    });
-
-    it('surfaces what must be fixed before the workflow can be switched on', async () => {
-      const { io } = authedIo([
-        { status: 200, body: STATE },
-        {
-          status: 400,
-          body: { statusCode: 400, error: 'Bad Request', message: 'Fix this before switching' },
-        },
-      ]);
-      expect(await run(io, ['workflow', 'enable', 'my-app'])).toBe(1);
-      expect(io.lastJson()).toMatchObject({ message: 'Fix this before switching' });
-    });
-  });
-
   describe('test', () => {
-    const RESULT = { outcome: 'model', steps: [], preview: { sent: 'hi', restored: null } };
+    // A run as the API answers it: the If step names the branch taken, the
+    // model step the custom tier it uses (null for the default route).
+    const RESULT = {
+      outcome: 'model',
+      inferenceNodeId: 'tier-1',
+      tier: 'tier-id-1',
+      steps: [
+        {
+          nodeId: 'route-1',
+          type: 'condition',
+          output: 'b1',
+          detail: { matched: true, branch: 'b1', source: 'header', key: 'x-manifest-tier' },
+        },
+        { nodeId: 'tier-1', type: 'inference', output: 'next', detail: { source: 'tier' } },
+      ],
+      preview: { sent: 'hi', restored: null },
+    };
 
     it('sends the message with its metadata and headers', async () => {
       const { io, calls } = authedIo([{ status: 200, body: RESULT }]);
@@ -251,7 +239,12 @@ describe('workflow', () => {
   });
 
   describe('runs', () => {
-    const RUN = { id: 'run-1', request_id: 'req-1', created_at: SAVED_AT, result: { steps: [] } };
+    const RUN = {
+      id: 'run-1',
+      request_id: 'req-1',
+      created_at: SAVED_AT,
+      result: { outcome: 'model', tier: null, steps: [] },
+    };
 
     it('lists the last runs of a key, with the limit', async () => {
       const { io, calls } = authedIo([{ status: 200, body: [RUN] }]);

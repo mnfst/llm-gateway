@@ -1,7 +1,7 @@
 import { CliIo, clientFromFlags, printJson } from '../context';
 import { ApiClient } from '../client';
 import { CliError } from '../errors';
-import { ParsedArgs, parseArgs, requirePositional, requireString } from '../args';
+import { ParsedArgs, parseArgs, requirePositional, requireString, requireYes } from '../args';
 import { parsePairs } from '../pairs';
 import { slugifyAgentName } from '../slug';
 import { readDefinitionFile } from './workflow-file';
@@ -9,10 +9,15 @@ import { readDefinitionFile } from './workflow-file';
 /** WORKFLOW_RUNS_LIST_MAX of the backend: the most runs one call answers. */
 const RUNS_LIMIT_MAX = 50;
 
-/** What GET and PUT /api/v1/routing/:agent/workflow answer. */
+/**
+ * What GET, PUT and DELETE /api/v1/routing/:agent/workflow answer. `saved` is
+ * false while the key has no workflow of its own: the definition is then the
+ * one worked out from its routing (its default route, one branch per custom tier).
+ */
 interface WorkflowState {
-  enabled: boolean;
+  saved: boolean;
   definition: Record<string, unknown>;
+  issues: unknown[];
   updated_at: string | null;
   problem?: string;
 }
@@ -30,9 +35,9 @@ async function loadState(client: ApiClient, agent: string): Promise<WorkflowStat
 }
 
 /**
- * The workflow of a key: its steps (definition), whether its requests go
- * through it (enabled), and what must be fixed before it can be switched on
- * (issues). GET /api/v1/routing/:agent/workflow.
+ * The workflow of a key: its steps (definition), whether the key has a saved
+ * one (saved: its requests then go through it), and what must be fixed before
+ * the definition can be saved (issues). GET /api/v1/routing/:agent/workflow.
  */
 export async function workflowShow(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, { strings: ['url'], maxPositionals: 1 });
@@ -42,9 +47,11 @@ export async function workflowShow(io: CliIo, argv: string[]): Promise<void> {
 }
 
 /**
- * Saves a definition read from a file. The save carries the `updated_at` read
- * just before it, so a workflow someone else saved in between is not
- * overwritten: the server answers 409 and nothing is written.
+ * Saves a definition read from a file: from then on every request of the key
+ * goes through it. The save carries the `updated_at` read just before it, so a
+ * workflow someone else saved in between is not overwritten: the server
+ * answers 409 and nothing is written. A definition with issues is refused
+ * (400), and the message of the server says what to fix.
  */
 export async function workflowSet(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, { strings: ['url', 'file'], maxPositionals: 1 });
@@ -60,35 +67,17 @@ export async function workflowSet(io: CliIo, argv: string[]): Promise<void> {
   );
 }
 
-/** Switches the saved workflow on or off, with the steps as they were just read. */
-async function switchWorkflow(io: CliIo, argv: string[], enabled: boolean): Promise<void> {
-  const args = parseArgs(argv, { strings: ['url'], maxPositionals: 1 });
+/**
+ * Removes the saved workflow of a key: its requests are served by its routing
+ * as before, and the answer is the workflow worked out from its custom tiers.
+ * The saved steps are gone for good, hence --yes.
+ */
+export async function workflowReset(io: CliIo, argv: string[]): Promise<void> {
+  const args = parseArgs(argv, { strings: ['url'], booleans: ['yes'], maxPositionals: 1 });
   const agent = agentOf(args);
+  requireYes(args, `remove the saved workflow of "${agent}"`);
   const { client } = clientFromFlags(io, args);
-  const current = await loadState(client, agent);
-  if (current.problem) {
-    throw new CliError(
-      'workflow_unreadable',
-      'The saved steps of this workflow can no longer be read',
-      `Save a definition first: mnfst workflow set ${agent} --file <definition.json>`,
-    );
-  }
-  printJson(
-    io,
-    await client.request('PUT', workflowPath(agent), {
-      body: { definition: current.definition, enabled, updated_at: current.updated_at },
-    }),
-  );
-}
-
-/** From now on the requests of the key go through its workflow. */
-export function workflowEnable(io: CliIo, argv: string[]): Promise<void> {
-  return switchWorkflow(io, argv, true);
-}
-
-/** The requests of the key are served as before; the workflow stays saved. */
-export function workflowDisable(io: CliIo, argv: string[]): Promise<void> {
-  return switchWorkflow(io, argv, false);
+  printJson(io, await client.request('DELETE', workflowPath(agent)));
 }
 
 /**
