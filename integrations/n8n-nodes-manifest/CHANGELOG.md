@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- Call the product Manifest in the package description, and point the `repository` and `bugs` URLs and the node documentation links at `mnfst/manifest` after the repository rename. The credential documentation link moves to `https://manifest.build/docs/introduction/`.
+
 ## 0.2.4
 
 - Describe Manifest as the Manifest LLM Gateway in the package description, keywords (`llm-gateway` replaces `model-router`), README and the Chat Model's model field help text.

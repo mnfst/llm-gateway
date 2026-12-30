@@ -5,10 +5,10 @@
   "homepage": "https://manifest.build",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mnfst/llm-gateway"
+    "url": "https://github.com/mnfst/manifest"
   },
   "bugs": {
-    "url": "https://github.com/mnfst/llm-gateway/issues"
+    "url": "https://github.com/mnfst/manifest/issues"
   },
   "author": "MNFST Inc.",
   "license": "MIT",

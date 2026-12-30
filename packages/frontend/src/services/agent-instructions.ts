@@ -3,7 +3,7 @@ import { PLATFORM_LABELS, PLATFORM_SETUP_SNIPPETS, type AgentPlatform } from 'ma
 /** The sentence every Connect a platform block shows above the two values. */
 export const ANY_PLATFORM_SENTENCE = 'Any OpenAI-compatible platform works with these two values.';
 
-const DOCS_URL = 'https://manifest.build/llm-gateway/docs';
+const DOCS_URL = 'https://manifest.build/docs';
 
 /**
  * What to do with a platform's snippet (PLATFORM_SETUP_SNIPPETS). A snippet that
@@ -35,7 +35,7 @@ export function agentInstructions(
   platform?: string | null,
 ): string {
   const lines = [
-    'Use this Manifest LLM gateway for model inference.',
+    'Use this Manifest endpoint for model inference.',
     '',
     `Gateway URL: ${baseUrl}`,
     `API key: ${apiKey}`,

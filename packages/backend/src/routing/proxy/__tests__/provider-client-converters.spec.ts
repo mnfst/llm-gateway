@@ -771,7 +771,7 @@ describe('provider-client-converters', () => {
       expect(result).not.toHaveProperty('max_completion_tokens');
     });
 
-    /* ── Copilot: max_tokens → max_completion_tokens (mnfst/llm-gateway#1849) ── */
+    /* ── Copilot: max_tokens → max_completion_tokens (mnfst/manifest#1849) ── */
 
     it('should preserve max_completion_tokens unchanged for Copilot GPT-5 family', () => {
       const body = { messages: [], max_completion_tokens: 1024 };

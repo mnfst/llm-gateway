@@ -154,7 +154,7 @@ const MIN_GPT_MAJOR_FOR_MAX_COMPLETION_TOKENS = 5;
  * Endpoints that ultimately hit OpenAI infrastructure and therefore need
  * `max_tokens` rewritten to `max_completion_tokens` for o-series / GPT-5+.
  * Copilot belongs here because GitHub Copilot proxies these models to OpenAI
- * (issue mnfst/llm-gateway#1849).
+ * (issue mnfst/manifest#1849).
  */
 const OPENAI_MAX_COMPLETION_TOKENS_ENDPOINTS = new Set(['openai', 'copilot']);
 
@@ -354,7 +354,7 @@ export interface SanitizeOpenAiBodyOptions {
   dropReasoningNone?: boolean;
   /**
    * The upstream can answer an empty completion after assistant tool-call turns
-   * whose content is an empty string (mnfst/llm-gateway#3213). Send `null`, the
+   * whose content is an empty string (mnfst/manifest#3213). Send `null`, the
    * other valid value for a turn with tool calls and no text.
    */
   nullEmptyToolCallContent?: boolean;
@@ -392,7 +392,7 @@ export function sanitizeOpenAiBody(
     needsMaxCompletionTokens && 'max_tokens' in body && !('max_completion_tokens' in body);
   // NVIDIA Nemotron hosts (reached through the OpenRouter passthrough) reject the
   // Anthropic-style top-level `thinking` param; scope the strip to that family so
-  // the general OpenRouter passthrough stays untouched (mnfst/llm-gateway#2464).
+  // the general OpenRouter passthrough stays untouched (mnfst/manifest#2464).
   const isOpenRouterNemotron =
     endpointKey === 'openrouter' && NVIDIA_NEMOTRON_FAMILY_RE.test(bareForRegex);
 
