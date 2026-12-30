@@ -786,12 +786,41 @@ send one aggregate usage report per 24h to `TELEMETRY_ENDPOINT` (default
   complexity routing, Autofix, recording, spend alerts and limits, custom
   providers, provider and subscription connections, email provider).
   Peacock tells a report that carries the group by `deployment`.
+- Workflow fields, built by `WorkflowAggregatesService` and sent as one group
+  (all or none), which Peacock tells by `workflows_saved`. Read at send time
+  from `agent_workflows`, `guardrail_connections`, `workflow_runs` and
+  `requests`; there is no counter per call.
+  `workflows_saved` / `workflows_enabled` (keys with a workflow, and with one
+  switched on), `workflows_by_trait` (switched-on workflows that have each
+  trait of `WORKFLOW_TRAITS` in `workflow-shape.ts`: a guardrail or a decision
+  before or after the model, mask / remove / block, a connected service or the
+  built-in patterns, a choice question, several models, a check that lets
+  through when it fails…), `workflows_by_service` and
+  `guardrail_connections_by_service` (the ids of the catalogue, `builtin` for
+  the gateway's own patterns, anything else `other`),
+  `workflows_by_decision_model`, `workflow_requests_24h`, `workflow_runs_24h`
+  (all of them up to the 5,000 runs a key keeps), `workflow_runs_by_outcome`
+  (`model` / `blocked` / `review` / `error`), `workflow_runs_masked_24h`,
+  `workflow_step_calls`, `workflow_step_failures` (`<service>:<class>`, class
+  `timeout` / `http_4xx` / `http_5xx` / `error`), `workflow_step_ms_p50` /
+  `_p95` per service, and `workflow_ms_p50` / `_p95` (what the steps of a run
+  add; `null` without runs). Calls to `POST /v1/decisions` are not in it: they
+  write to no table.
 
 User-facing spec: https://manifest.build/llm-gateway/docs/self-hosted/#telemetry
 
 **Explicitly never sent**: tenant/user IDs, emails, API keys, prompts,
 message contents, model names, custom provider URLs, OAuth client IDs,
-raw IPs.
+raw IPs. Of a workflow: its questions and instructions, a guardrail's policy,
+step labels, option names, block messages, the names and endpoints of
+connections, the metadata and header keys of a condition.
+
+**One exception to "no model names", for decision models only**:
+`workflows_by_decision_model` names a decision model when the public catalogue
+does (`DECISION_MODELS` and the models its services suggest, as `maker:model`).
+Any other id is sent as `other`, so a private or fine-tuned model never leaves
+the install. The models requests are routed to are still never named. The
+public telemetry page must say the same before a release sends the group.
 
 **The discovery survey is separate from the report.** The list above is what
 the telemetry payload never carries. The one-time self-hosted discovery form

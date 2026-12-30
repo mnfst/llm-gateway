@@ -133,5 +133,47 @@ export interface TelemetryDepthFields {
   features_in_use: Record<string, number>;
 }
 
-/** What one daily report carries: the v1 payload plus, when built, the depth fields. */
-export type TelemetryReport = TelemetryPayloadV1 & Partial<TelemetryDepthFields>;
+/**
+ * Workflow fields, sent together (all or none) and marked by `workflows_saved`.
+ * Counts, timings and keys from fixed lists only: a trait, a service of the
+ * catalogue, a decision model the catalogue names (`maker:model`; any other
+ * one is `other`), an outcome. Never a question, a policy, a label, a message,
+ * an endpoint, a header name or a connection's name.
+ */
+export interface TelemetryWorkflowFields {
+  /** Keys with a saved workflow (live keys, the Playground left out). */
+  workflows_saved: number;
+  /** Of those, switched on. */
+  workflows_enabled: number;
+  /** Switched-on workflows that have each trait (`WORKFLOW_TRAITS`). */
+  workflows_by_trait: Record<string, number>;
+  /** Switched-on workflows with a step that calls each service; `builtin` is the gateway's patterns. */
+  workflows_by_service: Record<string, number>;
+  /** Switched-on workflows that ask each decision model. */
+  workflows_by_decision_model: Record<string, number>;
+  /** Connected guardrails and decision models, by service. */
+  guardrail_connections_by_service: Record<string, number>;
+  /** Requests of the window from keys whose workflow is on. */
+  workflow_requests_24h: number;
+  /** Runs kept for the window: all of them up to 5,000 per key. */
+  workflow_runs_24h: number;
+  /** Those runs by how they ended: `model`, `blocked`, `review`, `error`. */
+  workflow_runs_by_outcome: Record<string, number>;
+  /** Runs in which a value was masked or removed. */
+  workflow_runs_masked_24h: number;
+  /** Steps that called each service in those runs. */
+  workflow_step_calls: Record<string, number>;
+  /** The ones that failed, as `<service>:<class>` (`timeout`, `http_4xx`, `http_5xx`, `error`). */
+  workflow_step_failures: Record<string, number>;
+  /** Median and 95th percentile of a step's duration in ms, by service. */
+  workflow_step_ms_p50: Record<string, number>;
+  workflow_step_ms_p95: Record<string, number>;
+  /** Time the steps of a run took together in ms (the model call left out); null without runs. */
+  workflow_ms_p50: number | null;
+  workflow_ms_p95: number | null;
+}
+
+/** What one daily report carries: the v1 payload plus, when built, the depth and workflow fields. */
+export type TelemetryReport = TelemetryPayloadV1 &
+  Partial<TelemetryDepthFields> &
+  Partial<TelemetryWorkflowFields>;

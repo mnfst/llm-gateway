@@ -13,6 +13,7 @@ import type { TelemetryReport } from './dto/telemetry-payload';
 import { TELEMETRY_SCHEMA_VERSION } from './telemetry.config';
 import { bucketsToRecord, type BucketRow } from './buckets';
 import { DepthAggregatesService } from './depth-aggregates.service';
+import { WorkflowAggregatesService } from './workflow-aggregates.service';
 
 const TIER_WHITELIST: ReadonlySet<string> = new Set<string>([...TIER_SLOTS, ...ALL_TIERS]);
 const AUTH_TYPE_WHITELIST: ReadonlySet<string> = new Set<string>(AUTH_TYPES);
@@ -100,6 +101,7 @@ export class PayloadBuilderService {
     @InjectRepository(ApiKey)
     private readonly apiKeys: Repository<ApiKey>,
     private readonly depth: DepthAggregatesService,
+    private readonly workflows: WorkflowAggregatesService,
   ) {}
 
   async build(installId: string, manifestVersion: string): Promise<TelemetryReport> {
@@ -115,6 +117,7 @@ export class PayloadBuilderService {
       cliKeys,
       mcp,
       depth,
+      workflows,
     ] = await Promise.all([
       this.messagesByProvider(),
       this.messagesByBucket('routing_tier'),
@@ -127,6 +130,7 @@ export class PayloadBuilderService {
       this.cliKeyCounts(),
       this.mcpAggregates(),
       this.depth.build(),
+      this.workflows.build(),
     ]);
 
     return {
@@ -162,6 +166,7 @@ export class PayloadBuilderService {
       platform: process.platform,
       arch: process.arch,
       ...depth,
+      ...workflows,
     };
   }
 
