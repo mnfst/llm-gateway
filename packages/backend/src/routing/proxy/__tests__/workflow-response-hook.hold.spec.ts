@@ -66,6 +66,7 @@ describe('an answer held for the guardrails placed after the model', () => {
       expect(res.bodies[0]).toMatchObject({ id: 'x' });
       expect(res.sent).not.toContain('the secret');
       expect(res.getHeader(BLOCKED_BY)).toBe('guard');
+      expect(res.getHeader('X-Manifest-Workflow-Outcome')).toBeUndefined();
     });
 
     it('restores a JSON answer after the check, in a copy', async () => {
@@ -151,6 +152,21 @@ describe('an answer held for the guardrails placed after the model', () => {
       expect(res.bodies).toEqual([body]);
     },
   );
+
+  it('says when an answer is held for a review', async () => {
+    const res = new FakeResponse();
+    checkAnswer.mockImplementation(async (execution: WorkflowExecution) => {
+      execution.walk.result.outcome = 'review';
+      execution.walk.result.blocked = { nodeId: 'guard', message: 'A person will look.' };
+      return 'A person will look.';
+    });
+    attach(res, executionOf(guard));
+    res.json(jsonAnswer('chat_completions', 'maybe'));
+    await settle();
+    expect(readAnswerText(res.bodies[0], 'chat_completions')).toBe('A person will look.');
+    expect(res.getHeader(BLOCKED_BY)).toBe('guard');
+    expect(res.getHeader('X-Manifest-Workflow-Outcome')).toBe('review');
+  });
 
   it('does not touch the headers once they are sent', async () => {
     const res = eventStream();

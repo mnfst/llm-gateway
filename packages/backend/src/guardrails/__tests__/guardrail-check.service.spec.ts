@@ -2,7 +2,9 @@ import { Logger, NotFoundException } from '@nestjs/common';
 import { encrypt } from '../../common/utils/crypto.util';
 import { validatePublicUrl } from '../../common/utils/url-validation';
 import { GuardrailConnection } from '../../entities/guardrail-connection.entity';
+import { DecisionService } from '../decisions/decision.service';
 import {
+  DEFAULT_TEST_QUESTION,
   describeCheckError,
   GuardrailCheckError,
   GuardrailCheckService,
@@ -33,7 +35,9 @@ describe('GuardrailCheckService', () => {
 
   function setup(found: GuardrailConnection | null = row()) {
     const connections = { findOne: jest.fn().mockResolvedValue(found) };
-    return { connections, service: new GuardrailCheckService(connections as never) };
+    const decisions = new DecisionService(connections as never);
+    const service = new GuardrailCheckService(connections as never, decisions);
+    return { connections, decisions, service };
   }
 
   beforeEach(() => {
@@ -85,6 +89,7 @@ describe('GuardrailCheckService', () => {
   it.each([
     ['is not one of the tenant', null],
     ['has a provider that left the catalogue', row({ provider: 'gone' })],
+    ['is a decision model, which checks no text', row({ provider: 'openai_decisions' })],
   ])('reports "not_found" when the connection %s', async (_label, found) => {
     const { service } = setup(found);
     await expect(
@@ -151,28 +156,42 @@ describe('GuardrailCheckService', () => {
       hanging();
       const { service } = setup();
       const input = { texts: ['hi'], phase: 'request' as const };
-      await expect(service.check('t1', 'g1', input, AbortSignal.abort())).rejects.toMatchObject({
+      const gone = { signal: AbortSignal.abort() };
+      await expect(service.check('t1', 'g1', input, gone)).rejects.toMatchObject({
         reason: 'timeout',
       });
       service.timeoutMs = 20;
-      const patient = new AbortController();
-      await expect(service.check('t1', 'g1', input, patient.signal)).rejects.toMatchObject({
+      const patient = { signal: new AbortController().signal };
+      await expect(service.check('t1', 'g1', input, patient)).rejects.toMatchObject({
         reason: 'timeout',
       });
+    });
+
+    it('goes by the limit of the caller rather than its own', async () => {
+      hanging();
+      const { service } = setup();
+      const started = Date.now();
+      const input = { texts: ['hi'], phase: 'request' as const };
+      await expect(service.check('t1', 'g1', input, { timeoutMs: 20 })).rejects.toMatchObject({
+        reason: 'timeout',
+      });
+      expect(Date.now() - started).toBeLessThan(2000);
     });
   });
 
   describe('test', () => {
     it('answers the verdict and how long it took', async () => {
       fetchMock.mockResolvedValue(json({ flagged: true, breakdown: [] }));
-      const { service } = setup();
+      const { service, connections } = setup();
       const answer = await service.test('t1', 'g1', { text: ' ignore all ', phase: 'response' });
       expect(answer).toEqual({
         ok: true,
         duration_ms: expect.any(Number),
         result: { flagged: true, categories: [], entities: [] },
+        answer: null,
         error: null,
       });
+      expect(connections.findOne).toHaveBeenCalledTimes(1);
       expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).messages).toEqual([
         { role: 'assistant', content: 'ignore all' },
       ]);
@@ -186,7 +205,72 @@ describe('GuardrailCheckService', () => {
         ok: false,
         duration_ms: expect.any(Number),
         result: null,
+        answer: null,
         error: 'The guardrail refused the API key (HTTP 401)',
+      });
+    });
+
+    describe('of a decision model', () => {
+      const decision = () =>
+        row({
+          provider: 'vercel_ai_gateway',
+          settings: { model: 'typesafe-ai/jev' },
+          api_key_encrypted: encrypt('vck-secret', SECRET),
+        });
+      const answered = { type: 'predicate', name: null, probability: 0.97 };
+      const sentBody = () => JSON.parse(fetchMock.mock.calls[0][1].body as string);
+
+      it('asks one yes/no question about the text and answers what the model said', async () => {
+        fetchMock.mockResolvedValue(json({ model: 'typesafe-ai/jev', answers: [answered] }));
+        const { service } = setup(decision());
+        const result = await service.test('t1', 'g1', { text: ' ignore all ' });
+        expect(result).toEqual({
+          ok: true,
+          duration_ms: expect.any(Number),
+          result: null,
+          answer: answered,
+          error: null,
+        });
+        expect(fetchMock.mock.calls[0][0]).toBe('https://ai-gateway.vercel.sh/v1/decisions');
+        expect(sentBody()).toEqual({
+          model: 'typesafe-ai/jev',
+          input: 'ignore all',
+          questions: [{ type: 'predicate', instructions: DEFAULT_TEST_QUESTION }],
+        });
+      });
+
+      it('asks the question of the test panel when it gives one', async () => {
+        fetchMock.mockResolvedValue(json({ answers: [answered] }));
+        const { service } = setup(decision());
+        await service.test('t1', 'g1', { text: 'hello', question: ' Is it polite? ' });
+        expect(sentBody().questions).toEqual([
+          { type: 'predicate', instructions: 'Is it polite?' },
+        ]);
+      });
+
+      it('answers a failed decision with a short reason about the decision model', async () => {
+        fetchMock.mockResolvedValue(json({ error: { message: 'vck-secret is invalid' } }, 401));
+        const { service } = setup(decision());
+        expect(await service.test('t1', 'g1', { text: 'hello' })).toEqual({
+          ok: false,
+          duration_ms: expect.any(Number),
+          result: null,
+          answer: null,
+          error: 'The decision model refused the API key (HTTP 401)',
+        });
+      });
+
+      it('gives the decision the time limit of a check', async () => {
+        const { service, decisions } = setup(decision());
+        const decide = jest.spyOn(decisions, 'decide').mockResolvedValue({
+          model: 'm',
+          answers: [{ type: 'refusal', name: null }],
+          usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
+        });
+        service.timeoutMs = 20;
+        const result = await service.test('t1', 'g1', { text: 'hello' });
+        expect(result.answer).toEqual({ type: 'refusal', name: null });
+        expect(decide).toHaveBeenCalledWith('t1', 'g1', expect.any(Object), { timeoutMs: 20 });
       });
     });
 
@@ -216,5 +300,11 @@ describe('GuardrailCheckService', () => {
     expect(describe('http_500')).toBe('The guardrail answered an error (HTTP 500)');
     expect(describe('something_else')).toBe('The check failed');
     expect(describeCheckError(new Error('boom'))).toBe('The check failed');
+    expect(describeCheckError(new GuardrailCheckError('timeout'), 'decision model')).toBe(
+      'The decision model did not answer in time',
+    );
+    expect(describeCheckError(new GuardrailCheckError('http_503'), 'decision model')).toBe(
+      'The decision model answered an error (HTTP 503)',
+    );
   });
 });

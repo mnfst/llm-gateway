@@ -193,6 +193,7 @@ function addWorkflowHeaders(headers: Record<string, string>, workflow: WorkflowM
   headers['X-Manifest-Workflow-Path'] = workflow.path;
   if (workflow.masked > 0) headers['X-Manifest-Workflow-Masked'] = String(workflow.masked);
   if (workflow.blockedBy) headers['X-Manifest-Workflow-Blocked-By'] = workflow.blockedBy;
+  if (workflow.review) headers['X-Manifest-Workflow-Outcome'] = 'review';
   for (const [key, value] of Object.entries(workflow.metadata)) {
     headers[workflowMetadataHeader(key)] = value;
   }

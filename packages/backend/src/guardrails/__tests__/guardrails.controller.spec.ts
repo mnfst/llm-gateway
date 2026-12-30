@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AgentWorkflow } from '../../entities/agent-workflow.entity';
 import { GuardrailConnection } from '../../entities/guardrail-connection.entity';
+import { DecisionService } from '../decisions/decision.service';
 import { GuardrailCheckService } from '../guardrail-check.service';
 import { GuardrailsController } from '../guardrails.controller';
 import { GuardrailsService } from '../guardrails.service';
@@ -28,6 +29,7 @@ describe('GuardrailsController', () => {
       providers: [
         GuardrailsService,
         GuardrailCheckService,
+        DecisionService,
         { provide: getRepositoryToken(GuardrailConnection), useValue: {} },
         { provide: getRepositoryToken(AgentWorkflow), useValue: {} },
       ],

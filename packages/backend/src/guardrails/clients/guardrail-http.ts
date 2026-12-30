@@ -33,6 +33,8 @@ export interface PostJsonArgs {
   url: string;
   /** Sent as a bearer token when present. */
   apiKey?: string | null;
+  /** Sent as well, for a provider that reads its key elsewhere. */
+  headers?: Record<string, string>;
   body: unknown;
   signal: AbortSignal;
 }
@@ -45,6 +47,7 @@ export async function postJson(args: PostJsonArgs): Promise<unknown> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+    ...args.headers,
   };
   if (args.apiKey) headers.Authorization = `Bearer ${args.apiKey}`;
 

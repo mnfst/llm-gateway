@@ -61,7 +61,10 @@ export class GuardrailsController {
     return { ok: true };
   }
 
-  /** Runs the guardrail on a sample text. A check that fails answers 200 with `ok: false`. */
+  /**
+   * Runs the guardrail on a sample text, or asks the decision model a question
+   * about it. A check that fails answers 200 with `ok: false`.
+   */
   @Post(':id/test')
   @HttpCode(200)
   test(

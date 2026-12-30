@@ -45,7 +45,8 @@ describe('workflow engine', () => {
   const classify = jest.fn();
   const detect = jest.fn();
   const check = jest.fn();
-  const deps = { classify, detect, check };
+  const decide = jest.fn();
+  const deps = { classify, detect, check, decide };
   const path = (steps: { nodeId: string; output: string | null }[]) =>
     steps.map((step) => `${step.nodeId}:${step.output}`);
 

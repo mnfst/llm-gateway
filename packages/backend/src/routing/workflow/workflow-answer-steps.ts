@@ -1,39 +1,51 @@
 import { restoreText } from 'manifest-shared';
 import { traceStep, type WorkflowWalk } from './workflow-engine';
+import { runDecisionOnAnswer } from './workflow-decision';
 import { GUARDRAIL_UNREACHABLE_MESSAGE, runGuardOnAnswer } from './workflow-guardrail';
-import { failureReason, type StepOutcome, type WorkflowGuardrailCheck } from './workflow-steps';
+import { failureReason, type StepOutcome, type WorkflowDeps } from './workflow-steps';
 
-/** True when a guardrail has to read the answer before the caller gets it. */
+/** The calls the steps placed after the model make. */
+export type AnswerDeps = Pick<WorkflowDeps, 'check' | 'decide'>;
+
+/** True when a guardrail or a decision model has to read the answer before the caller gets it. */
 export function answerIsChecked(walk: WorkflowWalk): boolean {
-  return walk.result.outcome === 'model' && walk.after.some((node) => node.type === 'guard');
+  return (
+    walk.result.outcome === 'model' &&
+    walk.after.some((node) => node.type === 'guard' || node.type === 'decision')
+  );
 }
 
 /**
- * Runs the guardrails placed after the model on its answer, in order. A
- * Restore step before a guardrail gives it the answer with its values back.
- * Returns the message to send instead when a guardrail stops the answer.
- * Never throws: a guardrail that fails follows its own "stop or let through".
+ * Runs the guardrails and decisions placed after the model on its answer, in
+ * order. A Restore step before one of them gives it the answer with its
+ * values back. Returns the message to send instead when a step stops the
+ * answer or holds it for a review. Never throws: a guardrail that fails
+ * follows its own "stop or let through", a decision that fails holds the answer.
  */
 export async function checkAnswer(
   walk: WorkflowWalk,
   answerText: string,
-  check: WorkflowGuardrailCheck,
+  deps: AnswerDeps,
 ): Promise<string | null> {
   const steps = (walk.answerSteps ??= new Map());
   let text = answerText;
   for (const node of walk.after) {
     if (node.type === 'restore') text = restoreText(text, walk.vault).text;
-    if (node.type !== 'guard') continue;
+    if (node.type !== 'guard' && node.type !== 'decision') continue;
     const startedAt = Date.now();
     const answer = { text, userText: walk.userText ?? '' };
-    const outcome = await runGuardOnAnswer(node, answer, check).catch((error): StepOutcome => ({
+    const ran =
+      node.type === 'guard'
+        ? runGuardOnAnswer(node, answer, deps.check)
+        : runDecisionOnAnswer(node, answer, deps.decide);
+    const outcome = await ran.catch((error): StepOutcome => ({
       output: null,
       blocked: GUARDRAIL_UNREACHABLE_MESSAGE,
       detail: { failed: failureReason(error), blocked: true },
     }));
     steps.set(node.id, traceStep(node, 'response', outcome, startedAt));
     if (outcome.blocked !== undefined) {
-      walk.result.outcome = 'blocked';
+      walk.result.outcome = outcome.review ? 'review' : 'blocked';
       walk.result.blocked = { nodeId: node.id, message: outcome.blocked };
       return outcome.blocked;
     }

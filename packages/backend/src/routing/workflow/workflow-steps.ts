@@ -1,8 +1,11 @@
 import type {
+  DecisionAnswer,
+  DecisionQuestion,
   GuardrailCheckResult,
   KnownValue,
   ModelRoute,
   WorkflowClassifierNode,
+  WorkflowDecisionRef,
   WorkflowGuardAiDetection,
   WorkflowGuardNode,
   WorkflowGuardrailRef,
@@ -70,11 +73,28 @@ export type WorkflowGuardrailCheck = (
   question: GuardrailQuestion,
 ) => Promise<GuardrailCheckResult>;
 
-/** The calls a workflow makes outside itself: to a model, or to a connected guardrail. */
+/** What a decision model answered to the question of a step. */
+export interface WorkflowDecided {
+  /** Null when the model gave no answer to the question. */
+  answer: DecisionAnswer | null;
+  /** The model that answered. */
+  model: string | null;
+  tokens?: number;
+}
+
+/** Asks a decision model of the account's Decision models page. Rejects with a short reason. */
+export type WorkflowDecide = (
+  ref: WorkflowDecisionRef,
+  question: DecisionQuestion,
+  input: string,
+) => Promise<WorkflowDecided>;
+
+/** The calls a workflow makes outside itself: to a model, a guardrail or a decision model. */
 export interface WorkflowDeps {
   classify: WorkflowClassify;
   detect: WorkflowDetect;
   check: WorkflowGuardrailCheck;
+  decide: WorkflowDecide;
 }
 
 export interface StepOutcome {
@@ -83,6 +103,8 @@ export interface StepOutcome {
   detail: WorkflowTraceDetail;
   /** Set when the step refuses the request: the answer sent to the caller. */
   blocked?: string;
+  /** With `blocked`: held until a person has looked, not refused. */
+  review?: boolean;
   usage?: StepUsage;
 }
 

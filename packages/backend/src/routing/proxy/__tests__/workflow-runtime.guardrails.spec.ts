@@ -5,6 +5,7 @@ import {
   type WorkflowGuardrailRef,
 } from 'manifest-shared';
 import { GuardrailCheckError } from '../../../guardrails/guardrail-check.types';
+import type { DecisionService } from '../../../guardrails/decisions/decision.service';
 import type { GuardrailCheckService } from '../../../guardrails/guardrail-check.service';
 import type { WorkflowRunService } from '../../workflow/workflow-run.service';
 import type { WorkflowService } from '../../workflow/workflow.service';
@@ -38,6 +39,7 @@ function guardedWorkflow(): WorkflowDefinition {
 
 describe('WorkflowRuntimeService with connected guardrails', () => {
   const check = jest.fn();
+  const decide = jest.fn();
   const record = jest.fn();
   const getActive = jest.fn();
   const runtime = new WorkflowRuntimeService(
@@ -45,6 +47,7 @@ describe('WorkflowRuntimeService with connected guardrails', () => {
     { record } as unknown as WorkflowRunService,
     {} as WorkflowModelCaller,
     { check } as unknown as GuardrailCheckService,
+    { decide } as unknown as DecisionService,
   );
   const begin = async (): Promise<WorkflowExecution> => {
     const args = { agentId: 'a', tenantId: 't', body, apiMode: 'chat_completions' as const };
@@ -59,23 +62,20 @@ describe('WorkflowRuntimeService with connected guardrails', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('checks the request, then the answer, with the connection of the tenant', async () => {
-    const timeout = jest.spyOn(AbortSignal, 'timeout');
     const execution = await begin();
     expect(check).toHaveBeenLastCalledWith(
       't',
       'conn-1',
       { texts: ['hi there'], phase: 'request' },
-      expect.any(AbortSignal),
+      { timeoutMs: 4321 },
     );
     expect(await runtime.checkAnswer(execution, 'hello')).toBeNull();
     expect(check).toHaveBeenLastCalledWith(
       't',
       'conn-1',
       { texts: ['hello'], phase: 'response', userText: 'hi there' },
-      expect.any(AbortSignal),
+      { timeoutMs: 4321 },
     );
-    expect(timeout.mock.calls).toEqual([[4321], [4321]]);
-    expect(check.mock.calls[1][3]).toBe(timeout.mock.results[1].value);
   });
 
   it('returns the message of the guardrail that stops the answer, and records it once', async () => {

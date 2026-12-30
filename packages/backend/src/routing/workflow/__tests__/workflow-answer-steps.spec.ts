@@ -32,6 +32,7 @@ const path = (walk: WorkflowWalk) =>
 
 describe('steps on the answer', () => {
   const check = jest.fn();
+  const deps = { check, decide: jest.fn() };
   const textsRead = () => check.mock.calls.map(([ref, question]) => [ref.id, question.texts[0]]);
 
   beforeEach(() => check.mockReset().mockResolvedValue(clean));
@@ -51,7 +52,7 @@ describe('steps on the answer', () => {
   describe('checkAnswer', () => {
     it('gives masked text to a guardrail before a Restore, real values to one after it', async () => {
       const walk = walkOf(guard('a'), restore, guard('b'));
-      expect(await checkAnswer(walk, 'to [EMAIL_1]', check)).toBeNull();
+      expect(await checkAnswer(walk, 'to [EMAIL_1]', deps)).toBeNull();
       expect(textsRead()).toEqual([
         ['conn-a', 'to [EMAIL_1]'],
         ['conn-b', 'to jane@acme.com'],
@@ -63,7 +64,7 @@ describe('steps on the answer', () => {
     it('blocks and does not ask the guardrails behind the one that stopped', async () => {
       check.mockResolvedValueOnce(flagged);
       const walk = walkOf(guard('a'), guard('b'));
-      expect(await checkAnswer(walk, 'bad', check)).toBe('Stopped by a');
+      expect(await checkAnswer(walk, 'bad', deps)).toBe('Stopped by a');
       expect(textsRead()).toEqual([['conn-a', 'bad']]);
       expect(walk.result).toMatchObject({
         outcome: 'blocked',
@@ -74,7 +75,7 @@ describe('steps on the answer', () => {
     it('checks an empty answer, with no question when none was kept', async () => {
       const walk = walkOf(guard('a'));
       delete walk.userText;
-      expect(await checkAnswer(walk, '', check)).toBeNull();
+      expect(await checkAnswer(walk, '', deps)).toBeNull();
       expect(check.mock.calls[0][1]).toEqual({ texts: [''], phase: 'response', userText: '' });
     });
 
@@ -82,13 +83,13 @@ describe('steps on the answer', () => {
       check.mockRejectedValueOnce(new Error('http_500')).mockResolvedValueOnce(flagged);
       const first = guard('a');
       first.guardrail!.onError = 'continue';
-      expect(await checkAnswer(walkOf(first, guard('b')), 'x', check)).toBe('Stopped by b');
+      expect(await checkAnswer(walkOf(first, guard('b')), 'x', deps)).toBe('Stopped by b');
     });
 
     it('stops the answer, without throwing, when a step itself breaks', async () => {
       const broken = guard('a', { guardrail: null, terms: null as unknown as string[] });
       const walk = walkOf(broken);
-      expect(await checkAnswer(walk, 'x', check)).toBe(GUARDRAIL_UNREACHABLE_MESSAGE);
+      expect(await checkAnswer(walk, 'x', deps)).toBe(GUARDRAIL_UNREACHABLE_MESSAGE);
       expect(walk.answerSteps?.get('a')).toMatchObject({
         phase: 'response',
         output: null,
@@ -106,7 +107,7 @@ describe('steps on the answer', () => {
         return clean;
       });
       const walk = walkOf(guard('a'), restore, guard('b'));
-      await checkAnswer(walk, 'hi', check);
+      await checkAnswer(walk, 'hi', deps);
       completeWorkflow(walk, 2);
       expect(path(walk)).toEqual(['a:next', 'restore:next', 'b:next']);
       expect(walk.result.steps.map((step) => step.durationMs)).toEqual([30, 0, 30]);
@@ -116,7 +117,7 @@ describe('steps on the answer', () => {
     it('ends the trace on the guardrail that stopped the answer', async () => {
       check.mockResolvedValueOnce(clean).mockResolvedValueOnce(flagged);
       const walk = walkOf(guard('a'), guard('b'), restore, guard('c'));
-      await checkAnswer(walk, 'x', check);
+      await checkAnswer(walk, 'x', deps);
       completeWorkflow(walk, 0);
       expect(path(walk)).toEqual(['a:next', 'b:null']);
       expect(walk.result.restored).toBe(0);

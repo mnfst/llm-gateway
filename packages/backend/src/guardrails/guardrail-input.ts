@@ -125,6 +125,8 @@ export function assertApiKeyPresent(provider: GuardrailProviderId, hasKey: boole
 export interface GuardrailTestInput {
   text: string;
   phase: 'request' | 'response';
+  /** What to ask a decision model about the text. A guardrail ignores it. */
+  question?: string;
 }
 
 export function parseTestBody(body: unknown): GuardrailTestInput {
@@ -140,5 +142,18 @@ export function parseTestBody(body: unknown): GuardrailTestInput {
   if (phase !== 'request' && phase !== 'response') {
     throw new BadRequestException('phase must be request or response');
   }
-  return { text, phase };
+  const question = parseTestQuestion(input.question);
+  return question === undefined ? { text, phase } : { text, phase, question };
+}
+
+function parseTestQuestion(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') throw new BadRequestException('question must be text');
+  const question = value.trim();
+  if (question.length > GUARDRAIL_LIMITS.testQuestion) {
+    throw new BadRequestException(
+      `A test question holds at most ${GUARDRAIL_LIMITS.testQuestion} characters`,
+    );
+  }
+  return question === '' ? undefined : question;
 }

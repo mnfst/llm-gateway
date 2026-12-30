@@ -47,12 +47,19 @@ export function bedrockEndpoint(settings: Settings): string | null {
   return `https://${host}/guardrail/${id}/version/${value(settings, 'guardrailVersion')}/apply`;
 }
 
-function presidioProblems(settings: Settings): Problems {
-  const raw = value(settings, 'scoreThreshold');
-  if (raw === '') return {};
-  const threshold = Number(raw);
-  if (Number.isFinite(threshold) && threshold >= 0 && threshold <= 1) return {};
-  return { scoreThreshold: 'Minimum confidence must be a number from 0 to 1' };
+/** A rule for an optional number: empty passes, anything outside the range is a problem. */
+function numberRule(key: string, max: number, message: string) {
+  return (settings: Settings): Problems => {
+    const raw = value(settings, key);
+    if (raw === '') return {};
+    const number = Number(raw);
+    return Number.isFinite(number) && number >= 0 && number <= max ? {} : { [key]: message };
+  };
+}
+
+function jevProblems(settings: Settings): Problems {
+  const region = value(settings, 'region');
+  return region === '' || region === 'us' ? {} : { region: 'Region must be empty or us' };
 }
 
 function lakeraProblems(settings: Settings): Problems {
@@ -61,7 +68,10 @@ function lakeraProblems(settings: Settings): Problems {
 }
 
 const PROVIDER_RULES: Partial<Record<GuardrailProviderId, (settings: Settings) => Problems>> = {
-  presidio: presidioProblems,
+  presidio: numberRule('scoreThreshold', 1, 'Minimum confidence must be a number from 0 to 1'),
+  azure_content_safety: numberRule('severity', 7, 'Severity must be a number from 0 to 7'),
+  prompt_guard: numberRule('threshold', 1, 'Threshold must be a number from 0 to 1'),
+  typesafe_jev: jevProblems,
   lakera_guard: lakeraProblems,
   bedrock_guardrails: bedrockProblems,
 };

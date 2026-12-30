@@ -1,4 +1,5 @@
 import {
+  WORKFLOW_DECISION_UNSURE,
   createMaskVault,
   evaluateWorkflowCondition,
   findWorkflowNode,
@@ -14,6 +15,7 @@ import {
   type WorkflowTraceStep,
 } from 'manifest-shared';
 import { lastUserText } from './workflow-body-text';
+import { runDecision } from './workflow-decision';
 import { runGuard } from './workflow-guard';
 import { answerContext, runConnectedGuard, type ConnectedGuardNode } from './workflow-guardrail';
 import { WORKFLOW_MESSAGE_MAX_CHARS } from './workflow-request';
@@ -80,11 +82,13 @@ async function runClassifier(
   }
 }
 
+const AFTER_MODEL_TYPES: ReadonlySet<string> = new Set(['restore', 'guard', 'decision']);
+
 /** The steps behind a model step, in order: they run once the answer is there. */
 function stepsAfter(definition: WorkflowDefinition, model: WorkflowInferenceNode): WorkflowNode[] {
   const after: WorkflowNode[] = [];
   let next = findWorkflowNode(definition, model.outputs.next);
-  while (next && (next.type === 'restore' || next.type === 'guard') && !after.includes(next)) {
+  while (next && AFTER_MODEL_TYPES.has(next.type) && !after.includes(next)) {
     after.push(next);
     next = findWorkflowNode(definition, next.outputs.next);
   }
@@ -139,6 +143,8 @@ class Walk {
   readonly result = emptyResult();
   readonly vault = createMaskVault();
   private userText = '';
+  /** True right after a Decision step that could not tell. */
+  private unsure = false;
   after: WorkflowNode[] = [];
 
   constructor(
@@ -160,6 +166,7 @@ class Walk {
         ? runConnectedGuard(node as ConnectedGuardNode, this.input, this.vault, this.deps.check)
         : runGuard(node, this.input, this.vault, this.deps.detect);
     }
+    if (node.type === 'decision') return runDecision(node, this.input, this.deps.decide);
     if (node.type === 'block') return { output: null, blocked: node.message, detail: {} };
     return { output: 'next', detail: {} };
   }
@@ -193,9 +200,12 @@ class Walk {
     ) {
       this.result.masked += outcome.detail.found;
     }
+    // A request stopped on the "unsure" branch of a decision waits for a person.
+    const review = this.unsure && node.type === 'block';
+    this.unsure = node.type === 'decision' && outcome.output === WORKFLOW_DECISION_UNSURE;
     if (outcome.blocked !== undefined) {
       return this.finish({
-        outcome: 'blocked',
+        outcome: review ? 'review' : 'blocked',
         blocked: { nodeId: node.id, message: outcome.blocked },
       });
     }

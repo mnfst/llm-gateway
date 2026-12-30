@@ -14,6 +14,7 @@ import { AgentWorkflow } from '../../entities/agent-workflow.entity';
 import { TtlCache } from '../../common/utils/ttl-cache';
 import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
 import { RoutingCacheService } from '../routing-core/routing-cache.service';
+import { withConnections, workflowUsesConnections } from './workflow-connections';
 import { canonicalizeWorkflowRoutes, workflowHasRoutes } from './workflow-routes';
 
 const ACTIVE_CACHE_TTL_MS = 120_000;
@@ -94,29 +95,13 @@ export class WorkflowService {
     return canonicalizeWorkflowRoutes(definition, models);
   }
 
-  /**
-   * Checks that every guardrail a step names is still connected to the
-   * account, and stamps the provider the connection really has.
-   */
+  /** Checks the guardrails and decision models the steps name against the account's. */
   private async withGuardrails(
     tenantId: string,
     definition: WorkflowDefinition,
   ): Promise<WorkflowDefinition> {
-    const uses = definition.nodes.some((node) => node.type === 'guard' && node.guardrail);
-    if (!uses) return definition;
-    const connections = await this.guardrails.list(tenantId);
-    const nodes = definition.nodes.map((node) => {
-      if (node.type !== 'guard' || !node.guardrail) return node;
-      const connection = connections.find((entry) => entry.id === node.guardrail?.id);
-      if (!connection) {
-        const name = node.label || 'Guardrail';
-        throw new BadRequestException(
-          `${name}: this guardrail is no longer connected. Choose another one.`,
-        );
-      }
-      return { ...node, guardrail: { ...node.guardrail, provider: connection.provider } };
-    });
-    return { ...definition, nodes };
+    if (!workflowUsesConnections(definition)) return definition;
+    return withConnections(definition, await this.guardrails.list(tenantId));
   }
 
   async save(

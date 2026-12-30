@@ -1,5 +1,6 @@
 import type { GuardrailCheckResult } from 'manifest-shared';
 import { notFlagged, type GuardrailClientArgs } from '../guardrail-check.types';
+import { ignoredCategories, isIgnored } from './client-settings';
 import { cleanCategories, unreadable } from './guardrail-http';
 import { chatCompletionText, type ChatMessage } from './openai-chat';
 
@@ -32,8 +33,16 @@ export function llamaGuardMessages(input: GuardrailClientArgs['input']): ChatMes
   ];
 }
 
-/** `safe`, or `unsafe` followed by a line of codes such as `S1,S10`. */
-export function parseLlamaGuardAnswer(content: string): GuardrailCheckResult {
+const categoryName = (code: string): string => LLAMA_GUARD_CATEGORIES[code.toUpperCase()] ?? code;
+
+/**
+ * `safe`, or `unsafe` followed by a line of codes such as `S1,S10`. A category
+ * is ignored by its code or its name; a verdict left with none is not flagged.
+ */
+export function parseLlamaGuardAnswer(
+  content: string,
+  ignored: ReadonlySet<string> = new Set(),
+): GuardrailCheckResult {
   const [first = '', ...rest] = content
     .split('\n')
     .map((line) => line.trim())
@@ -41,14 +50,15 @@ export function parseLlamaGuardAnswer(content: string): GuardrailCheckResult {
   const verdict = /^(safe|unsafe)\b/i.exec(first)?.[1].toLowerCase();
   if (verdict === 'safe') return notFlagged();
   if (verdict !== 'unsafe') throw unreadable();
-  const codes = (rest[0] ?? '').split(',').map((code) => code.trim());
-  const names = codes.map((code) => LLAMA_GUARD_CATEGORIES[code.toUpperCase()] ?? code);
-  return { flagged: true, categories: cleanCategories(names), entities: [] };
+  const codes = cleanCategories((rest[0] ?? '').split(','));
+  const kept = codes.filter((code) => !isIgnored(ignored, code, categoryName(code)));
+  if (codes.length > 0 && kept.length === 0) return notFlagged();
+  return { flagged: true, categories: cleanCategories(kept.map(categoryName)), entities: [] };
 }
 
 export async function checkWithLlamaGuard(
   args: GuardrailClientArgs,
 ): Promise<GuardrailCheckResult> {
   const content = await chatCompletionText(args, llamaGuardMessages(args.input), MAX_TOKENS);
-  return parseLlamaGuardAnswer(content);
+  return parseLlamaGuardAnswer(content, ignoredCategories(args.settings.ignoreCategories));
 }

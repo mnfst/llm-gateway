@@ -1,4 +1,5 @@
 import { GuardrailCheckError, type GuardrailClientArgs } from '../guardrail-check.types';
+import { ignoredCategories } from '../clients/client-settings';
 import {
   checkWithLlamaGuard,
   llamaGuardMessages,
@@ -72,6 +73,36 @@ describe('Llama Guard client', () => {
       entities: [],
     });
     expect(parseLlamaGuardAnswer(' Safe ').flagged).toBe(false);
+  });
+
+  it('drops the categories the connection ignores, by code or by name', async () => {
+    const call = args({
+      settings: {
+        baseUrl: 'https://api.groq.com/openai/v1',
+        model: 'meta-llama/llama-guard-4-12b',
+        ignoreCategories: ' s6 , privacy',
+      },
+      fetchFn: jest.fn().mockResolvedValue(completion('unsafe\nS1,S6,S7')),
+    });
+    expect(await checkWithLlamaGuard(call)).toEqual({
+      flagged: true,
+      categories: ['Violent Crimes'],
+      entities: [],
+    });
+  });
+
+  it('lets through a verdict whose categories are all ignored', async () => {
+    const ignored = ignoredCategories('Specialized Advice, S7, s99');
+    expect(parseLlamaGuardAnswer('unsafe\nS6,s7,S99', ignored)).toEqual({
+      flagged: false,
+      categories: [],
+      entities: [],
+    });
+    expect(parseLlamaGuardAnswer('unsafe\nS6,S1', ignored).categories).toEqual(['Violent Crimes']);
+  });
+
+  it('keeps an unsafe verdict that names no category, whatever is ignored', () => {
+    expect(parseLlamaGuardAnswer('unsafe', ignoredCategories('S1')).flagged).toBe(true);
   });
 
   it.each(['', 'I cannot help with that', 'safety first'])(

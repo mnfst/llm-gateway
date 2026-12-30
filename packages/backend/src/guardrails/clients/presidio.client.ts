@@ -1,5 +1,6 @@
 import type { GuardrailCheckResult, GuardrailEntity } from 'manifest-shared';
 import type { GuardrailClientArgs } from '../guardrail-check.types';
+import { mapInBatches } from './batches';
 import {
   cleanCategories,
   isRecord,
@@ -59,13 +60,8 @@ export async function checkWithPresidio(args: GuardrailClientArgs): Promise<Guar
     return presidioEntities(text, answer);
   };
 
-  const found: GuardrailEntity[] = [];
-  const { texts } = args.input;
-  for (let from = 0; from < texts.length; from += PARALLEL_TEXTS) {
-    const batch = await Promise.all(texts.slice(from, from + PARALLEL_TEXTS).map(analyze));
-    found.push(...batch.flat());
-  }
-  const entities = distinctEntities(found);
+  const found = await mapInBatches(args.input.texts, PARALLEL_TEXTS, analyze);
+  const entities = distinctEntities(found.flat());
   return {
     flagged: entities.length > 0,
     categories: cleanCategories(entities.map((entity) => entity.type)),

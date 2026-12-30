@@ -55,7 +55,8 @@ export class WorkflowDetector {
         .digest('hex');
     const values: KnownValue[] = [];
     const fresh: string[] = [];
-    for (const text of new Set(texts)) {
+    // The model reads the start of a long text only, so that start is what is remembered.
+    for (const text of new Set(texts.map((entry) => entry.slice(0, WORKFLOW_MESSAGE_MAX_CHARS)))) {
       const known = this.detections.get(keyOf(text));
       if (known) values.push(...known);
       else if (text.trim().length > 1) fresh.push(text);
@@ -72,7 +73,7 @@ export class WorkflowDetector {
         for (const text of batch) {
           const lower = text.toLowerCase();
           const inText = found.filter((entry) => lower.includes(entry.value.toLowerCase()));
-          if (text.length <= WORKFLOW_MESSAGE_MAX_CHARS) this.detections.set(keyOf(text), inText);
+          this.detections.set(keyOf(text), inText);
         }
       }),
     );
@@ -83,8 +84,7 @@ export class WorkflowDetector {
   private batches(texts: string[]): string[][] {
     const batches: string[][] = [];
     let size = 0;
-    for (const text of texts) {
-      const cut = text.slice(0, WORKFLOW_MESSAGE_MAX_CHARS);
+    for (const cut of texts) {
       const last = batches[batches.length - 1];
       if (!last || size + cut.length > WORKFLOW_MESSAGE_MAX_CHARS) {
         batches.push([cut]);

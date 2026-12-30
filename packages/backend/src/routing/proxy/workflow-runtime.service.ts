@@ -10,8 +10,8 @@ import {
 import type { ResolveResponse } from '../dto/resolve-response';
 import { WorkflowService } from '../workflow/workflow.service';
 import { WorkflowRunService } from '../workflow/workflow-run.service';
+import { DecisionService } from '../../guardrails/decisions/decision.service';
 import { GuardrailCheckService } from '../../guardrails/guardrail-check.service';
-import { GuardrailCheckError } from '../../guardrails/guardrail-check.types';
 import { checkAnswer, completeWorkflow } from '../workflow/workflow-answer-steps';
 import { failedWorkflow, runWorkflow, type WorkflowWalk } from '../workflow/workflow-engine';
 import { addMaskNotice } from '../workflow/workflow-mask-notice';
@@ -26,9 +26,9 @@ import type {
   RoutedClassifierNode,
   StepUsage,
   WorkflowClassification,
-  WorkflowGuardrailCheck,
 } from '../workflow/workflow-steps';
 import type { ProxyApiMode } from './proxy-types';
+import { decisionAsk, guardrailCheck } from './workflow-connected';
 import { sumUsage, WorkflowDetector } from './workflow-detector';
 import {
   WorkflowModelCaller,
@@ -92,6 +92,7 @@ export class WorkflowRuntimeService {
     private readonly runs: WorkflowRunService,
     private readonly models: WorkflowModelCaller,
     private readonly guardrails: GuardrailCheckService,
+    private readonly decisions: DecisionService,
   ) {
     this.detector = new WorkflowDetector(models);
   }
@@ -123,22 +124,19 @@ export class WorkflowRuntimeService {
   }
 
   /**
-   * Runs the guardrails placed after the model on its answer. Returns the
-   * message to send instead when one of them stops it, null otherwise.
+   * Runs the guardrails and decisions placed after the model on its answer.
+   * Returns the message to send instead when one of them stops it or holds it
+   * for a review, null otherwise.
    */
   checkAnswer(execution: WorkflowExecution, text: string): Promise<string | null> {
-    return checkAnswer(execution.walk, text, this.guardrailCheck(execution.tenantId));
+    return checkAnswer(execution.walk, text, this.connected(execution.tenantId));
   }
 
-  /** Calls a guardrail of the account. A failure comes back as a short reason. */
-  private guardrailCheck(tenantId: string): WorkflowGuardrailCheck {
-    return async (ref, question) => {
-      const signal = AbortSignal.timeout(ref.timeoutMs);
-      try {
-        return await this.guardrails.check(tenantId, ref.id, question, signal);
-      } catch (error) {
-        throw new Error(error instanceof GuardrailCheckError ? error.reason : 'error');
-      }
+  /** The calls to the services the account connected. */
+  private connected(tenantId: string) {
+    return {
+      check: guardrailCheck(this.guardrails, tenantId),
+      decide: decisionAsk(this.decisions, tenantId),
     };
   }
 
@@ -216,7 +214,7 @@ export class WorkflowRuntimeService {
     const walk = await runWorkflow(definition, input, {
       classify: (node, message) => this.classify(node, message, context),
       detect: (node, list) => this.detector.detect(node, list, context),
-      check: this.guardrailCheck(args.tenantId),
+      ...this.connected(args.tenantId),
     });
     if (walk.result.error) {
       this.logger.warn(`Workflow of agent=${args.agentId} failed: ${walk.result.error}`);

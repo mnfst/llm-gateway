@@ -109,6 +109,8 @@ export interface WorkflowMeta {
   masked: number;
   /** Id of the step that refused the request. */
   blockedBy?: string;
+  /** Set when the request waits for a person instead of being refused. */
+  review?: boolean;
 }
 
 export interface RoutingMeta {
@@ -323,6 +325,7 @@ export class ProxyService {
         'M205',
       );
       workflow.blockedBy = result.blocked?.nodeId;
+      workflow.review = result.outcome === 'review';
       return { ...refused, meta: { ...refused.meta, workflow } };
     }
 

@@ -109,6 +109,9 @@ async function verdictOn(
   const blockedBy = execution.walk.result.blocked?.nodeId;
   if (blocked !== null && blockedBy && !res.headersSent) {
     res.setHeader('X-Manifest-Workflow-Blocked-By', blockedBy);
+    if (execution.walk.result.outcome === 'review') {
+      res.setHeader('X-Manifest-Workflow-Outcome', 'review');
+    }
   }
   return { blocked };
 }

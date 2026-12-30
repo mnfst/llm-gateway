@@ -50,6 +50,23 @@ describe('guardrail setting rules', () => {
     }
   });
 
+  it.each([
+    ['azure_content_safety', 'severity', '7', '8', 'Severity must be a number from 0 to 7'],
+    ['prompt_guard', 'threshold', '0.9', 'high', 'Threshold must be a number from 0 to 1'],
+  ] as const)('wants a number in range for %s', (provider, key, good, bad, message) => {
+    expect(providerSettingsProblems(provider, {})).toEqual({});
+    expect(providerSettingsProblems(provider, { [key]: good })).toEqual({});
+    expect(providerSettingsProblems(provider, { [key]: bad })).toEqual({ [key]: message });
+  });
+
+  it('wants the Jev region empty or us', () => {
+    expect(providerSettingsProblems('typesafe_jev', {})).toEqual({});
+    expect(providerSettingsProblems('typesafe_jev', { region: ' us ' })).toEqual({});
+    expect(providerSettingsProblems('typesafe_jev', { region: 'eu.evil.test' })).toEqual({
+      region: 'Region must be empty or us',
+    });
+  });
+
   it('has no rule of its own for the open models', () => {
     expect(providerSettingsProblems('llama_guard', { baseUrl: 'x' })).toEqual({});
   });

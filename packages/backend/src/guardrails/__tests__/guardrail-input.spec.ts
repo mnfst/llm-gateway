@@ -134,4 +134,18 @@ describe('guardrail input', () => {
     expect(() => parseTestBody({ text: 'x'.repeat(8001) })).toThrow('at most 8000');
     expect(() => parseTestBody({ text: 'x', phase: 'both' })).toThrow('phase must be');
   });
+
+  it('reads the question of a test, for a decision model', () => {
+    expect(parseTestBody({ text: 'hello', question: ' Is it polite? ' })).toEqual({
+      text: 'hello',
+      phase: 'request',
+      question: 'Is it polite?',
+    });
+    expect(parseTestBody({ text: 'hello', question: ' ' })).not.toHaveProperty('question');
+    expect(parseTestBody({ text: 'hello', question: null })).not.toHaveProperty('question');
+    expect(() => parseTestBody({ text: 'hello', question: 4 })).toThrow('question must be text');
+    expect(() => parseTestBody({ text: 'hello', question: 'x'.repeat(501) })).toThrow(
+      'at most 500',
+    );
+  });
 });

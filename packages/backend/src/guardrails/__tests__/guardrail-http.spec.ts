@@ -52,6 +52,22 @@ describe('postJson', () => {
     expect(fetchFn.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
   });
 
+  it('adds the headers of a provider that reads its key elsewhere', async () => {
+    const fetchFn = jest.fn().mockResolvedValue(json({}));
+    await postJson({
+      fetchFn,
+      url: 'https://guard.test',
+      headers: { 'Ocp-Apim-Subscription-Key': 'az-1' },
+      body: {},
+      signal: signal(),
+    });
+    expect(fetchFn.mock.calls[0][1].headers).toEqual({
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'Ocp-Apim-Subscription-Key': 'az-1',
+    });
+  });
+
   it('reports the status of a refused call, and nothing of its body', async () => {
     const fetchFn = jest.fn().mockResolvedValue(json({ error: 'the key sk-1 is wrong' }, 401));
     const error = await postJson({
