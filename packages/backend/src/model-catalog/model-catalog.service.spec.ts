@@ -186,7 +186,7 @@ describe('ModelCatalogService', () => {
     delete process.env.MODEL_CATALOG_PUBLIC_KEYS;
     fetchMock.mockResolvedValueOnce(signer.response(doc(1)));
     await svc.refresh();
-    expect(svc.status().lastError).toBe('no catalog signing key is trusted');
+    expect(svc.status().lastError).toContain('unknown key');
     expect(svc.status().loaded).toBe(false);
   });
 

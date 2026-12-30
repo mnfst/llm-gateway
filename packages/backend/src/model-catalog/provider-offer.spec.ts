@@ -1,4 +1,4 @@
-import { assertSignedBy, trustedKeys } from './model-catalog-signature';
+import { assertSignedBy, PINNED_CATALOG_KEYS, trustedKeys } from './model-catalog-signature';
 import { catalogTestSigner } from './model-catalog.testing';
 import type { CatalogConnectionEntry, CatalogProviderEntry } from './model-catalog.types';
 import { gatewayConnects, offeredProviders } from './provider-offer';
@@ -133,10 +133,15 @@ describe('catalog signature', () => {
   it('trusts configured keys and skips malformed ones', () => {
     const signer = catalogTestSigner();
     const keys = trustedKeys({ MODEL_CATALOG_PUBLIC_KEYS: ` ${signer.publicKeys}, AAAA, ` });
-    expect(keys.map((k) => k.id)).toEqual([signer.keyId]);
+    expect(keys.map((k) => k.id)).toEqual([...trustedKeys({}).map((k) => k.id), signer.keyId]);
     expect(() => assertSignedBy('{}', signer.sign('{}'), keys)).not.toThrow();
     expect(() => assertSignedBy('{}', null, keys)).toThrow('not signed');
     expect(() => assertSignedBy('{}', 'rsa:x:y', keys)).toThrow('not signed');
-    expect(trustedKeys({})).toEqual([]);
+    expect(() => assertSignedBy('{}', signer.sign('{}'), [])).toThrow('no catalog signing key');
+  });
+
+  it('trusts only well-formed pinned keys when none is configured', () => {
+    expect(PINNED_CATALOG_KEYS.length).toBeGreaterThan(0);
+    expect(trustedKeys({})).toHaveLength(PINNED_CATALOG_KEYS.length);
   });
 });

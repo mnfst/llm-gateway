@@ -10,7 +10,9 @@ import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto
  * compatible provider's requests, and so its users' keys, are sent; an
  * unsigned or tampered snapshot is never trusted.
  */
-export const PINNED_CATALOG_KEYS: readonly string[] = [];
+export const PINNED_CATALOG_KEYS: readonly string[] = [
+  'TAHB0RiAeXYnF0sIymn2YxHeIZibY8WMJC2yRBDef9E=',
+];
 
 /** SPKI DER prefix of an Ed25519 public key; the raw 32 bytes follow it. */
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
