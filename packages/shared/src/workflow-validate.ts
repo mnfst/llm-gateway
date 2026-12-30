@@ -71,17 +71,22 @@ function parseMetadata(value: unknown, what: string): Record<string, string> {
   return metadata;
 }
 
-const CONDITION_KEY_RULES: Record<WorkflowConditionSource, (key: string) => boolean> = {
-  metadata: (key) => WORKFLOW_METADATA_KEY_RE.test(key),
-  header: (key) => WORKFLOW_HEADER_KEY_RE.test(key),
-  tag: (key) =>
-    TAG_NAME_PATTERN.test(key) && !(RESERVED_TAG_NAMES as readonly string[]).includes(key),
-};
+/** Whether `key` is a name the source can carry. */
+function isConditionKey(source: WorkflowConditionSource, key: string): boolean {
+  switch (source) {
+    case 'metadata':
+      return WORKFLOW_METADATA_KEY_RE.test(key);
+    case 'header':
+      return WORKFLOW_HEADER_KEY_RE.test(key);
+    case 'tag':
+      return TAG_NAME_PATTERN.test(key) && !(RESERVED_TAG_NAMES as readonly string[]).includes(key);
+  }
+}
 
 function parseConditionKey(raw: unknown, source: WorkflowConditionSource, what: string): string {
   const key = text(raw, 64, `${what} key`).toLowerCase();
   if (key === '') return key;
-  if (!CONDITION_KEY_RULES[source](key)) fail(`${what}: "${key}" is not a valid ${source} name`);
+  if (!isConditionKey(source, key)) fail(`${what}: "${key}" is not a valid ${source} name`);
   return key;
 }
 
