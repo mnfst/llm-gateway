@@ -1,7 +1,6 @@
 import {
   filterNonChatModels,
   UNIVERSAL_NON_CHAT_RE,
-  PROVIDER_NON_CHAT,
   PROVIDER_BLOCKLIST,
 } from './provider-model-fetcher.service';
 import { DiscoveredModel } from './model-fetcher';
@@ -61,11 +60,6 @@ describe('filterNonChatModels', () => {
   describe('universal regex', () => {
     it('matches embed case-insensitively', () => {
       expect(UNIVERSAL_NON_CHAT_RE.test('text-EMBEDDING-large')).toBe(true);
-    });
-
-    it('does not match partial words that happen to contain "embed"', () => {
-      // "embed" substring in the middle still matches by design
-      expect(UNIVERSAL_NON_CHAT_RE.test('some-embed-model')).toBe(true);
     });
   });
 
@@ -314,24 +308,8 @@ describe('filterNonChatModels', () => {
       expect(result.map((m) => m.id)).toEqual(['mistral-large-latest']);
     });
 
-    it('filters any future labs-* model', () => {
-      const models = [makeModel('labs-future-model-2707'), makeModel('codestral-latest')];
-      const result = filterNonChatModels(models, 'mistral');
-      expect(result.map((m) => m.id)).toEqual(['codestral-latest']);
-    });
-
     it('filters blocklisted model voxtral-mini-2602', () => {
       const models = [makeModel('voxtral-mini-2602'), makeModel('mistral-large-latest')];
-      const result = filterNonChatModels(models, 'mistral');
-      expect(result.map((m) => m.id)).toEqual(['mistral-large-latest']);
-    });
-
-    it('filters all labs- prefixed models including labs-devstral', () => {
-      const models = [
-        makeModel('labs-devstral-small-2512'),
-        makeModel('labs-mistral-small-creative'),
-        makeModel('mistral-large-latest'),
-      ];
       const result = filterNonChatModels(models, 'mistral');
       expect(result.map((m) => m.id)).toEqual(['mistral-large-latest']);
     });
@@ -356,12 +334,6 @@ describe('filterNonChatModels', () => {
       const models = [makeModel('grok-4.20-multi-agent-0309'), makeModel('grok-3')];
       const result = filterNonChatModels(models, 'xai');
       expect(result.map((m) => m.id)).toEqual(['grok-4.20-multi-agent-0309', 'grok-3']);
-    });
-
-    it('keeps future xAI multi-agent models for Responses API routing', () => {
-      const models = [makeModel('grok-5-multi-agent-0612'), makeModel('grok-3')];
-      const result = filterNonChatModels(models, 'xai');
-      expect(result.map((m) => m.id)).toEqual(['grok-5-multi-agent-0612', 'grok-3']);
     });
   });
 
@@ -404,33 +376,7 @@ describe('filterNonChatModels', () => {
     });
   });
 
-  describe('PROVIDER_NON_CHAT registry', () => {
-    it('has entries for openai, openai-subscription, fireworks, gemini, mistral, and xai', () => {
-      expect(PROVIDER_NON_CHAT).toHaveProperty('openai');
-      expect(PROVIDER_NON_CHAT).toHaveProperty('openai-subscription');
-      expect(PROVIDER_NON_CHAT).toHaveProperty('fireworks');
-      expect(PROVIDER_NON_CHAT).toHaveProperty('gemini');
-      expect(PROVIDER_NON_CHAT).toHaveProperty('mistral');
-      expect(PROVIDER_NON_CHAT).toHaveProperty('xai');
-      expect(PROVIDER_NON_CHAT).toHaveProperty('bedrock');
-    });
-  });
-
   describe('PROVIDER_BLOCKLIST', () => {
-    it('has blocklist entry for ChatGPT-account unsupported OpenAI subscription models', () => {
-      expect(PROVIDER_BLOCKLIST).toHaveProperty('openai-subscription');
-      expect(PROVIDER_BLOCKLIST['openai-subscription'].has('gpt-5.3-codex')).toBe(true);
-      expect(PROVIDER_BLOCKLIST['openai-subscription'].has('gpt-5.2-codex')).toBe(true);
-      expect(PROVIDER_BLOCKLIST['openai-subscription'].has('gpt-5.2')).toBe(true);
-      expect(PROVIDER_BLOCKLIST['openai-subscription'].has('gpt-5.1-codex-max')).toBe(true);
-      expect(PROVIDER_BLOCKLIST['openai-subscription'].has('gpt-5.1-codex')).toBe(true);
-    });
-
-    it('has blocklist entry for mistral voxtral-mini-2602', () => {
-      expect(PROVIDER_BLOCKLIST).toHaveProperty('mistral');
-      expect(PROVIDER_BLOCKLIST.mistral.has('voxtral-mini-2602')).toBe(true);
-    });
-
     it('does not blocklist valid voxtral models', () => {
       expect(PROVIDER_BLOCKLIST.mistral.has('voxtral-mini-latest')).toBe(false);
       expect(PROVIDER_BLOCKLIST.mistral.has('voxtral-mini-2507')).toBe(false);

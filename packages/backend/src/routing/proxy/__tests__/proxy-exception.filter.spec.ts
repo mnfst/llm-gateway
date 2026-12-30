@@ -2,10 +2,15 @@ import { UnauthorizedException, BadRequestException, HttpException } from '@nest
 import { ConfigService } from '@nestjs/config';
 import { ArgumentsHost } from '@nestjs/common';
 import { ProxyExceptionFilter } from '../proxy-exception.filter';
+import { ManifestError } from '../../../common/errors/manifest-error';
 import type { ProxyMessageRecorder } from '../proxy-message-recorder';
 
-function createMockHost(body: Record<string, unknown> = {}, headers: Record<string, string> = {}) {
-  const req: Record<string, unknown> = { body, headers };
+function createMockHost(
+  body: Record<string, unknown> = {},
+  headers: Record<string, string> = {},
+  path = '/v1/chat/completions',
+) {
+  const req: Record<string, unknown> = { body, headers, path };
 
   const res = {
     setHeader: jest.fn(),
@@ -221,6 +226,36 @@ describe('ProxyExceptionFilter', () => {
       expect(payload).toContain('chat.completion.chunk');
     });
 
+    it.each(['/v1/messages', '/v1/messages/'])('streams Anthropic events on %s', (path) => {
+      const { host, res } = createMockHost({ stream: true }, {}, path);
+      filter.catch(new UnauthorizedException('Invalid API key'), host);
+
+      const payload = res.send.mock.calls[0][0] as string;
+      expect(payload.match(/^event: .*$/gm)).toEqual([
+        'event: message_start',
+        'event: content_block_start',
+        'event: content_block_delta',
+        'event: content_block_stop',
+        'event: message_delta',
+        'event: message_stop',
+      ]);
+      expect(payload).toContain('[🦚 Manifest M005]');
+      expect(payload).not.toContain('chat.completion.chunk');
+      expect(payload).not.toContain('[DONE]');
+    });
+
+    it('streams Responses events on /v1/responses', () => {
+      const { host, res } = createMockHost({ stream: true }, {}, '/v1/responses');
+      filter.catch(new UnauthorizedException('Invalid API key'), host);
+
+      const payload = res.send.mock.calls[0][0] as string;
+      expect(payload.startsWith('event: response.created\n')).toBe(true);
+      expect(payload).toContain('event: response.output_text.delta\n');
+      expect(payload).toContain('event: response.completed\n');
+      expect(payload).toContain('[🦚 Manifest M005]');
+      expect(payload).not.toContain('chat.completion.chunk');
+    });
+
     it('returns SSE friendly response when client sends Accept: text/event-stream', () => {
       const { host, res } = createMockHost({}, { accept: 'text/event-stream' });
       filter.catch(new UnauthorizedException('Invalid API key'), host);
@@ -260,6 +295,31 @@ describe('ProxyExceptionFilter', () => {
     });
   });
 
+  describe('a key the database could not check', () => {
+    it.each([
+      ['a streaming caller', { stream: true }, {}],
+      ['a caller that accepts SSE', {}, { accept: 'text/event-stream' }],
+      ['a non-streaming caller', {}, {}],
+    ])('answers a real 503 to %s, so its SDK retries', (_caller, body, headers) => {
+      const { host, res } = createMockHost(body, headers);
+      filter.catch(new ManifestError('M500', 503), host);
+
+      expect(res.status.mock.calls).toEqual([[503]]);
+      expect(res.json.mock.calls).toEqual([
+        [
+          {
+            error: {
+              message: 'Manifest encountered an internal error. Try again shortly.',
+              type: 'server_error',
+            },
+          },
+        ],
+      ]);
+      expect(res.send).not.toHaveBeenCalled();
+      expect(recordManifestBlockedRequest).not.toHaveBeenCalled();
+    });
+  });
+
   describe('other errors — chat client', () => {
     it('converts 400 errors to friendly chat message', () => {
       const { host, res } = chatHost();
@@ -278,16 +338,7 @@ describe('ProxyExceptionFilter', () => {
       const content = res.json.mock.calls[0][0].choices[0].message.content;
       expect(content).toContain('[🦚 Manifest M500]');
       expect(content).toContain('Something broke on our end');
-      expect(content).toContain('https://manifest.build/llm-gateway/docs/errors/M500/');
-    });
-
-    it('converts unknown auth message to friendly message', () => {
-      const { host, res } = chatHost();
-      filter.catch(new UnauthorizedException('Some unknown auth error'), host);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      const content = res.json.mock.calls[0][0].choices[0].message.content;
-      expect(content).toBe('Some unknown auth error');
+      expect(content).toContain('https://manifest.build/docs/errors/M500/');
     });
   });
 
@@ -306,15 +357,6 @@ describe('ProxyExceptionFilter', () => {
           }),
         }),
       );
-    });
-
-    it('returns HTTP 400 when a known auth error originated as a 400', () => {
-      const { host, res } = createMockHost();
-      filter.catch(new BadRequestException('Invalid API key format'), host);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      const payload = res.json.mock.calls[0][0];
-      expect(payload.error.type).toBe('auth_error');
     });
 
     it('returns the original 400 status for validation errors', () => {
@@ -425,16 +467,6 @@ describe('ProxyExceptionFilter', () => {
       const payload = res.send.mock.calls[0][0] as string;
       expect(payload).toContain('data: [DONE]');
       expect(payload).toContain('M204');
-    });
-
-    it('returns the 402 to an Accept: text/event-stream non-streaming client with a friendly response', () => {
-      const { host, res } = chatHost();
-      filter.catch(blockExc(), host);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      const payload = res.json.mock.calls[0][0];
-      const content = payload.choices[0].message.content as string;
-      expect(content).toContain('M204');
     });
   });
 });

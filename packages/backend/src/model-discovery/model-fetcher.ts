@@ -41,6 +41,8 @@ export interface DiscoveredModel {
   inputModalities?: readonly ModelModality[];
   outputModalities?: readonly ModelModality[];
   supportedEndpoints?: readonly string[];
+  /** `reasoning_effort` levels the provider's model list gives; empty when it takes none. */
+  reasoningEfforts?: readonly string[];
   qualityScore: number;
   authType?: AuthType;
   /** Custom providers only: the display name the user gave the provider. */

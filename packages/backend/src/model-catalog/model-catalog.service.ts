@@ -21,14 +21,14 @@ export type CatalogListener = (catalog: ModelCatalog) => unknown;
 export const MODEL_CATALOG_DEFAULT_URL = 'https://catalog.manifest.build/v1/catalog';
 export const MODEL_CATALOG_MAX_BYTES = 16 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
-/** A copy confirmed less than this long ago is not asked for again (a 304 is cheap, but not free). */
-const REFRESH_INTERVAL_MS = 14 * 60 * 1000;
+/** Counted from the last try, so installs spread over the minutes instead of all asking at once. */
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
 /**
  * Keeps Manifest's model catalog in memory: which models each provider offers
- * on each way of connecting, revalidated every 15 minutes with `If-None-Match`
+ * on each way of connecting, revalidated every 5 minutes with `If-None-Match`
  * (an unchanged catalog costs a 304), so an edit in Manifest's catalog reaches
- * the gateway within a quarter of an hour.
+ * the gateway within minutes.
  *
  * Purely additive. Until a copy loads, when `MODEL_CATALOG_DISABLED=true`, or
  * when the catalog host is unreachable, every lookup answers empty and the
@@ -47,6 +47,7 @@ export class ModelCatalogService implements OnModuleInit {
   private catalog: ModelCatalog | null = null;
   private etag: string | null = null;
   private fetchedAt: number | null = null;
+  private triedAt: number | null = null;
   private lastError: string | null = null;
   private inFlight: Promise<boolean> | null = null;
   private readonly listeners = new Set<CatalogListener>();
@@ -62,15 +63,16 @@ export class ModelCatalogService implements OnModuleInit {
     void this.refresh();
   }
 
-  @Cron('*/15 * * * *')
+  @Cron('* * * * *')
   async scheduledRefresh(): Promise<void> {
-    if (this.fetchedAt !== null && Date.now() - this.fetchedAt < REFRESH_INTERVAL_MS) return;
+    if (this.triedAt !== null && Date.now() - this.triedAt < REFRESH_INTERVAL_MS) return;
     await this.refresh();
   }
 
   /** Fetch and swap in a validated copy. Never rejects; true when a new copy was applied. */
   refresh(): Promise<boolean> {
     if (isDisabled()) return Promise.resolve(false);
+    this.triedAt = Date.now();
     this.inFlight ??= this.fetchAndSwap()
       .then((applied) => {
         this.fetchedAt = Date.now();
@@ -82,7 +84,7 @@ export class ModelCatalogService implements OnModuleInit {
         if (this.lastError === null) {
           const kept = this.catalog ? 'keeping the previous copy' : 'using built-in model lists';
           this.logger.warn(
-            `Model catalog refresh failed (${reason}); ${kept}, retrying every 15 minutes`,
+            `Model catalog refresh failed (${reason}); ${kept}, retrying every 5 minutes`,
           );
         }
         this.lastError = reason;

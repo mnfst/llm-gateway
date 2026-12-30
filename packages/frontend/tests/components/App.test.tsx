@@ -43,8 +43,25 @@ vi.mock("../../src/components/SubscriptionRequiredModal.jsx", () => ({
 }));
 
 
+const sse = vi.hoisted(() => ({ connect: vi.fn(), stop: vi.fn() }));
+const auth = vi.hoisted(() => ({ setSessionId: (_id: string | null) => {} }));
+
+vi.mock("../../src/services/auth-client.js", async () => {
+  const { createSignal } = await import("solid-js");
+  const [id, setId] = createSignal<string | null>("session-a");
+  auth.setSessionId = setId;
+  return {
+    authClient: {
+      useSession: () => () => ({ data: id() ? { session: { id: id() } } : null }),
+    },
+  };
+});
+
 vi.mock("../../src/services/sse.js", () => ({
-  connectSse: () => () => {},
+  connectSse: (sessionId: string) => {
+    sse.connect(sessionId);
+    return () => sse.stop(sessionId);
+  },
   analyticsPing: () => 0,
 }));
 
@@ -53,6 +70,34 @@ import App from "../../src/App";
 beforeEach(() => {
   sessionStorage.clear();
   routerState.pathname = "/";
+});
+
+describe("App live events", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.setSessionId("session-a");
+  });
+
+  it("opens one stream for the session and closes it on unmount", () => {
+    const { unmount } = render(() => <App />);
+    expect(sse.connect.mock.calls).toEqual([["session-a"]]);
+    unmount();
+    expect(sse.stop.mock.calls).toEqual([["session-a"]]);
+  });
+
+  it("leaves the previous login's stream when the session changes", () => {
+    render(() => <App />);
+    auth.setSessionId("session-b");
+    expect(sse.stop.mock.calls).toEqual([["session-a"]]);
+    expect(sse.connect.mock.calls).toEqual([["session-a"], ["session-b"]]);
+  });
+
+  it("closes the stream and opens none once signed out", () => {
+    render(() => <App />);
+    auth.setSessionId(null);
+    expect(sse.stop.mock.calls).toEqual([["session-a"]]);
+    expect(sse.connect).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("App", () => {
@@ -107,46 +152,6 @@ describe("App with authenticated paths", () => {
 
   it("shows sidebar on /overview path", () => {
     routerState.pathname = "/overview";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-    expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
-  });
-
-  it("shows sidebar on /messages path", () => {
-    routerState.pathname = "/messages";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-    expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
-  });
-
-  it("shows sidebar on /agents path (workspace list)", () => {
-    routerState.pathname = "/agents";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-    expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
-  });
-
-  it("shows sidebar on /keys path (key list)", () => {
-    routerState.pathname = "/keys";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-  });
-
-  it("shows sidebar on /keys/:name/guardrails", () => {
-    routerState.pathname = "/keys/demo-agent/guardrails";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-  });
-
-  it("shows sidebar on /account path", () => {
-    routerState.pathname = "/account";
-    const { container } = render(() => <App />);
-    expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
-    expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();
-  });
-
-  it("shows sidebar on /agents/:name/routing (deep agent sub-path)", () => {
-    routerState.pathname = "/agents/demo/routing";
     const { container } = render(() => <App />);
     expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
     expect(container.querySelector(".app-body--with-sidebar")).not.toBeNull();

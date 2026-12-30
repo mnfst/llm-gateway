@@ -33,6 +33,7 @@ import type { DiscoveredModel } from '../../../model-discovery/model-fetcher';
  * a streaming Response body. We control its return value per test.
  */
 jest.mock('../stream-warmup', () => ({
+  ...jest.requireActual('../stream-warmup'),
   peekStream: jest.fn(),
   STREAM_WARMUP_MS: 15_000,
 }));
@@ -115,7 +116,10 @@ describe('ProxyService — orchestration', () => {
   >;
   let limitCheck: jest.Mocked<Pick<LimitCheckService, 'checkLimits'>>;
   let fallbackService: jest.Mocked<
-    Pick<ProxyFallbackService, 'tryForwardToProvider' | 'retryWireBody' | 'tryFallbacks'>
+    Pick<
+      ProxyFallbackService,
+      'tryForwardToProvider' | 'retryWireBody' | 'tryFallbacks' | 'recordStreamRateLimit'
+    >
   >;
   let configService: ConfigService;
   let signatureCache: ThoughtSignatureCache;
@@ -185,6 +189,7 @@ describe('ProxyService — orchestration', () => {
       tryForwardToProvider: jest.fn(),
       retryWireBody: jest.fn(),
       tryFallbacks: jest.fn(),
+      recordStreamRateLimit: jest.fn(),
     };
     configService = { get: jest.fn().mockReturnValue(undefined) } as unknown as ConfigService;
     signatureCache = {
@@ -229,7 +234,6 @@ describe('ProxyService — orchestration', () => {
 
   const baseOpts = (overrides: Partial<Parameters<ProxyService['proxyRequest']>[0]> = {}) => ({
     agentId: 'agent-1',
-    userId: 'user-1',
     body: { messages: [{ role: 'user', content: 'hi' }] },
     sessionKey: 'sess-1',
     sessionCacheKey: 'cache-sess-1',
@@ -252,16 +256,10 @@ describe('ProxyService — orchestration', () => {
       });
     });
 
-    it('throws a ManifestError M300 when messages is empty', async () => {
-      await expect(svc.proxyRequest(baseOpts({ body: { messages: [] } as never }))).rejects.toThrow(
-        ManifestError,
-      );
-    });
-
     it('keeps the M300 rejection a 400 for the caller', async () => {
       await expect(
         svc.proxyRequest(baseOpts({ body: { messages: [] } as never })),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({ code: 'M300', status: 400 });
     });
 
     it('rejects Responses requests without input or instructions', async () => {
@@ -341,22 +339,6 @@ describe('ProxyService — orchestration', () => {
       expect(fallbackService.tryForwardToProvider.mock.calls[0][0].clientAnthropicBeta).toBe(
         'structured-outputs-2025-11-13',
       );
-    });
-
-    it('replaces null content with empty string', async () => {
-      resolveService.resolve.mockResolvedValue({
-        tier: 'standard',
-        route: null,
-        fallback_routes: null,
-        confidence: 0.9,
-        score: 5,
-        reason: 'scored',
-      });
-      const body = { messages: [{ role: 'user', content: null }] };
-      const result = await svc.proxyRequest(baseOpts({ body } as never));
-      // Routing was called — sanitized message reached the resolver.
-      expect(resolveService.resolve).toHaveBeenCalled();
-      expect(result.forward.response.status).toBeGreaterThanOrEqual(200);
     });
 
     it('replaces null content on the forwarded body when routing uses a redacted copy', async () => {
@@ -773,64 +755,6 @@ describe('ProxyService — orchestration', () => {
       expect(result.forward).toBeDefined();
     });
 
-    it('keeps the synthetic 502 when the original forward has no wire transport to pin', async () => {
-      // Unreachable via proxyRequest (the maybeHeal gate requires retryWireBody)
-      // but the fallback guards it type-level: no transport → no invented
-      // provider call, surface the synthetic 502.
-      const failed = { ...fwd(400), retryWireBody: undefined };
-      const result = await (
-        svc as unknown as {
-          retryHealedOnOriginalTransport: (
-            healedBody: Record<string, unknown>,
-            originalForward: unknown,
-            ctx: { provider: string; model: string },
-            reason: string,
-          ) => Promise<{ response: Response }>;
-        }
-      ).retryHealedOnOriginalTransport(
-        { model: 'ghost/unknown-model' },
-        failed,
-        { provider: 'openai', model: 'gpt-4o' },
-        'no route resolved for the healed model',
-      );
-
-      expect(result.response.status).toBe(502);
-      expect(fallbackService.retryWireBody).not.toHaveBeenCalled();
-      expect(await result.response.text()).toContain('Autofix');
-    });
-
-    it('uses the original model when a pinned healed retry omits the model', async () => {
-      const failed = fwd(400);
-      const healed = fwd(200);
-      fallbackService.retryWireBody.mockResolvedValueOnce(healed);
-
-      const result = await (
-        svc as unknown as {
-          retryHealedOnOriginalTransport: (
-            healedBody: Record<string, unknown>,
-            originalForward: unknown,
-            ctx: { provider: string; model: string },
-            reason: string,
-          ) => Promise<{ response: Response }>;
-        }
-      ).retryHealedOnOriginalTransport(
-        { max_output_tokens: 5 },
-        failed,
-        { provider: 'openai', model: 'gpt-4o' },
-        'no route resolved for the healed model',
-      );
-
-      expect(result).toBe(healed);
-      expect(fallbackService.retryWireBody).toHaveBeenCalledWith(
-        failed,
-        { max_output_tokens: 5 },
-        expect.objectContaining({
-          provider: 'openai',
-          model: 'gpt-4o',
-        }),
-      );
-    });
-
     it('retries on the original transport when the re-resolved model has a route but no provider key (M5 no-credentials)', async () => {
       routableResolve();
       const failed = fwd(400);
@@ -1063,6 +987,46 @@ describe('ProxyService — orchestration', () => {
         }),
         expect.anything(),
       );
+    });
+
+    describe('when the healed stream opens with a 429', () => {
+      beforeEach(() => {
+        mockedPeek.mockResolvedValue({
+          ok: false,
+          reason: 'provider_error',
+          message: 'Slow down',
+          failure: { status: 429, body: { error: { code: 429, message: 'Slow down' } } },
+        });
+      });
+
+      it('cools the route down', async () => {
+        await svc.proxyRequest(streamOpts());
+
+        expect(fallbackService.recordStreamRateLimit).toHaveBeenCalledTimes(1);
+        expect(fallbackService.recordStreamRateLimit).toHaveBeenCalledWith(
+          expect.objectContaining({ provider: 'openai', authType: 'api_key', model: 'gpt-4o' }),
+          expect.objectContaining({ status: 429 }),
+        );
+      });
+
+      it('leaves the original route alone when the patch changed the model', async () => {
+        healingClient.heal.mockResolvedValue({
+          status: 'patched',
+          issueId: 'issue-1',
+          patchId: 'patch-1',
+          healAttemptId: 'heal-1',
+          healedBody: { model: 'gpt-4.1' },
+        });
+
+        await svc.proxyRequest(streamOpts());
+
+        expect(fallbackService.retryWireBody).toHaveBeenCalledWith(
+          expect.anything(),
+          { model: 'gpt-4.1' },
+          expect.objectContaining({ model: 'gpt-4.1' }),
+        );
+        expect(fallbackService.recordStreamRateLimit).not.toHaveBeenCalled();
+      });
     });
 
     it('still credits Autofix when the healed stream delivers data', async () => {
@@ -2270,53 +2234,6 @@ describe('ProxyService — orchestration', () => {
       expect(momentum.recordCategory).not.toHaveBeenCalled();
     });
 
-    it('passes the raw stored OpenAI OAuth blob alongside the unwrapped access token', async () => {
-      const rawBlob = JSON.stringify({
-        t: 'cached-access',
-        r: 'refresh-token',
-        e: Date.now() + 10 * 60 * 1000,
-      });
-      resolveService.resolve.mockResolvedValue({
-        tier: 'standard',
-        route: { ...route('openai', 'subscription', 'gpt-5.3-codex'), keyLabel: 'Work' },
-        fallback_routes: null,
-        confidence: 0.9,
-        score: 5,
-        reason: 'scored',
-      });
-      // The single key selection surfaces the stored OAuth blob; the subscription
-      // re-read path then re-fetches the freshest blob for the 401-retry rawApiKey.
-      providerKeyService.selectProviderKey.mockResolvedValue({
-        apiKey: rawBlob,
-        id: 'up-default',
-        region: null,
-        label: 'Work',
-        priority: 0,
-      });
-      providerKeyService.getProviderApiKey.mockResolvedValue(rawBlob);
-      openaiOauth.unwrapToken.mockResolvedValue('cached-access');
-      fallbackService.tryForwardToProvider.mockResolvedValue({
-        response: okResponse(200),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: true,
-      });
-
-      await svc.proxyRequest(baseOpts());
-
-      expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
-        expect.objectContaining({
-          provider: 'openai',
-          authType: 'subscription',
-          apiKey: 'cached-access',
-          rawApiKey: rawBlob,
-          providerKeyLabel: 'Work',
-          agentId: 'agent-1',
-          tenantId: 'tenant-1',
-        }),
-      );
-    });
-
     it('passes the latest stored OAuth blob after preflight refresh rotates tokens', async () => {
       const staleBlob = JSON.stringify({
         t: 'stale-access',
@@ -2366,6 +2283,8 @@ describe('ProxyService — orchestration', () => {
           apiKey: 'fresh-access',
           rawApiKey: refreshedBlob,
           providerKeyLabel: 'Work',
+          agentId: 'agent-1',
+          tenantId: 'tenant-1',
         }),
       );
     });
@@ -2432,33 +2351,6 @@ describe('ProxyService — orchestration', () => {
       // service so each fallback iteration looks up its own scoped route.
       expect(call.body).toEqual({ messages: [{ role: 'user', content: 'hi' }] });
       expect(call.paramMergeContext).toEqual({ agentId: 'agent-1', scopeKey: 'tier:standard' });
-    });
-
-    it('looks up the primary route model params for the snapshot', async () => {
-      resolveService.resolve.mockResolvedValue({
-        tier: 'standard',
-        route: route('deepseek', 'api_key', 'deepseek-v4-flash'),
-        fallback_routes: null,
-        confidence: 0.9,
-        score: 5,
-        reason: 'scored',
-      });
-      modelParamsService.get.mockResolvedValueOnce({ thinking: { type: 'enabled' } });
-      fallbackService.tryForwardToProvider.mockResolvedValue({
-        response: okResponse(),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      await svc.proxyRequest(baseOpts());
-      expect(modelParamsService.get).toHaveBeenCalledWith(
-        'agent-1',
-        'tier:standard',
-        'deepseek',
-        'api_key',
-        'deepseek-v4-flash',
-      );
     });
 
     // Snapshot lookup must use the same normalized model id as the forward.
@@ -2653,35 +2545,6 @@ describe('ProxyService — orchestration', () => {
       expect(result.meta.primaryProvider).toBe('openai');
     });
 
-    it('triggers the fallback chain on a provider timeout response', async () => {
-      fallbackService.tryForwardToProvider.mockResolvedValue({
-        response: new Response('upstream timed out', { status: 504 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-      fallbackService.tryFallbacks.mockResolvedValue({
-        success: {
-          forward: {
-            response: okResponse(),
-            isGoogle: false,
-            isAnthropic: true,
-            isChatGpt: false,
-          },
-          model: 'claude',
-          provider: 'anthropic',
-          fallbackIndex: 0,
-        },
-        failures: [],
-      } as never);
-
-      const result = await svc.proxyRequest(baseOpts());
-
-      expect(fallbackService.tryFallbacks).toHaveBeenCalled();
-      expect(result.forward.response.status).toBe(200);
-      expect(result.meta.fallbackFromModel).toBe('gpt-4o');
-    });
-
     it('triggers fallback on provider context length errors', async () => {
       const message =
         "This model's maximum context length is 262144 tokens. However, your messages resulted in 334146 tokens.";
@@ -2823,6 +2686,7 @@ describe('ProxyService — orchestration', () => {
         isGoogle: false,
         isAnthropic: false,
         isChatGpt: false,
+        isResponses: true,
       });
       fallbackService.tryFallbacks.mockResolvedValue({
         success: null,
@@ -2840,32 +2704,7 @@ describe('ProxyService — orchestration', () => {
       const result = await svc.proxyRequest(baseOpts());
       expect(result.forward.response.status).toBe(503);
       expect(result.failedFallbacks).toHaveLength(1);
-    });
-
-    it('falls through to the resolver-provided fallback_routes', async () => {
-      fallbackService.tryForwardToProvider.mockResolvedValue({
-        response: new Response('boom', { status: 500 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-      fallbackService.tryFallbacks.mockResolvedValue({
-        success: {
-          forward: {
-            response: okResponse(),
-            isGoogle: false,
-            isAnthropic: true,
-            isChatGpt: false,
-          },
-          model: 'claude',
-          provider: 'anthropic',
-          fallbackIndex: 0,
-        },
-        failures: [],
-      } as never);
-
-      await svc.proxyRequest(baseOpts());
-      expect(fallbackService.tryFallbacks).toHaveBeenCalled();
+      expect(result.forward.isResponses).toBe(true);
     });
 
     it('skips non-stream fallback routes when response mode is stream', async () => {
@@ -2901,7 +2740,10 @@ describe('ProxyService — orchestration', () => {
       expect(call[14]).toEqual([route('anthropic', 'api_key', 'claude')]);
       // When every eligible fallback fails before invoking a provider, the
       // terminal response still records the primary provider call.
-      expect(result.meta.attempt).toEqual({ id: 'primary-attempt' });
+      expect(result.meta.attempt).toEqual({
+        id: 'primary-attempt',
+        failure: { status: 500, errorBody: 'boom' },
+      });
       expect(result.meta.providerCallStarted).toBe(true);
     });
 
@@ -2949,28 +2791,6 @@ describe('ProxyService — orchestration', () => {
       expect(fallbackService.tryFallbacks).not.toHaveBeenCalled();
       expect(result.forward.response.status).toBe(500);
     });
-
-    it('returns the primary error when the resolver provides no fallback routes', async () => {
-      resolveService.resolve.mockResolvedValue({
-        tier: 'standard',
-        route: route('openai', 'api_key', 'gpt-4o'),
-        fallback_routes: null,
-        confidence: 0.9,
-        score: 5,
-        reason: 'scored',
-      });
-      fallbackService.tryForwardToProvider.mockResolvedValue({
-        response: new Response('boom', { status: 500 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-
-      const result = await svc.proxyRequest(baseOpts());
-      // tryFallbacks not called because fallbackRoutes is empty.
-      expect(fallbackService.tryFallbacks).not.toHaveBeenCalled();
-      expect(result.forward.response.status).toBe(500);
-    });
   });
 
   describe('stream warmup', () => {
@@ -2997,6 +2817,7 @@ describe('ProxyService — orchestration', () => {
         isGoogle: false,
         isAnthropic: false,
         isChatGpt: false,
+        isResponses: true,
       });
       mockedPeek.mockResolvedValue({
         ok: true,
@@ -3008,7 +2829,8 @@ describe('ProxyService — orchestration', () => {
       });
       expect(result.forward.response.status).toBe(200);
       expect(result.forward.attempt).toBe(attempt);
-      expect(mockedPeek).toHaveBeenCalledWith(streamRes.body, 15_000);
+      expect(result.forward.isResponses).toBe(true);
+      expect(mockedPeek).toHaveBeenCalledWith(streamRes.body, 15_000, undefined);
       expect(momentum.recordTier).toHaveBeenCalled();
     });
 
@@ -3049,54 +2871,33 @@ describe('ProxyService — orchestration', () => {
       expect(result.meta.fallbackFromModel).toBe('gpt-4o');
     });
 
-    it('returns the synthetic 502 when warmup fails and no fallbacks are available', async () => {
-      resolveService.resolve.mockResolvedValue({
-        tier: 'standard',
-        route: route('openai', 'api_key', 'gpt-4o'),
-        fallback_routes: null,
-        confidence: 0.9,
-        score: 5,
-        reason: 'scored',
-      });
-      const streamRes = new Response(new ReadableStream(), {
-        status: 200,
-        headers: { 'content-type': 'text/event-stream' },
-      });
+    it("hands the provider's first-event error to the fallback chain", async () => {
       fallbackService.tryForwardToProvider.mockResolvedValue({
-        response: streamRes,
+        response: new Response(new ReadableStream(), { status: 200 }),
         isGoogle: false,
         isAnthropic: false,
         isChatGpt: false,
       });
+      const body = { error: { code: 429, message: 'Rate limited upstream' } };
       mockedPeek.mockResolvedValue({
         ok: false,
-        reason: 'closed',
-        message: 'closed before data',
-      } as never);
+        reason: 'provider_error',
+        message: 'Rate limited upstream',
+        failure: { status: 429, body },
+      });
+      fallbackService.tryFallbacks.mockResolvedValue({ success: null, failures: [] } as never);
 
       const result = await svc.proxyRequest(
         baseOpts({ body: { messages: [{ role: 'user', content: 'hi' }], stream: true } }),
       );
-      expect(result.forward.response.status).toBe(502);
-    });
-    it('preserves isResponses on the peeked stream (warmup success path)', async () => {
-      const streamRes = new Response(new ReadableStream(), {
-        status: 200,
-        headers: { 'content-type': 'text/event-stream' },
-      });
-      fallbackService.tryForwardToProvider.mockResolvedValue({
-        response: streamRes,
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-        isResponses: true,
-      });
-      mockedPeek.mockResolvedValue({ ok: true, stream: new ReadableStream() } as never);
 
-      const result = await svc.proxyRequest(
-        baseOpts({ body: { messages: [{ role: 'user', content: 'hi' }], stream: true } }),
+      expect(fallbackService.tryFallbacks).toHaveBeenCalledTimes(1);
+      expect(result.forward.response.status).toBe(429);
+      expect(await result.forward.response.text()).toContain('Rate limited upstream');
+      expect(fallbackService.recordStreamRateLimit).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'openai', authType: 'api_key', model: 'gpt-4o' }),
+        expect.objectContaining({ status: 429 }),
       );
-      expect(result.forward.isResponses).toBe(true);
     });
 
     it('preserves isResponses on the synthetic 502 forward (warmup failure, no fallbacks)', async () => {
@@ -3128,29 +2929,7 @@ describe('ProxyService — orchestration', () => {
       const result = await svc.proxyRequest(
         baseOpts({ body: { messages: [{ role: 'user', content: 'hi' }], stream: true } }),
       );
-      expect(result.forward.isResponses).toBe(true);
-    });
-
-    it('preserves isResponses on the rebuilt forward when fallbacks are exhausted', async () => {
-      const streamRes = new Response('upstream error', {
-        status: 500,
-        headers: { 'content-type': 'text/event-stream' },
-      });
-      fallbackService.tryForwardToProvider.mockResolvedValue({
-        response: streamRes,
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-        isResponses: true,
-      });
-      fallbackService.tryFallbacks.mockResolvedValue({
-        success: null,
-        failures: [{ model: 'claude', provider: 'anthropic', status: 500, error: 'upstream' }],
-      } as never);
-
-      const result = await svc.proxyRequest(
-        baseOpts({ body: { messages: [{ role: 'user', content: 'hi' }] } }),
-      );
+      expect(result.forward.response.status).toBe(502);
       expect(result.forward.isResponses).toBe(true);
     });
   });

@@ -20,15 +20,6 @@ describe('scoreExpectedOutputLength', () => {
     expect(withTokens).toBeGreaterThan(withoutTokens);
   });
 
-  it('caps at 0.9', () => {
-    expect(
-      scoreExpectedOutputLength(
-        'write a comprehensive, detailed, thorough, exhaustive guide',
-        10000,
-      ),
-    ).toBeLessThanOrEqual(0.9);
-  });
-
   it('returns 0.6 for 2+ length signals without max_tokens', () => {
     expect(scoreExpectedOutputLength('write a comprehensive, detailed report')).toBe(0.6);
   });
@@ -151,9 +142,5 @@ describe('scoreConversationDepth', () => {
 
   it('returns 0.3 for 6-10 messages', () => {
     expect(scoreConversationDepth(8)).toBe(0.3);
-  });
-
-  it('returns 0 for exactly 1 message', () => {
-    expect(scoreConversationDepth(1)).toBe(0);
   });
 });

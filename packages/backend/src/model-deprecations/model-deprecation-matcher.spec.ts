@@ -1,6 +1,6 @@
 import { catalogFixture } from './catalog-fixture.spec';
 import { parseModelDeprecationCatalog } from './model-deprecation-catalog.parser';
-import { matchCatalogModel, modelIdCandidates } from './model-deprecation-matcher';
+import { matchCatalogModel } from './model-deprecation-matcher';
 
 const catalog = parseModelDeprecationCatalog(catalogFixture());
 const match = (provider: string, model: string) => matchCatalogModel(catalog, provider, model);
@@ -75,28 +75,5 @@ describe('matchCatalogModel', () => {
     expect(matchCatalogModel(withVariant, 'openrouter', 'openai/gpt-4o:free')?.model.outcome).toBe(
       'redirected',
     );
-  });
-});
-
-describe('modelIdCandidates', () => {
-  it('lists the exact id first', () => {
-    expect(modelIdCandidates('openai', 'GPT-4o')).toEqual(['gpt-4o']);
-    expect(modelIdCandidates('openai', 'gpt-4o-subscription')).toEqual([
-      'gpt-4o-subscription',
-      'gpt-4o',
-    ]);
-  });
-
-  it('adds variant-free ids for OpenRouter only', () => {
-    expect(modelIdCandidates('openrouter', 'qwen/qwen3-coder:free')).toEqual([
-      'qwen/qwen3-coder:free',
-      'qwen/qwen3-coder',
-    ]);
-    expect(modelIdCandidates('ollama', 'llama3:8b')).toEqual(['llama3:8b']);
-  });
-
-  it('drops empty candidates', () => {
-    expect(modelIdCandidates('openai', ' ')).toEqual([]);
-    expect(modelIdCandidates('openai', '-subscription')).toEqual(['-subscription']);
   });
 });

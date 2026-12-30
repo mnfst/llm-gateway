@@ -9,10 +9,9 @@ import {
   Text,
   Preview,
   Hr,
-  Link,
   Img,
   Button,
-} from '@react-email/components';
+} from '../../common/utils/react-email';
 
 export interface DoctorReleaseProps {
   /** The dashboard the reader lands on. */
@@ -46,7 +45,7 @@ export function DoctorReleaseEmail(props: DoctorReleaseProps) {
       <Body style={body}>
         <Container style={container}>
           <Section style={logoSection}>
-            <Img src={logoUrl} alt="Manifest LLM Gateway" width="174" height="32" style={logoImg} />
+            <Img src={logoUrl} alt="Manifest" width="120" height="32" style={logoImg} />
           </Section>
 
           <Section style={card}>

@@ -36,6 +36,7 @@ import {
   providerCatalogFailed,
 } from '../../services/provider-catalog-store.js';
 import CatalogProviderConnect from '../../components/CatalogProviderConnect.jsx';
+import { providerDisplayName } from '../../services/provider-utils.js';
 import {
   customProviderColor,
   formatCost,
@@ -46,6 +47,7 @@ import InfoTooltip from '../../components/InfoTooltip.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import { toast } from '../../services/toast-store.js';
 import CatalogUpdateButton from '../../components/CatalogUpdateButton.js';
+import ProviderConnectionsSkeleton from '../../components/ProviderConnectionsSkeleton.jsx';
 import ProviderSelectModal from '../../components/ProviderSelectModal.jsx';
 import CustomProviderForm from '../../components/CustomProviderForm.jsx';
 import {
@@ -54,6 +56,7 @@ import {
   trackActiveConnections,
 } from '../../services/connection-access.js';
 import Sparkline from '../../components/Sparkline.jsx';
+import { DotIcon } from '../../components/icons.jsx';
 import {
   attemptSuccessRate,
   totalAttemptsTooltip,
@@ -87,7 +90,6 @@ const PAGE_COPY: Record<
     /** Cost metric (stat card + per-row column) — BYOK only. Subscriptions and
      *  local providers have no real cost figure to show. */
     metricLabel?: string;
-    metricTooltip?: string;
     rowMetricHeading?: string;
     activeSingular: string;
     activePlural: string;
@@ -114,7 +116,6 @@ const PAGE_COPY: Record<
     supportedHeading: 'Supported usage-based providers',
     authType: 'api_key',
     metricLabel: 'Total API cost (30d)',
-    metricTooltip: 'Sum of all API key usage costs across your connected providers.',
     rowMetricHeading: 'Cost (30d)',
     activeSingular: 'key',
     activePlural: 'keys',
@@ -142,21 +143,6 @@ const providerListForKind = (
 
 const standardProviderName = (providerId: string): string | null =>
   PROVIDERS.find((provider) => provider.id === providerId)?.name ?? null;
-
-const customProviderName = (
-  providerId: string,
-  customProviders: readonly CustomProviderData[],
-): string | null => {
-  if (!providerId.startsWith('custom:')) return null;
-  const id = providerId.slice('custom:'.length);
-  return customProviders.find((provider) => provider.id === id)?.name ?? null;
-};
-
-const providerDisplayName = (
-  providerId: string,
-  customProviders: readonly CustomProviderData[],
-): string =>
-  customProviderName(providerId, customProviders) ?? standardProviderName(providerId) ?? providerId;
 
 /** Shimmer placeholder shown in usage cells while the usage fetch is in flight. */
 const UsageShimmer: Component<{ width?: number }> = (props) => (
@@ -339,6 +325,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
       return { providers: [], model_counts: {} };
     }
   });
+
+  // First load only: a refetch keeps the list on screen (config() stays defined).
+  const configLoading = () => config.loading && config() === undefined;
 
   // USAGE resource — the expensive 30d aggregation, fetched independently. Its
   // source includes the SSE ping signals so coalesced message activity
@@ -664,6 +653,13 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
         </div>
       </div>
 
+      <Show when={configLoading()}>
+        <ProviderConnectionsSkeleton
+          heading={copy().connectedHeading}
+          metricHeading={copy().rowMetricHeading}
+        />
+      </Show>
+
       <Show when={connectedRows().length > 0}>
         <div
           class="overview-stats"
@@ -712,9 +708,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
       </Show>
 
       <Show when={connectedRows().length > 0}>
-        <h3 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin-bottom: 12px;">
+        <h2 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin-bottom: 12px;">
           {copy().connectedHeading}
-        </h3>
+        </h2>
         <div
           class="panel connections-panel"
           classList={{ 'connections-panel--collapsed': connectionsCollapsed() }}
@@ -746,7 +742,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                       <InfoTooltip text={CONNECTION_SUCCESS_RATE_TOOLTIP_30D} />
                     </th>
                     <th>Last used</th>
-                    <th />
+                    <th>
+                      <span class="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -820,6 +818,11 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                             <div style="display: flex; align-items: center; gap: 6px;">
                               <input
                                 type="text"
+                                aria-label="Connection name"
+                                aria-invalid={renameError() ? 'true' : undefined}
+                                aria-describedby={
+                                  renameError() ? 'conn-row-rename-error' : undefined
+                                }
                                 class={`provider-detail__input${renameError() ? ' provider-detail__input--error' : ''}`}
                                 value={renameValue()}
                                 onInput={(e) => {
@@ -863,7 +866,11 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                               </button>
                             </div>
                             <Show when={renameError()}>
-                              <div style="color: hsl(var(--destructive)); font-size: var(--font-size-xs); margin-top: 2px;">
+                              <div
+                                id="conn-row-rename-error"
+                                role="alert"
+                                style="color: hsl(var(--destructive)); font-size: var(--font-size-xs); margin-top: 2px;"
+                              >
                                 {renameError()}
                               </div>
                             </Show>
@@ -988,9 +995,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
       </Show>
 
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;">
-        <h3 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin: 0;">
+        <h2 style="font-size: var(--font-size-base); font-weight: 600; color: hsl(var(--foreground)); margin: 0;">
           {copy().supportedHeading}
-        </h3>
+        </h2>
         <div class="panel__tabs" role="tablist" style="height: 30px;">
           <button
             role="tab"
@@ -1032,7 +1039,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
             <thead>
               <tr>
                 <th>Provider</th>
-                <th />
+                <th>
+                  <span class="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -1055,15 +1064,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                         <span style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px;">
                           <Show when={activeCount() > 0}>
                             <span style="color: hsl(var(--success)); font-size: var(--font-size-xs); font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;">
-                              <svg
-                                width="8"
-                                height="8"
-                                fill="currentColor"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                              >
-                                <path d="M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14" />
-                              </svg>
+                              <DotIcon size={8} />
                               {activeLabel(activeCount())}
                             </span>
                           </Show>
@@ -1112,15 +1113,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                     <Show when={activeCount() > 0} fallback={<span />}>
                       <span style="color: hsl(var(--success)); font-size: var(--font-size-xs); font-weight: 500; display: inline-flex; align-items: center; gap: 4px;">
-                        <svg
-                          width="8"
-                          height="8"
-                          fill="currentColor"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                        >
-                          <path d="M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14" />
-                        </svg>
+                        <DotIcon size={8} />
                         {activeLabel(activeCount())}
                       </span>
                     </Show>
@@ -1147,7 +1140,6 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
           customProviders={customProviders() ?? []}
           customProviderPrefill={customProviderPrefill()}
           providerDeepLink={deepLink()}
-          initialTab={copy().authType}
           onUpdate={handleModalUpdate}
           onClose={handleModalClose}
         />

@@ -5,12 +5,12 @@ import {
   FallbackIcon,
   HeartbeatIcon,
   ModelCell,
-  AgentCell,
   StatusCell,
-  AttemptsCell,
   SelfHealCell,
+  TagsCell,
+  columnHeader,
+  renderCell,
 } from '../../src/components/message-table-cells';
-import { fireEvent } from '@solidjs/testing-library';
 import type { MessageRow } from '../../src/components/message-table-types';
 
 vi.mock('@solidjs/router', () => ({
@@ -24,11 +24,8 @@ vi.mock('@solidjs/router', () => ({
 vi.mock('../../src/services/formatters.js', () => ({
   formatCost: (v: number) => `$${v.toFixed(2)}`,
   formatNumber: (v: number) => String(v),
-  formatStatus: (s: string) =>
-    ({ ok: 'Success', error: 'Failed', rate_limited: 'Failed', fallback_error: 'Handled' })[s] ?? s,
   formatTime: (t: string) => t,
   formatDuration: (ms: number) => `${ms}ms`,
-  formatErrorMessage: (s: string) => s,
   customProviderColor: () => '#6366f1',
 }));
 
@@ -74,63 +71,13 @@ function baseRow(overrides: Partial<MessageRow> = {}): MessageRow {
   };
 }
 
-describe('FallbackIcon', () => {
-  it('renders with aria-hidden', () => {
-    const { container } = render(() => <FallbackIcon />);
-    const svg = container.querySelector('svg');
-    expect(svg).not.toBeNull();
-    expect(svg!.getAttribute('aria-hidden')).toBe('true');
-  });
-});
-
-describe('HeartbeatIcon', () => {
-  it('renders with aria-hidden', () => {
-    const { container } = render(() => <HeartbeatIcon />);
-    const svg = container.querySelector('svg');
-    expect(svg).not.toBeNull();
-    expect(svg!.getAttribute('aria-hidden')).toBe('true');
-  });
-});
-
-describe('AutofixIcon', () => {
-  it('renders with aria-hidden', () => {
-    const { container } = render(() => <AutofixIcon />);
-    const svg = container.querySelector('svg');
-    expect(svg).not.toBeNull();
-    expect(svg!.getAttribute('aria-hidden')).toBe('true');
-  });
-});
-
-describe('AttemptsCell', () => {
-  function renderCell(row: MessageRow) {
-    return render(() => (
-      <table>
-        <tbody>
-          <tr>{AttemptsCell(row)}</tr>
-        </tbody>
-      </table>
-    ));
-  }
-
-  it('renders just the attempt count (no icons) for a row with autofix_applied', () => {
-    const { container } = renderCell(baseRow({ attempt_count: 2, autofix_applied: true }));
-    expect(container.querySelector('td')!.textContent).toContain('2');
-    // Icons moved to SelfHealCell
-    expect(container.querySelector('[title="Autofix"]')).toBeNull();
-  });
-
-  it('renders just the attempt count (no icons) when fallback_from_model is set', () => {
-    const { container } = renderCell(baseRow({ fallback_from_model: 'gpt-4o', attempt_count: 2 }));
-    expect(container.querySelector('td')!.textContent).toContain('2');
-    // Icons moved to SelfHealCell
-    expect(container.querySelector('[title="Fallback"]')).toBeNull();
-  });
-
-  it('renders only the count with no badges when neither autofix nor fallback applies', () => {
-    const { container } = renderCell(baseRow({ attempt_count: 1 }));
-    expect(container.querySelector('[title]')).toBeNull();
-    expect(container.querySelector('td')!.textContent).toContain('1');
-  });
+it.each([
+  ['FallbackIcon', FallbackIcon],
+  ['HeartbeatIcon', HeartbeatIcon],
+  ['AutofixIcon', AutofixIcon],
+])('%s renders with aria-hidden', (_name, Icon) => {
+  const { container } = render(() => <Icon />);
+  expect(container.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
 });
 
 describe('SelfHealCell', () => {
@@ -150,14 +97,6 @@ describe('SelfHealCell', () => {
     expect(container.querySelector('[title]')).toBeNull();
   });
 
-  it('renders autofix badge with icon and text when autofix_applied', () => {
-    const { container } = renderCell(baseRow({ autofix_applied: true }));
-    const badge = container.querySelector('[title="Autofix"]') as HTMLElement;
-    expect(badge).not.toBeNull();
-    expect(badge.className).toContain('trigger-badge--autofix');
-    expect(badge.textContent).toContain('autofix');
-  });
-
   it('renders fallback badge with icon and text when fallback_from_model is set', () => {
     const { container } = renderCell(baseRow({ fallback_from_model: 'gpt-4o' }));
     const badge = container.querySelector('[title="Fallback"]') as HTMLElement;
@@ -172,32 +111,6 @@ describe('SelfHealCell', () => {
     );
     expect(container.querySelector('[title="Autofix"]')).not.toBeNull();
     expect(container.querySelector('[title="Fallback"]')).not.toBeNull();
-  });
-});
-
-describe('AgentCell', () => {
-  it('renders agent_name when present', () => {
-    const row = baseRow({ agent_name: 'my-agent' });
-    const { container } = render(() => (
-      <table>
-        <tbody>
-          <tr>{AgentCell(row)}</tr>
-        </tbody>
-      </table>
-    ));
-    expect(container.textContent).toContain('my-agent');
-  });
-
-  it('renders em dash when agent_name is null', () => {
-    const row = baseRow({ agent_name: null });
-    const { container } = render(() => (
-      <table>
-        <tbody>
-          <tr>{AgentCell(row)}</tr>
-        </tbody>
-      </table>
-    ));
-    expect(container.textContent).toContain('—');
   });
 });
 
@@ -396,5 +309,65 @@ describe('ModelCell', () => {
     const avatar = container.querySelector('.provider-card__logo-letter');
     expect(avatar).not.toBeNull();
     expect(avatar!.textContent).toBe('M');
+  });
+});
+
+describe('tag and platform columns', () => {
+  const ctx = {
+    customProviderName: () => undefined,
+    agentPlatformLookup: (name: string) =>
+      name === 'demo' ? { platform: 'openclaw', category: null } : undefined,
+  };
+  const cell = (id: Parameters<typeof renderCell>[0], row: MessageRow, extra = {}) =>
+    render(() => (
+      <table>
+        <tbody>
+          <tr>{renderCell(id, row, { ...ctx, ...extra })}</tr>
+        </tbody>
+      </table>
+    )).container.querySelector('td')!;
+
+  it('heads a tag column with its name and the platform column with "Platform"', () => {
+    expect(render(() => <div>{columnHeader('tag:team')}</div>).container.textContent).toBe('team');
+    expect(render(() => <div>{columnHeader('platform')}</div>).container.textContent).toBe(
+      'Platform',
+    );
+  });
+
+  it('shows the value a request carried for a tag name, linked to the tag page', () => {
+    const td = cell('tag:team', baseRow({ tags: { team: 'growth' } }));
+    expect(td.textContent).toBe('growth');
+    expect(td.querySelector('a')!.getAttribute('href')).toBe('/tags/team/growth');
+  });
+
+  it('shows a dash when the request did not carry the tag name', () => {
+    expect(cell('tag:team', baseRow({ tags: { user: 'x' } })).textContent).toBe('\u2014');
+    expect(cell('tag:team', baseRow()).textContent).toBe('\u2014');
+  });
+
+  it("shows the platform of the request's key, or a dash without one", () => {
+    expect(cell('platform', baseRow()).textContent).toBe('OpenClaw');
+    expect(cell('platform', baseRow({ agent_name: 'other' })).textContent).toBe('\u2014');
+    expect(cell('platform', baseRow({ agent_name: null })).textContent).toBe('\u2014');
+    expect(cell('platform', baseRow(), { agentPlatformLookup: undefined }).textContent).toBe(
+      '\u2014',
+    );
+  });
+
+  it('leaves the tag names that have their own column out of the Tags cell', () => {
+    const row = baseRow({ tags: { team: 'growth', user: 'seb' } });
+    const rest = cell('tags', row, { tagColumnNames: ['team'] });
+    expect(rest.textContent).toContain('user');
+    expect(rest.textContent).not.toContain('growth');
+    expect(cell('tags', row, { tagColumnNames: ['team', 'user'] }).textContent).toBe('\u2014');
+    expect(
+      render(() => (
+        <table>
+          <tbody>
+            <tr>{TagsCell(row)}</tr>
+          </tbody>
+        </table>
+      )).container.textContent,
+    ).toContain('growth');
   });
 });

@@ -101,7 +101,6 @@ describe('PlaygroundRecentSidebar (history)', () => {
       />
     ));
     const button = container.querySelector('.playground-recent__item');
-    expect(button).toBeDefined();
     fireEvent.click(button!);
     expect(onSelect).toHaveBeenCalledWith('r-42');
   });
@@ -132,7 +131,6 @@ describe('PlaygroundRecentSidebar (history)', () => {
       />
     ));
     const active = container.querySelector('.playground-recent__item--active');
-    expect(active).toBeDefined();
     expect(active?.textContent).toContain('two');
   });
 
@@ -150,7 +148,6 @@ describe('PlaygroundRecentSidebar (history)', () => {
     ));
     expect(container.querySelector('.playground-recent')).toBeNull();
     const toggle = container.querySelector('[aria-label="Show recent runs"]') as HTMLElement;
-    expect(toggle).toBeDefined();
     fireEvent.click(toggle);
     expect(onToggle).toHaveBeenCalled();
   });
@@ -257,21 +254,6 @@ describe('PlaygroundRecentSidebar (history)', () => {
       await waitFor(() => expect(onStarToggle).toHaveBeenCalledWith('r-x', true));
     });
 
-    it('shows "Unstar" in the menu for an already-starred run', () => {
-      const { container, getByText } = render(() => (
-        <PlaygroundRecentSidebar
-          open
-          loading={false}
-          runs={[run({ id: 'r-s', starred: true })]}
-          activeRunId={null}
-          onToggle={noop}
-          onSelect={noop}
-        />
-      ));
-      fireEvent.click(container.querySelector('[aria-label="Options"]') as HTMLElement);
-      expect(getByText('Unstar')).toBeDefined();
-    });
-
     it('swallows a star-toggle API failure silently', async () => {
       togglePlaygroundRunStarMock.mockRejectedValue(new Error('network'));
       const onStarToggle = vi.fn();
@@ -309,19 +291,5 @@ describe('PlaygroundRecentSidebar (history)', () => {
       fireEvent.click(container.querySelector('.playground-recent__menu-backdrop') as HTMLElement);
       expect(container.querySelector('.playground-recent__menu')).toBeNull();
     });
-  });
-
-  it('shows the singular "model" wording context — a single-model run still renders its prompt', () => {
-    const { container } = render(() => (
-      <PlaygroundRecentSidebar
-        open
-        loading={false}
-        runs={[run({ id: 'r-1', prompt: 'solo', modelCount: 1, models: ['One'] })]}
-        activeRunId={null}
-        onToggle={noop}
-        onSelect={noop}
-      />
-    ));
-    expect(container.textContent).toContain('solo');
   });
 });

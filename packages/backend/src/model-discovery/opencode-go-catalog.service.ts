@@ -268,15 +268,6 @@ export class OpencodeGoCatalogService implements OnModuleInit {
     this.costByModelId = nextCosts;
     this.formatByModelId = nextFormats;
   }
-
-  /** Test hook: clear in-memory state. */
-  resetCache(): void {
-    this.cache = null;
-    this.lastGood = null;
-    this.costByModelId = new Map();
-    this.formatByModelId = new Map();
-    this.inflight = null;
-  }
 }
 
 function bareOpencodeGoModelId(modelId: string | null | undefined): string | null {

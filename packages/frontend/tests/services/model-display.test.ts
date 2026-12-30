@@ -13,7 +13,6 @@ vi.mock("../../src/services/routing-utils.js", () => ({
   inferProviderFromModel: (m: string) => {
     if (m.startsWith("gpt-")) return "openai";
     if (m.startsWith("claude-")) return "anthropic";
-    if (m.startsWith("custom:")) return "custom";
     return undefined;
   },
   stripCustomPrefix: (m: string) => m.replace(/^custom:[^/]+\//, ""),
@@ -87,22 +86,6 @@ describe("model-display", () => {
 
     // Should not throw, falls back to getModelLabel
     expect(getModelDisplayName("gpt-4o")).toBe("label:gpt-4o");
-  });
-
-  it("strips custom prefix for custom models", async () => {
-    mockGetModelPrices.mockResolvedValue({ models: [] });
-
-    const { preloadModelDisplayNames, getModelDisplayName } = await import(
-      "../../src/services/model-display.js"
-    );
-
-    preloadModelDisplayNames();
-    await new Promise((r) => setTimeout(r, 10));
-
-    // custom provider → inferProviderFromModel returns "custom" → getModelLabel
-    expect(getModelDisplayName("custom:abc/my-model")).toBe(
-      "label:custom:abc/my-model"
-    );
   });
 
   it("returns slug before cache is loaded", async () => {

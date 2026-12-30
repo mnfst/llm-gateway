@@ -42,6 +42,7 @@ describe('MalformedUrlBoundary', () => {
     (path) => {
       mount(path);
       expect(screen.getByText('Page not found')).toBeDefined();
+      expect(screen.getByRole('main').textContent).toContain('Page not found');
       const back = screen.getByText('Back to dashboard').closest('a')!;
       expect(back.getAttribute('href')).toBe('/');
       expect(back.hasAttribute('link')).toBe(false);

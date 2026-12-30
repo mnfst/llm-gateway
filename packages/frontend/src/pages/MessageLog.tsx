@@ -17,8 +17,16 @@ import Pagination from '../components/Pagination.jsx';
 import Select from '../components/Select.jsx';
 import MultiSelect, { type MultiSelectOption } from '../components/MultiSelect.jsx';
 import { getProviders as getProviderConnections } from '../services/api/providers.js';
-import { DETAILED_COLUMNS, type MessageRow } from '../components/message-table-types.js';
-import { AutofixIcon, FallbackIcon } from '../components/message-table-cells.jsx';
+import { createSafeResource } from '../services/safe-resource.js';
+import {
+  DETAILED_COLUMNS,
+  type MessageColumnId,
+  type MessageRow,
+} from '../components/message-table-types.js';
+import { AutofixIcon, FallbackIcon, TOOLTIP_TEXT } from '../components/message-table-cells.jsx';
+import { AddColumnHeader, ColumnFilters, ColumnHeader } from '../components/ListViewControls.jsx';
+import { createListView } from '../services/list-view.js';
+import { columnFilterName, splitFilters } from '../services/list-view-model.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import {
   getAgents,
@@ -27,6 +35,7 @@ import {
   getMessages,
   getMessageFilterOptions,
   getRoutingStatus,
+  getTags,
 } from '../services/api.js';
 import { createCursorPagination } from '../services/cursor-pagination.js';
 import { usePlanRangeLock } from '../services/plan-range-lock.js';
@@ -34,7 +43,7 @@ import { getModelDisplayName, preloadModelDisplayNames } from '../services/model
 import { PROVIDERS, SPECIFICITY_STAGES } from '../services/providers.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { keyIcon } from '../services/key-icon.js';
-import { type TagFilters } from 'manifest-shared';
+import { PLATFORM_FILTER_KEY, type TagFilters, type Tags } from 'manifest-shared';
 import { builtInTierOptions } from '../services/tier-filter-options.js';
 import TagFilter, { type TagFilterOption } from '../components/TagFilter.jsx';
 import { platformsOfKeys } from '../services/tag-filter-model.js';
@@ -58,8 +67,6 @@ interface MessagesData {
   next_cursor: string | null;
   total_count: number;
   total_count_exact?: boolean;
-  providers: string[];
-  provider_labels?: Record<string, string>;
 }
 
 interface HeaderTierFilterOption {
@@ -69,7 +76,6 @@ interface HeaderTierFilterOption {
 }
 
 interface MessageFilterOptionsData {
-  providers: string[];
   provider_labels?: Record<string, string>;
   header_tiers?: HeaderTierFilterOption[];
   /** Every model this tenant has used in range — the Model filter's options. */
@@ -82,6 +88,7 @@ interface MessageFilterOptionsData {
 
 interface AgentFilterOption {
   agent_name: string;
+  tags?: Tags;
   agent_platform?: string | null;
   agent_category?: string | null;
 }
@@ -161,16 +168,6 @@ const MessageLog: Component = () => {
   const setTagFilters = (next: TagFilters) =>
     setSearchParams(tagFilterSearchPatch(tagFilters(), next), { replace: true });
 
-  const columns = () => {
-    const base = DETAILED_COLUMNS;
-    const at = base.indexOf('model');
-    // A key's Requests tab shows one key, so no Key column; the tags stay, since
-    // a request keeps the tags its key carried when it was sent.
-    if (params.agentName) return [...base.slice(0, at), 'tags' as const, ...base.slice(at)];
-    // Global Messages spans every key, so show which key each row belongs to,
-    // and the tags the request carried right after it.
-    return [...base.slice(0, at), 'agent' as const, 'tags' as const, ...base.slice(at)];
-  };
   // Seed from ?agent= (set by AgentMessagesRedirect) so "View more" on a
   // key overview lands pre-filtered; only meaningful in global mode —
   // when the route itself carries an agent, that param scopes the query.
@@ -186,7 +183,7 @@ const MessageLog: Component = () => {
       { defer: true },
     ),
   );
-  const [agentListRaw] = createResource(
+  const [agentListRaw] = createSafeResource(
     () => !params.agentName,
     async (isGlobal) => {
       if (!isGlobal) return [] as AgentFilterOption[];
@@ -345,7 +342,7 @@ const MessageLog: Component = () => {
     !!localStorage.getItem(`setup_completed_${params.agentName}`),
   );
 
-  const [routingStatus] = createResource(
+  const [routingStatus] = createSafeResource(
     () => params.agentName,
     (name) => getRoutingStatus(decodeURIComponent(name)),
   );
@@ -360,12 +357,13 @@ const MessageLog: Component = () => {
     return name;
   });
 
-  const [specificityAssignments] = createResource(
+  const [specificityAssignments] = createSafeResource(
     () => ({ agentName: tierMetadataAgentName() }),
     ({ agentName }) => (agentName ? getSpecificityAssignments(agentName) : Promise.resolve([])),
   );
 
-  const hasProviders = () => routingStatus()?.enabled === true;
+  // When the status is unknown, don't tell the user to connect a provider.
+  const hasProviders = () => !!routingStatus.error || routingStatus()?.enabled === true;
 
   const pager = createCursorPagination(50);
 
@@ -464,7 +462,7 @@ const MessageLog: Component = () => {
     () => tagFilterState().error,
     () => JSON.stringify(messageFilters()),
   );
-  const [data, { refetch }] = createResource(
+  const [data, { refetch }] = createSafeResource(
     ...guard.args(
       () => ({
         filters: messageFilters(),
@@ -487,7 +485,7 @@ const MessageLog: Component = () => {
   );
 
   const countQueryKey = () => JSON.stringify(messageFilters());
-  const [messageCount] = createResource(
+  const [messageCount] = createSafeResource(
     ...guard.args(
       () => ({ key: countQueryKey(), _ping: analyticsPing() }),
       async (source: { key: string }) => ({
@@ -512,7 +510,7 @@ const MessageLog: Component = () => {
   });
   const messageQueryChanging = () => data.loading && loadedMessageQueryKey() !== messageQueryKey();
 
-  const [messageFilterOptions] = createResource(
+  const [messageFilterOptions] = createSafeResource(
     ...guard.args(
       () => ({
         agentName: params.agentName || agentFilter(),
@@ -528,6 +526,40 @@ const MessageLog: Component = () => {
       },
     ),
   );
+  // The columns of the log: one per tag name, arranged for the account.
+  // The tag names the workspace remembers: a past request can carry one no key
+  // has any more. The CLI and the MCP tools work the view out from the same
+  // names, so all three show the same columns. Not asked on a key's own tab,
+  // whose columns are fixed.
+  const [tenantTags] = createResource(
+    () => !params.agentName,
+    () => getTags().catch(() => []),
+  );
+  const listView = createListView({
+    list: 'requests',
+    keys: () => agentListRaw() ?? [],
+    extraTagNames: () => (tenantTags() ?? []).map((tag) => tag.name),
+  });
+  const columns = (): MessageColumnId[] => {
+    // A key's Requests tab shows one key, so no Key column; the tags stay, since
+    // a request keeps the tags its key carried when it was sent. That tab shows
+    // its fixed columns: the arranged ones belong to the global log.
+    if (params.agentName) {
+      const at = DETAILED_COLUMNS.indexOf('model');
+      return [...DETAILED_COLUMNS.slice(0, at), 'tags', ...DETAILED_COLUMNS.slice(at)];
+    }
+    return listView.view().map((column) => column.id as MessageColumnId);
+  };
+  // The filter cut in two: the names a column filters on get one select each,
+  // the rest stay in the Tags filter.
+  const splitTagFilters = createMemo(() =>
+    params.agentName
+      ? { column: {}, rest: tagFilters() }
+      : splitFilters(tagFilters(), listView.view()),
+  );
+  const columnFilterNames = createMemo(() =>
+    params.agentName ? [] : listView.view().flatMap((column) => columnFilterName(column.id) ?? []),
+  );
 
   // Models the tenant has actually used in range, labelled the way the Model
   // column renders them. A model already picked stays listed even if it drops
@@ -536,10 +568,6 @@ const MessageLog: Component = () => {
     const available = messageFilterOptions()?.models ?? [];
     const merged = [...new Set([...available, ...modelsFilter()])].sort();
     return merged.map((model) => ({ value: model, label: getModelDisplayName(model) }));
-  });
-
-  const displayedItems = createMemo<MessageRow[]>(() => {
-    return data()?.items ?? [];
   });
 
   createEffect(
@@ -755,15 +783,6 @@ const MessageLog: Component = () => {
     { label: 'Transport', value: 'transport' },
   ];
 
-  // Jump to a linked message (the Autofix sibling of an expanded row).
-  const scrollToMessage = (id: string) => {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.classList.add('msg-highlight');
-    setTimeout(() => el.classList.remove('msg-highlight'), 2000);
-  };
-
   // Drawer state. `?request=<id>` deep-links a request into the side panel
   // (the Recent Requests lists navigate here instead of expanding inline).
   const [selectedMessageId, setSelectedMessageId] = createSignal<string | null>(
@@ -773,10 +792,6 @@ const MessageLog: Component = () => {
   const closeDrawer = () => {
     setSelectedMessageId(null);
     if (searchParams.request) setSearchParams({ request: undefined });
-  };
-  const handleOpenMessageInDrawer = (id: string) => {
-    closeDrawer();
-    setTimeout(() => openDrawer(id), 100);
   };
 
   // Close drawer when clicking outside the table (not on a message row)
@@ -863,11 +878,32 @@ const MessageLog: Component = () => {
               label="Origin filter"
             />
             <Select value={tierFilter()} onChange={setTierFilter} options={tierOptions()} />
+            <Show when={!params.agentName}>
+              <ColumnFilters
+                listView={listView}
+                filters={tagFilters()}
+                onChange={setTagFilters}
+                values={(name) =>
+                  name === PLATFORM_FILTER_KEY
+                    ? platformsOfKeys(agentListRaw())
+                    : ((messageFilterOptions()?.tags ?? []).find((option) => option.name === name)
+                        ?.values ?? [])
+                }
+              />
+            </Show>
+            {/* The names without a column of their own stay in the Tags filter. */}
             <TagFilter
-              options={messageFilterOptions()?.tags ?? []}
-              platforms={platformsOfKeys(agentListRaw())}
-              tagFilters={tagFilters()}
-              onChange={setTagFilters}
+              options={(messageFilterOptions()?.tags ?? []).filter(
+                (option) => !columnFilterNames().includes(option.name),
+              )}
+              platforms={
+                columnFilterNames().includes(PLATFORM_FILTER_KEY)
+                  ? []
+                  : platformsOfKeys(agentListRaw())
+              }
+              tagFilters={splitTagFilters().rest}
+              otherFilters={splitTagFilters().column}
+              onChange={(next) => setTagFilters({ ...splitTagFilters().column, ...next })}
             />
             <Select
               value={rangeFilter()}
@@ -1074,23 +1110,40 @@ const MessageLog: Component = () => {
                 <div class="panel__title" style="margin-bottom: 0;">
                   Requests
                 </div>
-                <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
-                  {totalForPager()} total
-                </span>
+                <div style="display: flex; align-items: center; gap: var(--gap-md);">
+                  <span style="font-size: var(--font-size-xs); color: hsl(var(--muted-foreground));">
+                    {totalForPager()} total
+                  </span>
+                </div>
               </div>
               <div class="data-table-scroll">
                 <MessageTable
-                  items={displayedItems()}
+                  items={data()?.items ?? []}
                   columns={columns()}
                   agentName={params.agentName}
                   customProviderName={() => undefined}
                   agentPlatformLookup={(name) => agentPlatformMap().get(name)}
-                  onOpenMessage={scrollToMessage}
                   onRowSelect={openDrawer}
                   selectedRowId={selectedMessageId()}
                   rowIdPrefix="msg-"
                   showHeaderTooltips
                   expandable
+                  headerCell={
+                    params.agentName
+                      ? undefined
+                      : (id) => (
+                          <ColumnHeader
+                            listView={listView}
+                            columnId={id}
+                            tooltip={(TOOLTIP_TEXT as Record<string, string | undefined>)[id]}
+                          />
+                        )
+                  }
+                  trailingHeader={
+                    params.agentName
+                      ? undefined
+                      : (className) => <AddColumnHeader listView={listView} class={className} />
+                  }
                 />
               </div>
               <Pagination
@@ -1107,11 +1160,7 @@ const MessageLog: Component = () => {
         </Show>
       </Show>
 
-      <RequestDrawer
-        messageId={selectedMessageId()}
-        onClose={closeDrawer}
-        onOpenMessage={handleOpenMessageInDrawer}
-      />
+      <RequestDrawer messageId={selectedMessageId()} onClose={closeDrawer} />
     </div>
   );
 };

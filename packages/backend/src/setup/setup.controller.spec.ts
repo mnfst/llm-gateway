@@ -12,7 +12,8 @@ describe('SetupController', () => {
   let mockCreateFirstAdmin: jest.Mock;
   let mockGetEnabledSocialProviders: jest.Mock;
   let mockIsSelfHosted: jest.Mock;
-  let mockIsOllamaAvailable: jest.Mock;
+  let mockRefreshOllama: jest.Mock;
+  let mockLastKnownOllama: jest.Mock;
   let mockGetLocalLlmHost: jest.Mock;
   let mockIsEmailConfigured: jest.Mock;
   let mockIsMcpEnabled: jest.Mock;
@@ -23,7 +24,8 @@ describe('SetupController', () => {
     mockCreateFirstAdmin = jest.fn();
     mockGetEnabledSocialProviders = jest.fn().mockReturnValue([]);
     mockIsSelfHosted = jest.fn().mockReturnValue(false);
-    mockIsOllamaAvailable = jest.fn().mockResolvedValue(false);
+    mockRefreshOllama = jest.fn();
+    mockLastKnownOllama = jest.fn().mockReturnValue(false);
     mockGetLocalLlmHost = jest.fn().mockReturnValue('localhost');
     mockIsEmailConfigured = jest.fn().mockReturnValue(true);
     mockIsMcpEnabled = jest.fn().mockReturnValue(true);
@@ -39,7 +41,8 @@ describe('SetupController', () => {
             createFirstAdmin: mockCreateFirstAdmin,
             getEnabledSocialProviders: mockGetEnabledSocialProviders,
             isSelfHosted: mockIsSelfHosted,
-            isOllamaAvailable: mockIsOllamaAvailable,
+            refreshOllamaAvailability: mockRefreshOllama,
+            lastKnownOllamaAvailable: mockLastKnownOllama,
             getLocalLlmHost: mockGetLocalLlmHost,
             isEmailConfigured: mockIsEmailConfigured,
             isMcpEnabled: mockIsMcpEnabled,
@@ -82,21 +85,6 @@ describe('SetupController', () => {
       });
     });
 
-    it('returns needsSetup=false with empty socialProviders in cloud mode', async () => {
-      mockNeedsSetup.mockResolvedValue(false);
-      const result = await controller.getStatus();
-      expect(result).toEqual({
-        needsSetup: false,
-        socialProviders: [],
-        isSelfHosted: false,
-        ollamaAvailable: false,
-        localLlmHost: 'localhost',
-        emailConfigured: true,
-        mcpEnabled: true,
-        signupsEnabled: true,
-      });
-    });
-
     it('includes enabled social providers in the response', async () => {
       mockNeedsSetup.mockResolvedValue(false);
       mockGetEnabledSocialProviders.mockReturnValue(['google', 'github']);
@@ -116,7 +104,6 @@ describe('SetupController', () => {
     it('returns isSelfHosted=true in the self-hosted version', async () => {
       mockNeedsSetup.mockResolvedValue(false);
       mockIsSelfHosted.mockReturnValue(true);
-      mockIsOllamaAvailable.mockResolvedValue(false);
       const result = await controller.getStatus();
       expect(result).toEqual({
         needsSetup: false,
@@ -130,10 +117,10 @@ describe('SetupController', () => {
       });
     });
 
-    it('returns ollamaAvailable=true in the self-hosted version when Ollama is reachable', async () => {
+    it('returns ollamaAvailable=true in the self-hosted version when the last probe succeeded', async () => {
       mockNeedsSetup.mockResolvedValue(false);
       mockIsSelfHosted.mockReturnValue(true);
-      mockIsOllamaAvailable.mockResolvedValue(true);
+      mockLastKnownOllama.mockReturnValue(true);
       const result = await controller.getStatus();
       expect(result).toEqual({
         needsSetup: false,
@@ -162,12 +149,26 @@ describe('SetupController', () => {
       expect(result.emailConfigured).toBe(false);
     });
 
+    it('starts the Ollama probe before the user count and never waits for it', async () => {
+      mockIsSelfHosted.mockReturnValue(true);
+      mockRefreshOllama.mockImplementation(() => {
+        mockLastKnownOllama.mockReturnValue(true);
+        return new Promise(() => {}); // awaiting this would hang the request
+      });
+      mockNeedsSetup.mockImplementation(async () => {
+        expect(mockRefreshOllama).toHaveBeenCalledTimes(1);
+        return false;
+      });
+      const result = await controller.getStatus();
+      expect(result.ollamaAvailable).toBe(true);
+    });
+
     it('skips Ollama check in cloud mode (always false)', async () => {
       mockNeedsSetup.mockResolvedValue(false);
       mockIsSelfHosted.mockReturnValue(false);
       const result = await controller.getStatus();
       expect(result.ollamaAvailable).toBe(false);
-      expect(mockIsOllamaAvailable).not.toHaveBeenCalled();
+      expect(mockRefreshOllama).not.toHaveBeenCalled();
     });
   });
 

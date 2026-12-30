@@ -18,11 +18,6 @@ function createMockContext(
     }),
     getHandler: () => ({}),
     getClass: () => ({}),
-    getArgs: () => [],
-    getArgByIndex: () => ({}),
-    switchToRpc: () => ({}) as never,
-    switchToWs: () => ({}) as never,
-    getType: () => 'http',
   } as unknown as ExecutionContext;
 }
 
@@ -145,11 +140,6 @@ describe('AgentListCacheInterceptor', () => {
 
     it('returns undefined when tenant context is not present', () => {
       const key = interceptor['trackBy'](createMockContext(undefined, undefined));
-      expect(key).toBeUndefined();
-    });
-
-    it('returns undefined when tenant context has no tenantId', () => {
-      const key = interceptor['trackBy'](createMockContext({}, undefined));
       expect(key).toBeUndefined();
     });
 

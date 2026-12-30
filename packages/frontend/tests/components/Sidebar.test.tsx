@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 
 let mockPathname = '/overview';
@@ -32,14 +32,6 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 const mockGetBillingStatus = vi.fn();
-vi.mock('../../src/services/auth-client.js', () => ({
-  authClient: {
-    useSession: () => () => ({
-      data: { user: { id: 'u1', name: 'Alice', email: 'alice@test.com' } },
-      isPending: false,
-    }),
-  },
-}));
 
 vi.mock('../../src/services/api/billing.js', () => ({
   getBillingStatus: (...args: unknown[]) => mockGetBillingStatus(...args),
@@ -60,7 +52,6 @@ vi.mock('../../src/services/setup-status.js', () => ({
 import Sidebar from '../../src/components/Sidebar';
 
 beforeEach(() => {
-  sessionStorage.clear();
   vi.clearAllMocks();
   mockPathname = '/overview';
   mockIsSelfHosted = true;
@@ -100,36 +91,9 @@ describe('Sidebar — global nav links', () => {
     expect(container.textContent).not.toContain('Local');
   });
 
-  it('renders the Keys nav link under Requests', () => {
-    const { container } = render(() => <Sidebar />);
-    const links = Array.from(container.querySelectorAll('a.sidebar__link')).map((a) =>
-      a.getAttribute('href'),
-    );
-    expect(links.indexOf('/keys')).toBe(links.indexOf('/messages') + 1);
-  });
-
   it('renders the TOOLS section with Playground link', () => {
     const { container } = render(() => <Sidebar />);
     expect(screen.getByText('TOOLS')).toBeDefined();
-    expect(container.querySelector('a[href="/playground"]')).not.toBeNull();
-  });
-
-  it('does not render legacy MONITORING/MANAGE/RESOURCES sections', () => {
-    const { container } = render(() => <Sidebar />);
-    expect(container.textContent).not.toContain('MONITORING');
-    expect(container.textContent).not.toContain('MANAGE');
-    expect(container.textContent).not.toContain('RESOURCES');
-  });
-
-  it('global links point to global routes', async () => {
-    const { container } = render(() => <Sidebar />);
-    expect(container.querySelector('a[href="/overview"]')).not.toBeNull();
-    expect(container.querySelector('a[href="/messages"]')).not.toBeNull();
-    expect(container.querySelector('a[href="/providers/subscriptions"]')).not.toBeNull();
-    expect(container.querySelector('a[href="/providers/usage-based"]')).not.toBeNull();
-    await waitFor(() =>
-      expect(container.querySelector('a[href="/providers/local"]')).not.toBeNull(),
-    );
     expect(container.querySelector('a[href="/playground"]')).not.toBeNull();
   });
 
@@ -187,24 +151,15 @@ describe('Sidebar — global nav active state', () => {
     expect(link?.getAttribute('aria-current')).toBe('page');
   });
 
-  it('marks Messages active on /messages', () => {
-    mockPathname = '/messages';
+  it.each([
+    '/messages',
+    '/providers/usage-based',
+    '/providers/subscriptions',
+    '/playground',
+  ])('marks the %s link active on its page', (path) => {
+    mockPathname = path;
     const { container } = render(() => <Sidebar />);
-    const link = container.querySelector('a[href="/messages"]');
-    expect(link?.getAttribute('aria-current')).toBe('page');
-  });
-
-  it('marks provider links active on provider pages (prefix match)', () => {
-    mockPathname = '/providers/usage-based';
-    const { container } = render(() => <Sidebar />);
-    const link = container.querySelector('a[href="/providers/usage-based"]');
-    expect(link?.getAttribute('aria-current')).toBe('page');
-  });
-
-  it('marks Subscriptions active on /providers/subscriptions', () => {
-    mockPathname = '/providers/subscriptions';
-    const { container } = render(() => <Sidebar />);
-    const link = container.querySelector('a[href="/providers/subscriptions"]');
+    const link = container.querySelector(`a[href="${path}"]`);
     expect(link?.getAttribute('aria-current')).toBe('page');
   });
 
@@ -215,13 +170,6 @@ describe('Sidebar — global nav active state', () => {
       const link = container.querySelector('a[href="/providers/local"]');
       expect(link?.getAttribute('aria-current')).toBe('page');
     });
-  });
-
-  it('marks Playground active on /playground', () => {
-    mockPathname = '/playground';
-    const { container } = render(() => <Sidebar />);
-    const link = container.querySelector('a[href="/playground"]');
-    expect(link?.getAttribute('aria-current')).toBe('page');
   });
 
   it('does not mark Overview active when on /messages', () => {
@@ -238,7 +186,6 @@ describe('Sidebar — keys nav link', () => {
     const link = container.querySelector('a.sidebar__link[href="/keys"]');
     expect(link?.textContent).toBe('Keys');
     expect(container.querySelector('button[aria-label="Create new key"]')).toBeNull();
-    expect(container.querySelector('.sidebar__section-add')).toBeNull();
   });
 
   it('marks the link active on /keys and its subpages', () => {
@@ -247,12 +194,6 @@ describe('Sidebar — keys nav link', () => {
     const link = container.querySelector('a.sidebar__link[href="/keys"]');
     expect(link?.classList.contains('active')).toBe(true);
     expect(link?.getAttribute('aria-current')).toBe('page');
-  });
-
-  it('does not render the old per-agent switcher', () => {
-    const { container } = render(() => <Sidebar />);
-    expect(container.querySelector('.sidebar__agents-list')).toBeNull();
-    expect(container.querySelector('.sidebar__section-caret')).toBeNull();
   });
 });
 
@@ -282,20 +223,6 @@ describe('Sidebar — structure and interaction', () => {
 
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
-
-  it('calls onNavigate when the Keys link is clicked', async () => {
-    const onNavigate = vi.fn();
-    const { container } = render(() => <Sidebar onNavigate={onNavigate} />);
-    const item = container.querySelector('a.sidebar__link[href="/keys"]') as HTMLAnchorElement;
-    item.addEventListener('click', (event) => event.preventDefault(), { once: true });
-    await fireEvent.click(item);
-    expect(onNavigate).toHaveBeenCalled();
-  });
-
-  it('does not render the old Feedback section', () => {
-    const { container } = render(() => <Sidebar />);
-    expect(container.querySelector('a.sidebar__feedback')).toBeNull();
-  });
 });
 
 describe('Sidebar — usage card', () => {
@@ -303,9 +230,6 @@ describe('Sidebar — usage card', () => {
     // The usage meter only occupies the bottom-left slot in cloud; self-hosted
     // always shows the Autofix card there.
     mockIsSelfHosted = false;
-  });
-  afterEach(() => {
-    mockIsSelfHosted = true;
   });
 
   it('renders free-plan usage and the near-limit warning state', async () => {

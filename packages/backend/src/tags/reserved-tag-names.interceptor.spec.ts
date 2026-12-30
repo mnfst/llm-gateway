@@ -32,8 +32,6 @@ describe('reservedTagNameError', () => {
     expect(reservedTagNameError(null)).toBeNull();
     expect(reservedTagNameError('text')).toBeNull();
     expect(reservedTagNameError({ tags: null, set: ['constructor'], name: 'x' })).toBeNull();
-    // allowed_tags is gone: a reserved name there is no tag map to refuse.
-    expect(reservedTagNameError({ allowed_tags: { constructor: ['x'] } })).toBeNull();
   });
 });
 

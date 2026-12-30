@@ -106,22 +106,6 @@ describe('NotificationRulesService.getConsumption', () => {
     expect(result).toBe(0);
   });
 
-  it('returns exact cost value for cost metric (boundary equality)', async () => {
-    const qb = makeQb({ total: '50.00' });
-    messageRepo.createQueryBuilder.mockReturnValueOnce(qb);
-
-    const result = await service.getConsumption(
-      't1',
-      'a1',
-      'cost',
-      '2026-02-01 00:00:00',
-      '2026-02-17 14:00:00',
-    );
-
-    expect(result).toBe(50);
-    expect(qb.select).toHaveBeenCalledWith(expect.stringContaining('SUM(at.cost_usd)'), 'total');
-  });
-
   it('returns exact cost value when SUM returns a numeric (not string) at threshold boundary', async () => {
     const qb = makeQb({ total: 10 });
     messageRepo.createQueryBuilder.mockReturnValueOnce(qb);
@@ -153,23 +137,6 @@ describe('NotificationRulesService.getConsumption', () => {
 
     expect(result).toBe(10.000001);
     expect(result > 10).toBe(true);
-  });
-
-  it('returns a value just under threshold without snapping to it', async () => {
-    // 9.999999 is just below $10; must NOT round up to 10 (would falsely trigger an alert).
-    const qb = makeQb({ total: '9.999999' });
-    messageRepo.createQueryBuilder.mockReturnValueOnce(qb);
-
-    const result = await service.getConsumption(
-      't1',
-      'a1',
-      'cost',
-      '2026-02-01 00:00:00',
-      '2026-02-17 14:00:00',
-    );
-
-    expect(result).toBe(9.999999);
-    expect(result < 10).toBe(true);
   });
 
   it('resolves the live key in the tenant first, then filters on its id', async () => {

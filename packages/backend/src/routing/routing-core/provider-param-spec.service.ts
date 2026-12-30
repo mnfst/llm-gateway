@@ -67,10 +67,6 @@ const MOONSHOT_PARAM_MODEL_ALIASES: Readonly<Record<string, string>> = {
   'kimi-for-coding-highspeed': 'kimi-k2.7-code-highspeed',
 };
 
-interface ModelParametersApiResponse {
-  models?: unknown;
-}
-
 interface ProviderlessModelParamCandidate {
   authType: AuthType;
   model: string;
@@ -86,7 +82,10 @@ export class ProviderParamSpecService implements OnModuleInit {
    * always has a catalog (offline installs, API outages, cold boots), then
    * kept fresh from the modelparams.dev API.
    */
-  private specs: ProviderParamSpecCatalog = loadModelparamsCatalog();
+  private modelparams: ProviderParamSpecCatalog = loadModelparamsCatalog();
+  /** What Manifest's model catalog says, which wins over modelparams.dev. */
+  private overlay: ProviderParamSpecCatalog = [];
+  private specs: ProviderParamSpecCatalog = this.modelparams;
   private catalogEtag: string | null = null;
   private refreshInFlight: Promise<boolean> | null = null;
 
@@ -125,7 +124,7 @@ export class ProviderParamSpecService implements OnModuleInit {
   }
 
   private async fetchAndSwapCatalog(): Promise<boolean> {
-    const url = process.env.MODELPARAMS_API_URL ?? MODELPARAMS_API_DEFAULT_URL;
+    const url = process.env.MODELPARAMS_API_URL || MODELPARAMS_API_DEFAULT_URL;
     let response: Response;
     try {
       response = await fetch(url, {
@@ -171,14 +170,22 @@ export class ProviderParamSpecService implements OnModuleInit {
       return false;
     }
 
-    this.specs = freezeCatalog(catalog);
+    this.modelparams = freezeCatalog(catalog);
+    this.specs = withOverlay(this.modelparams, this.overlay);
     this.catalogEtag = response.headers.get('etag');
     this.logger.log(`modelparams catalog refreshed: ${catalog.length} entries`);
     return true;
   }
 
-  async list(): Promise<ProviderParamSpecCatalog> {
-    return this.specs;
+  /**
+   * Takes the parameters of a model catalog version, one entry per model.
+   * Malformed entries are dropped, and their models keep what modelparams.dev says.
+   */
+  applyCatalog(entries: readonly unknown[]): void {
+    this.overlay = entries
+      .map(parseProviderModelParamSpec)
+      .filter((entry): entry is ProviderModelParamSpec => entry !== null);
+    this.specs = withOverlay(this.modelparams, this.overlay);
   }
 
   /**
@@ -426,7 +433,6 @@ function pushUniqueCandidate(
 function freezeCatalog(catalog: ProviderParamSpecCatalog): ProviderParamSpecCatalog {
   return Object.freeze(
     catalog
-      .filter((entry) => entry.params.length > 0 || (entry.capabilities?.length ?? 0) > 0)
       .map((entry) =>
         Object.freeze({
           ...entry,
@@ -438,9 +444,26 @@ function freezeCatalog(catalog: ProviderParamSpecCatalog): ProviderParamSpecCata
   );
 }
 
+/** `base` with the parameters of `overlay`. The rest of an entry (its capabilities…) stays. */
+function withOverlay(
+  base: ProviderParamSpecCatalog,
+  overlay: ProviderParamSpecCatalog,
+): ProviderParamSpecCatalog {
+  if (overlay.length === 0) return base;
+  const key = (e: ProviderModelParamSpec) =>
+    `${normalizeProviderParamProviderId(e.provider)}|${e.authType}|${e.model.toLowerCase()}`;
+  const own = new Map(overlay.map((e) => [key(e), e]));
+  const merged = base.map((entry) => {
+    const { params } = own.get(key(entry)) ?? entry;
+    own.delete(key(entry));
+    return { ...entry, params };
+  });
+  return freezeCatalog([...merged, ...own.values()]);
+}
+
 function parseModelParametersCatalog(raw: unknown): ProviderParamSpecCatalog | null {
   if (!isRecord(raw)) return null;
-  const models = (raw as ModelParametersApiResponse).models;
+  const models = raw.models;
   if (!Array.isArray(models)) return null;
 
   const catalog: ProviderModelParamSpec[] = [];

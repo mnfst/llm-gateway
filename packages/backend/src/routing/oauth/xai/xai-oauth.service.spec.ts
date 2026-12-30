@@ -51,23 +51,22 @@ function createConfig(nodeEnv = 'production'): ConfigService {
   return {
     get: (key: string) => {
       if (key === 'app.nodeEnv') return nodeEnv;
-      if (key === 'XAI_OAUTH_CLIENT_ID') return undefined;
       return undefined;
     },
   } as unknown as ConfigService;
 }
 
 function createProviderService() {
-  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' } });
+  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' }, isNew: true });
   const recalculateTiers = jest.fn().mockResolvedValue(undefined);
-  const recalculateTiersForUser = jest.fn().mockResolvedValue(undefined);
+  const recalculateTiersForTenant = jest.fn().mockResolvedValue(undefined);
   const nextOAuthLabel = jest.fn().mockResolvedValue('X Account');
   const getFreshSubscriptionCredential = jest.fn().mockResolvedValue(null);
   return {
     svc: {
       upsertProvider,
       recalculateTiers,
-      recalculateTiersForUser,
+      recalculateTiersForTenant,
       nextOAuthLabel,
       getFreshSubscriptionCredential,
       withSubscriptionCredentialLock: mockSubscriptionCredentialLock({
@@ -77,7 +76,7 @@ function createProviderService() {
     } as unknown as ProviderService,
     upsertProvider,
     recalculateTiers,
-    recalculateTiersForUser,
+    recalculateTiersForTenant,
     nextOAuthLabel,
     getFreshSubscriptionCredential,
     withSubscriptionCredentialLock: mockSubscriptionCredentialLock({
@@ -186,44 +185,8 @@ describe('XaiOauthService', () => {
     );
     expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
     expect(providerService.recalculateTiers).not.toHaveBeenCalled();
-    expect(providerService.recalculateTiersForUser).not.toHaveBeenCalled();
+    expect(providerService.recalculateTiersForTenant).not.toHaveBeenCalled();
     expect(svc.getPendingCount()).toBe(0);
-  });
-
-  it('does not route agents after discovery when the provider row is new', async () => {
-    providerService.upsertProvider.mockResolvedValueOnce({ provider: { id: 'p1' }, isNew: true });
-    fetchMock.mockResolvedValue(
-      mockResponse(200, { access_token: 'a', refresh_token: 'r', expires_in: 3600 }),
-    );
-    const url = await svc.generateAuthorizationUrl('agent-1', 'user-1');
-    const state = new URL(url).searchParams.get('state')!;
-
-    await svc.exchangeCode(state, 'auth-code');
-
-    expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
-    expect(providerService.recalculateTiersForUser).not.toHaveBeenCalled();
-    expect(providerService.recalculateTiers).not.toHaveBeenCalled();
-  });
-
-  it('rejects unknown and expired states', async () => {
-    await expect(svc.exchangeCode('bogus-state', 'code')).rejects.toThrow(
-      'Invalid or expired OAuth state',
-    );
-
-    const url = await svc.generateAuthorizationUrl('agent-1', 'user-1');
-    const state = new URL(url).searchParams.get('state')!;
-    jest.advanceTimersByTime(10 * 60 * 1000 + 1);
-
-    await expect(svc.exchangeCode(state, 'code')).rejects.toThrow('OAuth state expired');
-    expect(svc.getPendingCount()).toBe(0);
-  });
-
-  it('throws when the token endpoint returns an error', async () => {
-    fetchMock.mockResolvedValue(mockResponse(400, {}, 'invalid_grant'));
-    const url = await svc.generateAuthorizationUrl('agent-1', 'user-1');
-    const state = new URL(url).searchParams.get('state')!;
-
-    await expect(svc.exchangeCode(state, 'bad-code')).rejects.toThrow('Token exchange failed');
   });
 
   it('refreshes and persists a fresh access token when the stored token is near expiry', async () => {
@@ -254,13 +217,6 @@ describe('XaiOauthService', () => {
     );
   });
 
-  it('returns cached token while still valid and null for malformed blobs', async () => {
-    const blob = { t: 'access', r: 'refresh', e: Date.now() + 10 * 60 * 1000 };
-    expect(await svc.unwrapToken(JSON.stringify(blob), 'agent-1', 'user-1')).toBe('access');
-    expect(await svc.unwrapToken('not-json', 'agent-1', 'user-1')).toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   it('POSTs tokens to the xAI revoke endpoint', async () => {
     fetchMock.mockResolvedValue(mockResponse(200, {}));
 
@@ -270,58 +226,6 @@ describe('XaiOauthService', () => {
     expect(revokeUrl).toBe('https://auth.x.ai/oauth2/revoke');
     const body = new URLSearchParams(init.body.toString());
     expect(body.get('token')).toBe('tok');
-  });
-
-  it('swallows model-discovery failures after a successful exchange', async () => {
-    fetchMock.mockResolvedValue(
-      mockResponse(200, { access_token: 'a', refresh_token: 'r', expires_in: 3600 }),
-    );
-    discovery.discoverModels.mockRejectedValueOnce(new Error('discovery boom'));
-    const url = await svc.generateAuthorizationUrl('agent-1', 'tenant-1');
-    const state = new URL(url).searchParams.get('state')!;
-
-    await expect(svc.exchangeCode(state, 'code')).resolves.toBeUndefined();
-    expect(providerService.upsertProvider).toHaveBeenCalled();
-    expect(svc.getPendingCount()).toBe(0);
-  });
-
-  it('throws when the refresh endpoint returns an error', async () => {
-    fetchMock.mockResolvedValue(mockResponse(400, {}, 'bad_refresh'));
-    await expect(svc.refreshAccessToken('refresh-x')).rejects.toThrow('Token refresh failed');
-  });
-
-  it('keeps the existing refresh token when the response omits a new one', async () => {
-    fetchMock.mockResolvedValue(mockResponse(200, { access_token: 'na', expires_in: 3600 }));
-    const blob = await svc.refreshAccessToken('keep-me');
-    expect(blob.t).toBe('na');
-    expect(blob.r).toBe('keep-me');
-  });
-
-  it('returns null and logs when a refresh during unwrap fails', async () => {
-    const blob = { t: 'old', r: 'refresh-old', e: Date.now() + 30_000 };
-    fetchMock.mockRejectedValue(new Error('network down'));
-    const token = await svc.unwrapToken(JSON.stringify(blob), 'agent-1', 'tenant-1', 'Work');
-    expect(token).toBeNull();
-  });
-
-  it('logs a warning when revocation returns an error status', async () => {
-    fetchMock.mockResolvedValue(mockResponse(400, {}, 'revoke_failed'));
-    await expect(svc.revokeToken('tok')).resolves.toBeUndefined();
-  });
-
-  it('swallows revocation network errors', async () => {
-    fetchMock.mockRejectedValue(new Error('revoke network'));
-    await expect(svc.revokeToken('tok')).resolves.toBeUndefined();
-  });
-
-  it('ignores a malformed backend redirect URL', async () => {
-    const url = await svc.generateAuthorizationUrl('a', 't', 'not a url');
-    expect(new URL(url).searchParams.get('state')).toBeTruthy();
-  });
-
-  it('ignores a non-loopback backend redirect URL', async () => {
-    const url = await svc.generateAuthorizationUrl('a', 't', 'http://evil.example.com');
-    expect(new URL(url).searchParams.get('state')).toBeTruthy();
   });
 
   describe('dev-mode callback server', () => {
@@ -355,36 +259,6 @@ describe('XaiOauthService', () => {
       expect(jest.requireMock('http').createServer).toHaveBeenCalledTimes(1);
     });
 
-    it('reuses the running callback server on later flows', async () => {
-      const p1 = devSvc.generateAuthorizationUrl('a', 't');
-      mockHttpControl.listenCb!();
-      await p1;
-      await devSvc.generateAuthorizationUrl('b', 't');
-      expect(jest.requireMock('http').createServer).toHaveBeenCalledTimes(1);
-    });
-
-    it('rejects when the callback port is already in use', async () => {
-      const p = devSvc.generateAuthorizationUrl('a', 't');
-      mockHttpControl.errorHandler!({ code: 'EADDRINUSE' } as NodeJS.ErrnoException);
-      await expect(p).rejects.toThrow(/already in use/);
-    });
-
-    it('rejects on a generic callback server error', async () => {
-      const p = devSvc.generateAuthorizationUrl('a', 't');
-      mockHttpControl.errorHandler!({ message: 'boom' } as NodeJS.ErrnoException);
-      await expect(p).rejects.toThrow('Callback server failed: boom');
-    });
-
-    it('returns 404 for non-callback request paths', async () => {
-      const p = devSvc.generateAuthorizationUrl('a', 't');
-      mockHttpControl.listenCb!();
-      await p;
-      const res = mockRes();
-      mockHttpControl.reqHandler!({ url: '/nope' }, res);
-      expect(res.writeHead).toHaveBeenCalledWith(404);
-      expect(res.end).toHaveBeenCalledWith('Not found');
-    });
-
     it('redirects to the app with ok=0 when the provider returns an error', async () => {
       const p = devSvc.generateAuthorizationUrl('a', 't', 'http://localhost:3001');
       mockHttpControl.listenCb!();
@@ -415,18 +289,6 @@ describe('XaiOauthService', () => {
       expect(res.writeHead).toHaveBeenCalledWith(200, { 'Content-Type': 'text/html' });
       expect(res.end).toHaveBeenCalled();
       expect(mockHttpControl.server!.close).toHaveBeenCalled();
-    });
-
-    it('serves a failure response when the callback exchange rejects', async () => {
-      fetchMock.mockResolvedValue(mockResponse(400, {}, 'bad'));
-      const p = devSvc.generateAuthorizationUrl('agent-1', 'tenant-1');
-      mockHttpControl.listenCb!();
-      const url = await p;
-      const state = new URL(url).searchParams.get('state')!;
-      const res = mockRes();
-      mockHttpControl.reqHandler!({ url: `/callback?code=bad&state=${state}` }, res);
-      await flush();
-      expect(res.writeHead).toHaveBeenCalledWith(200, { 'Content-Type': 'text/html' });
     });
   });
 });

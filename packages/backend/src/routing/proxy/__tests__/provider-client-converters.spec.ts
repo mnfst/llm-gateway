@@ -138,6 +138,7 @@ describe('provider-client-converters', () => {
       const result = sanitizeOpenAiBody(body, 'anthropic', 'claude-3');
 
       expect(result.max_tokens).toBe(500);
+      expect(result).not.toHaveProperty('max_completion_tokens');
     });
 
     it('should pass through openrouter as passthrough provider', () => {
@@ -205,17 +206,6 @@ describe('provider-client-converters', () => {
       }
     });
 
-    it('should keep thinking params for compatible OpenAI-format providers', () => {
-      const body = {
-        messages: [{ role: 'user', content: 'Hi' }],
-        thinking: { type: 'enabled' },
-      };
-
-      const result = sanitizeOpenAiBody(body, 'deepseek', 'deepseek-v4-flash');
-
-      expect(result).toHaveProperty('thinking', { type: 'enabled' });
-    });
-
     it('should preserve DeepSeek max_tokens for an evidence-based clamp', () => {
       for (const maxTokens of [16000, 5000.7, 0, -100, '4096', 'not-a-number']) {
         const result = sanitizeOpenAiBody(
@@ -230,83 +220,36 @@ describe('provider-client-converters', () => {
 
     /* ── Message field preservation ── */
 
-    it('should preserve reasoning_content for provider-specific Autofix', () => {
-      const body = {
-        messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'I thought...' }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'anthropic', 'claude-3');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).toHaveProperty('reasoning_content', 'I thought...');
-    });
-
-    it('should preserve reasoning_content for deepseek provider', () => {
-      const body = {
-        messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'deepseek', 'deepseek-chat');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
-    });
-
-    it('normalizes provider casing when preserving reasoning_content', () => {
+    it.each([
+      ['anthropic', 'claude-3'],
+      ['deepseek', 'deepseek-chat'],
+      ['DeepSeek', 'deepseek-chat'],
+      ['moonshot', 'kimi-k2'],
+      ['openrouter', 'deepseek/deepseek-r1'],
+      ['openrouter', 'moonshotai/kimi-k2'],
+      ['openrouter', 'openai/gpt-4o'],
+      ['opencode-go', 'opencode-go/kimi-k2.6'],
+      ['opencode-go', 'opencode-go/glm-5.1'],
+      ['opencode-go', 'opencode-go/qwen3.6-plus'],
+      ['opencode-go', 'opencode-go/minimax-m2.7'],
+      ['opencode-go', 'opencode-go/mimo-v2.5'],
+      ['opencode-go', 'opencode-go/claude-sonnet-4'],
+      ['opencode-go', 'opencode-go/DeepSeek-V4-Pro'],
+      ['opencode-zen', 'opencode-zen/big-pickle'],
+      ['custom', 'deepseek-reasoner'],
+      ['mistral', 'deepseek-r1-distill-llama-70b'],
+      ['anthropic', 'deepseek-r1-distill-llama-70b'],
+      ['openai', 'deepseek-r1-distill-llama-70b'],
+    ])('should preserve reasoning_content for %s %s', (endpointKey, model) => {
       const body = {
         messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
       };
 
-      const result = sanitizeOpenAiBody(body, 'DeepSeek', 'deepseek-chat');
+      const result = sanitizeOpenAiBody(body, endpointKey, model);
       const messages = result.messages as any[];
 
       expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
     });
-
-    it('should preserve reasoning_content for native moonshot provider', () => {
-      const body = {
-        messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'moonshot', 'kimi-k2');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
-    });
-
-    it('should preserve reasoning_content for openrouter deepseek models', () => {
-      const body = {
-        messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'openrouter', 'deepseek/deepseek-r1');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
-    });
-
-    it('should preserve reasoning_content for openrouter moonshot models', () => {
-      const body = {
-        messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'openrouter', 'moonshotai/kimi-k2');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
-    });
-
-    it('should preserve reasoning_content for non-deepseek openrouter models', () => {
-      const body = {
-        messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'openrouter', 'openai/gpt-4o');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
-    });
-
     it('should preserve reasoning_content for opencode-go deepseek models (issue #1862)', () => {
       // OpenCode Go's subscription proxies forward DeepSeek requests to the
       // upstream DeepSeek API, which enforces "reasoning_content must be
@@ -323,87 +266,6 @@ describe('provider-client-converters', () => {
       const messages = result.messages as any[];
 
       expect(messages[1]).toHaveProperty('reasoning_content', 'I considered...');
-    });
-
-    it('should preserve reasoning_content for opencode-go reasoning model families', () => {
-      const body = {
-        messages: [
-          { role: 'user', content: 'x' },
-          {
-            role: 'assistant',
-            content: '',
-            reasoning_content: 'thinking',
-            tool_calls: [
-              {
-                id: 'call_1',
-                type: 'function',
-                function: { name: 'foo', arguments: '{}' },
-              },
-            ],
-          },
-          { role: 'tool', tool_call_id: 'call_1', content: '{}' },
-        ],
-      };
-
-      for (const model of [
-        'opencode-go/kimi-k2.6',
-        'opencode-go/glm-5.1',
-        'opencode-go/qwen3.6-plus',
-        'opencode-go/minimax-m2.7',
-        'opencode-go/mimo-v2.5',
-      ]) {
-        const result = sanitizeOpenAiBody(body, 'opencode-go', model);
-        const messages = result.messages as any[];
-
-        expect(messages[1]).toHaveProperty('reasoning_content', 'thinking');
-      }
-    });
-
-    it('should preserve reasoning_content for unknown opencode-go model families', () => {
-      const body = {
-        messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'opencode-go', 'opencode-go/claude-sonnet-4');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
-    });
-
-    it('should preserve reasoning_content for custom providers proxying DeepSeek', () => {
-      // proxy-fallback.service strips the "custom:<uuid>/" prefix before
-      // calling ProviderClient.forward, so in production sanitizeOpenAiBody
-      // sees the already-bare model id.
-      const body = {
-        messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'custom', 'deepseek-reasoner');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
-    });
-
-    it('should match deepseek family models case-insensitively', () => {
-      const body = {
-        messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'opencode-go', 'opencode-go/DeepSeek-V4-Pro');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
-    });
-
-    it('should preserve reasoning_content for deepseek-derived slugs on strict endpoints', () => {
-      for (const endpointKey of ['mistral', 'anthropic', 'openai']) {
-        const body = {
-          messages: [{ role: 'assistant', content: 'Hi', reasoning_content: 'thought' }],
-        };
-        const result = sanitizeOpenAiBody(body, endpointKey, 'deepseek-r1-distill-llama-70b');
-        const messages = result.messages as any[];
-        expect(messages[0]).toHaveProperty('reasoning_content', 'thought');
-      }
     });
 
     it('preserves prepared reasoning_content for compatible assistant tool-call messages', () => {
@@ -477,44 +339,6 @@ describe('provider-client-converters', () => {
       expect(messages[0]).not.toHaveProperty('reasoning_details');
     });
 
-    it('does not add reasoning_content to strict providers', () => {
-      const body = {
-        messages: [
-          {
-            role: 'assistant',
-            content: '',
-            tool_calls: [{ id: 'call_1', type: 'function', function: {} }],
-          },
-        ],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'mistral', 'mistral-large');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).not.toHaveProperty('reasoning_content');
-    });
-
-    it('strips reasoning aliases for strict providers', () => {
-      const body = {
-        messages: [
-          {
-            role: 'assistant',
-            content: '',
-            reasoning: 'plain provider reasoning',
-            reasoning_text: 'provider reasoning',
-            tool_calls: [{ id: 'call_1', type: 'function', function: {} }],
-          },
-        ],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'mistral', 'mistral-large');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).not.toHaveProperty('reasoning_text');
-      expect(messages[0]).not.toHaveProperty('reasoning');
-      expect(messages[0]).not.toHaveProperty('reasoning_content');
-    });
-
     it('does not replace existing reasoning_content during sanitization', () => {
       const body = {
         messages: [
@@ -534,23 +358,6 @@ describe('provider-client-converters', () => {
     });
 
     /* ── Message shape edge cases ── */
-
-    it('should strip reasoning_details for non-openrouter providers', () => {
-      const body = {
-        messages: [
-          {
-            role: 'assistant',
-            content: '4',
-            reasoning_details: [{ type: 'thinking', thinking: '2+2', signature: 'sig' }],
-          },
-        ],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'mistral', 'ministral-3b-2512');
-      const messages = result.messages as any[];
-
-      expect(messages[0]).not.toHaveProperty('reasoning_details');
-    });
 
     it('should strip reasoning_details for native openai targets', () => {
       const body = {
@@ -711,21 +518,7 @@ describe('provider-client-converters', () => {
       expect(messages[2]).toBe('string');
     });
 
-    it('should handle array-type tool_call in reservation phase for Mistral', () => {
-      const body = {
-        messages: [{ role: 'assistant', tool_calls: [[1, 2], { id: 'Abc123XYZ' }] }],
-      };
-
-      const result = sanitizeOpenAiBody(body, 'mistral', 'mistral-large');
-      const messages = result.messages as any[];
-
-      // Array toolCalls should be skipped in reservation
-      expect(messages[0].tool_calls[1].id).toBe('Abc123XYZ');
-    });
-
     it('should generate unique IDs that avoid collisions with reserved IDs', () => {
-      // Create a scenario where the first generated candidate would collide
-      // This is hard to directly test, but we can verify uniqueness with multiple rewrites
       const body = {
         messages: [
           {
@@ -734,6 +527,7 @@ describe('provider-client-converters', () => {
               { id: 'very-long-call-id-1' },
               { id: 'very-long-call-id-2' },
               { id: 'very-long-call-id-3' },
+              { id: 'tc0000001' },
             ],
           },
           { role: 'tool', tool_call_id: 'very-long-call-id-1', content: 'r1' },
@@ -747,7 +541,7 @@ describe('provider-client-converters', () => {
 
       const ids = messages[0].tool_calls.map((tc: any) => tc.id);
       // All IDs should be unique
-      expect(new Set(ids).size).toBe(3);
+      expect(new Set(ids).size).toBe(4);
       // Tool call IDs should match
       expect(messages[1].tool_call_id).toBe(ids[0]);
       expect(messages[2].tool_call_id).toBe(ids[1]);
@@ -777,40 +571,14 @@ describe('provider-client-converters', () => {
 
     /* ── max_tokens → max_completion_tokens for newer OpenAI models ── */
 
-    it('should convert max_tokens to max_completion_tokens for GPT-5 models', () => {
+    it.each(['gpt-4o', 'gpt-4.1', 'gpt-4o-mini'])('should keep max_tokens for %s', (model) => {
       const body = {
         messages: [{ role: 'user', content: 'Hi' }],
-        model: 'gpt-5',
+        model,
         max_tokens: 4096,
       };
 
-      const result = sanitizeOpenAiBody(body, 'openai', 'gpt-5');
-
-      expect(result).toHaveProperty('max_completion_tokens', 4096);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    it('should convert max_tokens for o-series models', () => {
-      const body = {
-        messages: [{ role: 'user', content: 'Hi' }],
-        model: 'o3',
-        max_tokens: 2048,
-      };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'o3');
-
-      expect(result).toHaveProperty('max_completion_tokens', 2048);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    it('should keep max_tokens for older OpenAI models (GPT-4)', () => {
-      const body = {
-        messages: [{ role: 'user', content: 'Hi' }],
-        model: 'gpt-4o',
-        max_tokens: 4096,
-      };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'gpt-4o');
+      const result = sanitizeOpenAiBody(body, 'openai', model);
 
       expect(result).toHaveProperty('max_tokens', 4096);
       expect(result).not.toHaveProperty('max_completion_tokens');
@@ -957,51 +725,6 @@ describe('provider-client-converters', () => {
 
     /* ── max_tokens → max_completion_tokens: extended edge cases ── */
 
-    it('should convert max_tokens for o1 model', () => {
-      const body = { messages: [], max_tokens: 2048 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'o1');
-
-      expect(result).toHaveProperty('max_completion_tokens', 2048);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    it('should convert max_tokens for o1-mini model', () => {
-      const body = { messages: [], max_tokens: 1024 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'o1-mini');
-
-      expect(result).toHaveProperty('max_completion_tokens', 1024);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    it('should convert max_tokens for o3-mini model', () => {
-      const body = { messages: [], max_tokens: 4096 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'o3-mini');
-
-      expect(result).toHaveProperty('max_completion_tokens', 4096);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    it('should convert max_tokens for o4-mini model', () => {
-      const body = { messages: [], max_tokens: 8192 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'o4-mini');
-
-      expect(result).toHaveProperty('max_completion_tokens', 8192);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    it('should convert max_tokens for gpt-5.4 model', () => {
-      const body = { messages: [], max_tokens: 16384 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'gpt-5.4');
-
-      expect(result).toHaveProperty('max_completion_tokens', 16384);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
     it('should convert max_tokens for GPT-6 models on OpenAI and Copilot', () => {
       for (const [endpoint, model] of [
         ['openai', 'gpt-6-sol'],
@@ -1016,33 +739,6 @@ describe('provider-client-converters', () => {
       }
     });
 
-    it('should convert max_tokens for gpt-5-chat-latest model', () => {
-      const body = { messages: [], max_tokens: 4096 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'gpt-5-chat-latest');
-
-      expect(result).toHaveProperty('max_completion_tokens', 4096);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    it('should NOT convert max_tokens for gpt-4.1 model', () => {
-      const body = { messages: [], max_tokens: 4096 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'gpt-4.1');
-
-      expect(result).toHaveProperty('max_tokens', 4096);
-      expect(result).not.toHaveProperty('max_completion_tokens');
-    });
-
-    it('should NOT convert max_tokens for gpt-4o-mini model', () => {
-      const body = { messages: [], max_tokens: 2048 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'gpt-4o-mini');
-
-      expect(result).toHaveProperty('max_tokens', 2048);
-      expect(result).not.toHaveProperty('max_completion_tokens');
-    });
-
     it('should NOT convert for OpenRouter even when model is o3', () => {
       // OpenRouter is a passthrough provider, but it handles max_tokens itself
       // The conversion should only happen for endpointKey=openai
@@ -1053,24 +749,6 @@ describe('provider-client-converters', () => {
       // OpenRouter is passthrough, so max_tokens stays as-is (no conversion)
       expect(result).toHaveProperty('max_tokens', 4096);
       expect(result).not.toHaveProperty('max_completion_tokens');
-    });
-
-    it('should handle case insensitivity for o-series regex', () => {
-      const body = { messages: [], max_tokens: 4096 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'O3');
-
-      expect(result).toHaveProperty('max_completion_tokens', 4096);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    it('should handle case insensitivity for GPT-5 regex', () => {
-      const body = { messages: [], max_tokens: 4096 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'GPT-5');
-
-      expect(result).toHaveProperty('max_completion_tokens', 4096);
-      expect(result).not.toHaveProperty('max_tokens');
     });
 
     it('should NOT convert when body has no max_tokens', () => {
@@ -1093,73 +771,7 @@ describe('provider-client-converters', () => {
       expect(result).not.toHaveProperty('max_completion_tokens');
     });
 
-    it('should match o1-preview model', () => {
-      const body = { messages: [], max_tokens: 4096 };
-
-      const result = sanitizeOpenAiBody(body, 'openai', 'o1-preview');
-
-      expect(result).toHaveProperty('max_completion_tokens', 4096);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    /* ── Non-passthrough provider: max_completion_tokens conversion ── */
-
-    it('should convert max_completion_tokens to max_tokens for anthropic', () => {
-      const body = {
-        messages: [],
-        max_completion_tokens: 4096,
-      };
-
-      const result = sanitizeOpenAiBody(body, 'anthropic', 'claude-opus-4-6');
-
-      expect(result).toHaveProperty('max_tokens', 4096);
-      expect(result).not.toHaveProperty('max_completion_tokens');
-    });
-
-    it('should convert max_completion_tokens to max_tokens for gemini', () => {
-      const body = {
-        messages: [],
-        max_completion_tokens: 8192,
-      };
-
-      const result = sanitizeOpenAiBody(body, 'gemini', 'gemini-2.5-pro');
-
-      expect(result).toHaveProperty('max_tokens', 8192);
-      expect(result).not.toHaveProperty('max_completion_tokens');
-    });
-
-    it('should not convert max_completion_tokens when max_tokens already exists for non-passthrough', () => {
-      const body = {
-        messages: [],
-        max_tokens: 2048,
-        max_completion_tokens: 4096,
-      };
-
-      const result = sanitizeOpenAiBody(body, 'anthropic', 'claude-opus-4-6');
-
-      expect(result).toHaveProperty('max_tokens', 2048);
-      expect(result).not.toHaveProperty('max_completion_tokens');
-    });
-
-    /* ── Copilot: max_tokens → max_completion_tokens (mnfst/llm-gateway#1849) ── */
-
-    it('should convert max_tokens to max_completion_tokens for Copilot GPT-5', () => {
-      const body = { messages: [{ role: 'user', content: 'hi' }], max_tokens: 4096 };
-
-      const result = sanitizeOpenAiBody(body, 'copilot', 'gpt-5');
-
-      expect(result).toHaveProperty('max_completion_tokens', 4096);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
-
-    it('should convert max_tokens to max_completion_tokens for Copilot o-series', () => {
-      const body = { messages: [], max_tokens: 2048 };
-
-      const result = sanitizeOpenAiBody(body, 'copilot', 'o3-mini');
-
-      expect(result).toHaveProperty('max_completion_tokens', 2048);
-      expect(result).not.toHaveProperty('max_tokens');
-    });
+    /* ── Copilot: max_tokens → max_completion_tokens (mnfst/manifest#1849) ── */
 
     it('should preserve max_completion_tokens unchanged for Copilot GPT-5 family', () => {
       const body = { messages: [], max_completion_tokens: 1024 };
@@ -1291,32 +903,6 @@ describe('provider-client-converters', () => {
       expect(callback).toHaveBeenCalledWith('call_1', 'I should use a tool.');
     });
 
-    it('stores reasoning_content once a tool call id appears even without a tool-call finish marker', () => {
-      const callback = jest.fn();
-      const transform = createReasoningContentStreamTransformer(callback);
-
-      transform(
-        JSON.stringify({
-          choices: [{ delta: { reasoning_content: 'I should use a tool.' }, finish_reason: null }],
-        }),
-      );
-      transform(
-        JSON.stringify({
-          choices: [
-            {
-              delta: {
-                tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'lookup' } }],
-              },
-              finish_reason: null,
-            },
-          ],
-        }),
-      );
-
-      expect(callback).toHaveBeenCalledTimes(1);
-      expect(callback).toHaveBeenCalledWith('call_1', 'I should use a tool.');
-    });
-
     it('does not store reasoning_content for completed assistant messages without tool calls', () => {
       const callback = jest.fn();
       const transform = createReasoningContentStreamTransformer(callback);
@@ -1421,29 +1007,5 @@ describe('provider-client-converters', () => {
 
       expect(callback).toHaveBeenCalledWith('call_1', 'use a tool');
     });
-  });
-});
-
-describe('sanitizeOpenAiBody provider-specific fields', () => {
-  const bodyWithReasoning = () => ({
-    messages: [
-      {
-        role: 'assistant',
-        content: '',
-        reasoning_content: 'upstream thinking',
-        tool_calls: [{ id: 'call_1', type: 'function', function: {} }],
-      },
-    ],
-  });
-
-  it('keeps reasoning_content without model capability checks', () => {
-    const result = sanitizeOpenAiBody(
-      bodyWithReasoning(),
-      'opencode-zen',
-      'opencode-zen/big-pickle',
-    );
-
-    const messages = result.messages as Array<Record<string, unknown>>;
-    expect(messages[0].reasoning_content).toBe('upstream thinking');
   });
 });

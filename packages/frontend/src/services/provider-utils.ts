@@ -1,8 +1,22 @@
 import { resolveProviderMetadataIdentity } from 'manifest-shared';
 import { PROVIDERS, type ProviderDef } from './providers.js';
+import type { CustomProviderData } from './api.js';
 
 export function getProvider(id: string): ProviderDef | undefined {
   return PROVIDERS.find((p) => p.id === id);
+}
+
+/** A provider's name for display: a custom provider's own name, else the catalog name, else the id. */
+export function providerDisplayName(
+  providerId: string,
+  customProviders: readonly CustomProviderData[],
+): string {
+  if (providerId.startsWith('custom:')) {
+    const id = providerId.slice('custom:'.length);
+    const custom = customProviders.find((p) => p.id === id);
+    if (custom) return custom.name;
+  }
+  return getProvider(providerId)?.name ?? providerId;
 }
 
 export function validateApiKey(

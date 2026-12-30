@@ -4,7 +4,6 @@ import {
   droppedPairs,
   keyTagsError,
   nextKeyTags,
-  sameTags,
   tagFieldsSent,
   writtenTags,
 } from './key-tags';
@@ -32,15 +31,6 @@ describe('keyTagsError', () => {
     expect(keyTagsError('bulk-a', over)).toBe(
       'Key "bulk-a" would hold 101 tags. A key holds at most 100.',
     );
-  });
-});
-
-describe('sameTags', () => {
-  it('compares names and values in any order', () => {
-    expect(sameTags({ a: '1', b: '2' }, { b: '2', a: '1' })).toBe(true);
-    expect(sameTags({ a: '1' }, { a: '2' })).toBe(false);
-    expect(sameTags({ a: '1' }, { b: '1' })).toBe(false);
-    expect(sameTags({ a: '1' }, { a: '1', b: '2' })).toBe(false);
   });
 });
 

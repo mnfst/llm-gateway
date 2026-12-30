@@ -1,12 +1,14 @@
-import type { AuthSession, AuthUser } from './auth.instance';
-
 const mockBetterAuth = jest.fn().mockReturnValue({
   $Infer: { Session: {} },
   api: {},
 });
 
 jest.mock('better-auth', () => ({ betterAuth: mockBetterAuth }));
-jest.mock('pg', () => ({ Pool: jest.fn() }));
+jest.mock('pg', () => ({
+  Pool: jest.fn(function (this: { on: jest.Mock }) {
+    this.on = jest.fn();
+  }),
+}));
 jest.mock('better-auth/api', () => ({
   APIError: class APIError extends Error {
     constructor(
@@ -78,11 +80,6 @@ describe('auth.instance', () => {
     return require('./auth.instance') as typeof import('./auth.instance');
   }
 
-  it('exports a defined auth object', () => {
-    const mod = loadModule();
-    expect(mod.auth).toBeDefined();
-  });
-
   describe('sign-up guard', () => {
     async function runHook(signups: string, userExists: boolean): Promise<unknown> {
       process.env['SIGNUPS_ENABLED'] = signups;
@@ -122,6 +119,44 @@ describe('auth.instance', () => {
         body: { code: 'SIGNUPS_DISABLED' },
       });
     });
+
+    describe('addresses that cannot receive mail', () => {
+      function createUser(email: string, env: Record<string, string>): Promise<unknown> {
+        Object.assign(process.env, { SIGNUPS_ENABLED: 'true', ...env });
+        loadModule();
+        const config = mockBetterAuth.mock.calls[0][0];
+        return config.databaseHooks.user.create.before({ email });
+      }
+      const cloud = {
+        NODE_ENV: 'production',
+        MANIFEST_MODE: 'cloud',
+        MAILGUN_API_KEY: 'key-test',
+        MAILGUN_DOMAIN: 'mg.manifest.build',
+      };
+
+      it('refuses a reserved domain on Manifest Cloud', async () => {
+        await expect(createUser('probe@example.com', cloud)).rejects.toMatchObject({
+          status: 'BAD_REQUEST',
+          body: { code: 'EMAIL_NOT_DELIVERABLE' },
+        });
+      });
+
+      it('accepts a real domain on Manifest Cloud', async () => {
+        await expect(createUser('jane@gmail.com', cloud)).resolves.toBeUndefined();
+      });
+
+      it('accepts a reserved domain on a self-hosted install', async () => {
+        await expect(
+          createUser('admin@example.com', { ...cloud, MANIFEST_MODE: 'selfhosted' }),
+        ).resolves.toBeUndefined();
+      });
+
+      it('accepts a reserved domain where no verification email is sent', async () => {
+        await expect(
+          createUser('dev@example.com', { MANIFEST_MODE: 'cloud' }),
+        ).resolves.toBeUndefined();
+      });
+    });
   });
 
   it('calls betterAuth with telemetry disabled', () => {
@@ -153,13 +188,13 @@ describe('auth.instance', () => {
     expect(config.account).not.toHaveProperty('skipStateCookieCheck');
   });
 
-  it('enables account linking with trusted providers', () => {
+  it('links accounts only for providers that verify the email address', () => {
     loadModule();
 
     const config = mockBetterAuth.mock.calls[0][0];
     expect(config.account.accountLinking).toEqual({
       enabled: true,
-      trustedProviders: ['google', 'github', 'discord'],
+      trustedProviders: ['google', 'github'],
     });
   });
 
@@ -188,7 +223,6 @@ describe('auth.instance', () => {
 
   it('requires email verification in production when email provider is configured', () => {
     process.env['NODE_ENV'] = 'production';
-    process.env['BETTER_AUTH_SECRET'] = 'a]3kF9!xLm2@pQzR7^wYu4&vN6*cE0hT';
     process.env['MAILGUN_API_KEY'] = 'key-test';
     process.env['MAILGUN_DOMAIN'] = 'mg.example.com';
     loadModule();
@@ -199,17 +233,8 @@ describe('auth.instance', () => {
 
   it('does not require email verification in production when no email provider is configured', () => {
     process.env['NODE_ENV'] = 'production';
-    process.env['BETTER_AUTH_SECRET'] = 'a]3kF9!xLm2@pQzR7^wYu4&vN6*cE0hT';
     delete process.env['MAILGUN_API_KEY'];
     delete process.env['MAILGUN_DOMAIN'];
-    loadModule();
-
-    const config = mockBetterAuth.mock.calls[0][0];
-    expect(config.emailAndPassword.requireEmailVerification).toBe(false);
-  });
-
-  it('does not require email verification in development', () => {
-    process.env['NODE_ENV'] = 'development';
     loadModule();
 
     const config = mockBetterAuth.mock.calls[0][0];
@@ -258,7 +283,6 @@ describe('auth.instance', () => {
 
     it('does not include localhost origins in production mode', () => {
       process.env['NODE_ENV'] = 'production';
-      process.env['BETTER_AUTH_SECRET'] = 'a]3kF9!xLm2@pQzR7^wYu4&vN6*cE0hT';
       delete process.env['BETTER_AUTH_URL'];
       delete process.env['CORS_ORIGIN'];
       delete process.env['FRONTEND_PORT'];
@@ -545,7 +569,6 @@ describe('auth.instance', () => {
   describe('multi-host baseURL resolution', () => {
     beforeEach(() => {
       process.env['NODE_ENV'] = 'production';
-      process.env['BETTER_AUTH_SECRET'] = 'a]3kF9!xLm2@pQzR7^wYu4&vN6*cE0hT';
       delete process.env['BETTER_AUTH_ALLOWED_HOSTS'];
     });
 
@@ -653,14 +676,6 @@ describe('auth.instance', () => {
 
       const config = mockBetterAuth.mock.calls[0][0];
       expect(config.baseURL).toBe('http://localhost:3001');
-    });
-
-    it('exports the same base URL passed to betterAuth', () => {
-      process.env['BETTER_AUTH_URL'] = 'https://gateway.manifest.build';
-      process.env['CORS_ORIGIN'] = 'https://app.manifest.build';
-      const mod = loadModule();
-
-      expect(mod.authBaseURL).toEqual(mockBetterAuth.mock.calls[0][0].baseURL);
     });
   });
 
@@ -792,9 +807,6 @@ describe('auth.instance', () => {
 
     it('registers the MCP/OAuth plugins but not stripe when billing is disabled', () => {
       process.env['MANIFEST_MODE'] = 'cloud';
-      delete process.env['STRIPE_SECRET_KEY'];
-      delete process.env['STRIPE_WEBHOOK_SECRET'];
-      delete process.env['STRIPE_PRO_PRICE_ID'];
       loadModule();
 
       const config = mockBetterAuth.mock.calls[0][0];
@@ -845,9 +857,7 @@ describe('auth.instance', () => {
         sendSubscriptionCanceledEmail: jest.Mock;
         previousPlanFromEvent: jest.Mock;
       };
-      jest.spyOn(webhookEmails, 'sendSubscriptionConfirmedEmail').mockResolvedValue(true);
       jest.spyOn(webhookEmails, 'sendPlanChangedEmail').mockResolvedValue(true);
-      jest.spyOn(webhookEmails, 'sendSubscriptionCanceledEmail').mockResolvedValue(true);
       jest.spyOn(webhookEmails, 'previousPlanFromEvent').mockReturnValue('free');
 
       loadModule();
@@ -879,7 +889,6 @@ describe('auth.instance', () => {
       const webhookEmails = require('../billing/subscription-webhook-emails') as {
         sendSubscriptionCanceledEmail: jest.Mock;
       };
-      jest.spyOn(webhookEmails, 'sendSubscriptionCanceledEmail').mockResolvedValue(true);
 
       loadModule();
       const pluginConfig = mockStripePlugin.mock.calls[0][0];
@@ -901,7 +910,6 @@ describe('auth.instance', () => {
       const webhookEmails = require('../billing/subscription-webhook-emails') as {
         sendSubscriptionCanceledEmail: jest.Mock;
       };
-      jest.spyOn(webhookEmails, 'sendSubscriptionCanceledEmail').mockResolvedValue(true);
 
       loadModule();
       const pluginConfig = mockStripePlugin.mock.calls[0][0];
@@ -911,16 +919,6 @@ describe('auth.instance', () => {
         subscription: { plan: 'pro' },
       });
       expect(webhookEmails.sendSubscriptionCanceledEmail).toHaveBeenCalled();
-    });
-  });
-
-  describe('exported types', () => {
-    it('exports AuthSession and AuthUser types', () => {
-      // Type-level check: these compile without errors
-      const _session: AuthSession | undefined = undefined;
-      const _user: AuthUser | undefined = undefined;
-      expect(_session).toBeUndefined();
-      expect(_user).toBeUndefined();
     });
   });
 });

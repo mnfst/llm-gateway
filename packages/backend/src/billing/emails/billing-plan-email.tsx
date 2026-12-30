@@ -12,7 +12,7 @@ import {
   Hr,
   Link,
   Img,
-} from '@react-email/components';
+} from '../../common/utils/react-email';
 
 type SubscriptionEmailKind = 'subscription_confirmed' | 'plan_changed' | 'cancellation_confirmed';
 type UsageEmailKind = 'requests_warning' | 'requests_limit_reached';
@@ -69,7 +69,6 @@ function emailPreferencesUrl(appUrl: string): string {
 
 function subscriptionCopy(props: SubscriptionPlanEmailProps): {
   preview: string;
-  badge: string;
   heading: string;
   body: React.ReactNode | 'multi';
   paragraphs?: React.ReactNode[];
@@ -80,7 +79,6 @@ function subscriptionCopy(props: SubscriptionPlanEmailProps): {
   if (props.kind === 'plan_changed') {
     return {
       preview: `Your Manifest plan changed to ${props.planName}`,
-      badge: '',
       heading: `Your plan is now Manifest ${props.planName}`,
       body: (
         <>
@@ -109,7 +107,6 @@ function subscriptionCopy(props: SubscriptionPlanEmailProps): {
       preview: end
         ? `Your Manifest ${props.planName} plan is scheduled to end on ${end}`
         : `Your Manifest ${props.planName} plan is scheduled to end`,
-      badge: '',
       heading: `${props.planName} cancellation confirmed`,
       body: 'multi',
       paragraphs: [
@@ -133,7 +130,6 @@ function subscriptionCopy(props: SubscriptionPlanEmailProps): {
 
   return {
     preview: `Your Manifest ${props.planName} plan is active`,
-    badge: '',
     heading: `Welcome to Manifest ${props.planName}`,
     body: (
       <>
@@ -153,8 +149,6 @@ function subscriptionCopy(props: SubscriptionPlanEmailProps): {
 export function SubscriptionPlanEmail(props: SubscriptionPlanEmailProps) {
   const logoUrl = props.logoUrl ?? getEmailAssetUrl('manifest-logo.png', props.appUrl);
   const copy = subscriptionCopy(props);
-  const accent = props.kind === 'cancellation_confirmed' ? '#ea580c' : '#0f766e';
-  const accentBg = props.kind === 'cancellation_confirmed' ? '#fff7ed' : '#ecfdf5';
 
   return (
     <Html>
@@ -163,7 +157,7 @@ export function SubscriptionPlanEmail(props: SubscriptionPlanEmailProps) {
       <Body style={body}>
         <Container style={container}>
           <Section style={logoSection}>
-            <Img src={logoUrl} alt="Manifest LLM Gateway" width="174" height="32" style={logoImg} />
+            <Img src={logoUrl} alt="Manifest" width="120" height="32" style={logoImg} />
           </Section>
 
           <Section style={card}>
@@ -221,8 +215,6 @@ export function PlanUsageEmail(props: PlanUsageEmailProps) {
   const logoUrl = props.logoUrl ?? getEmailAssetUrl('manifest-logo.png', props.appUrl);
   const isLimit = props.kind === 'requests_limit_reached';
   const percentage = Math.min(100, Math.round((props.used / props.limit) * 100));
-  const accent = isLimit ? '#dc2626' : '#ea580c';
-  const accentBg = isLimit ? '#fef2f2' : '#fff7ed';
   const reset = formatDate(props.periodEnd);
   const title = isLimit ? 'Monthly request limit reached' : '80% of monthly requests used';
 
@@ -237,7 +229,7 @@ export function PlanUsageEmail(props: PlanUsageEmailProps) {
       <Body style={body}>
         <Container style={container}>
           <Section style={logoSection}>
-            <Img src={logoUrl} alt="Manifest LLM Gateway" width="174" height="32" style={logoImg} />
+            <Img src={logoUrl} alt="Manifest" width="120" height="32" style={logoImg} />
           </Section>
 
           <Section style={card}>
@@ -331,15 +323,6 @@ const card: React.CSSProperties = {
   border: `1px solid ${brandBorder}`,
 };
 
-const badge: React.CSSProperties = {
-  display: 'inline-block',
-  borderRadius: '999px',
-  fontSize: '12px',
-  fontWeight: 700,
-  padding: '5px 10px',
-  margin: '0 0 16px',
-};
-
 const heading: React.CSSProperties = {
   fontSize: '22px',
   fontWeight: 700,
@@ -399,19 +382,6 @@ const hint: React.CSSProperties = {
   lineHeight: '1.5',
   color: brandMuted,
   margin: '24px 0 0',
-};
-
-const notice: React.CSSProperties = {
-  border: '1px solid',
-  borderRadius: '8px',
-  padding: '14px 16px',
-  margin: '0 0 8px',
-};
-
-const noticeText: React.CSSProperties = {
-  fontSize: '14px',
-  lineHeight: '1.5',
-  margin: 0,
 };
 
 const divider: React.CSSProperties = {

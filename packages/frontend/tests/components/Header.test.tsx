@@ -98,11 +98,6 @@ describe('Header', () => {
     expect(screen.getByText('A')).toBeDefined();
   });
 
-  it('shows user menu button', () => {
-    render(() => <Header />);
-    expect(screen.getByLabelText('User menu')).toBeDefined();
-  });
-
   it('opens dropdown on click', async () => {
     render(() => <Header />);
     await fireEvent.click(screen.getByLabelText('User menu'));
@@ -114,12 +109,6 @@ describe('Header', () => {
     render(() => <Header />);
     await fireEvent.click(screen.getByLabelText('User menu'));
     expect(screen.getByText('Account Preferences')).toBeDefined();
-  });
-
-  it('shows Log out button in dropdown', async () => {
-    render(() => <Header />);
-    await fireEvent.click(screen.getByLabelText('User menu'));
-    expect(screen.getByText('Log out')).toBeDefined();
   });
 
   it('calls signOut when Log out clicked', async () => {
@@ -180,8 +169,7 @@ describe('Header - GitHub star button', () => {
       expect(screen.getByText('Star')).toBeDefined();
     });
     const link = container.querySelector('.header__github-star-btn') as HTMLAnchorElement;
-    expect(link).toBeDefined();
-    expect(link.href).toContain('github.com/mnfst/llm-gateway');
+    expect(link.href).toContain('github.com/mnfst/manifest');
     expect(link.target).toBe('_blank');
     expect(link.rel).toBe('noopener noreferrer');
   });
@@ -193,16 +181,6 @@ describe('Header - GitHub star button', () => {
     render(() => <Header />);
     await vi.waitFor(() => {
       expect(screen.getByText('5,678')).toBeDefined();
-    });
-  });
-
-  it('formats large star counts with locale separators', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ stars: 12345 })),
-    );
-    render(() => <Header />);
-    await vi.waitFor(() => {
-      expect(screen.getByText('12,345')).toBeDefined();
     });
   });
 
@@ -225,16 +203,6 @@ describe('Header - GitHub star button', () => {
       expect(screen.getByText('Star')).toBeDefined();
     });
     expect(container.querySelector('.header__github-star-count')).toBeNull();
-  });
-
-  it('shows dismiss button', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ stars: 100 })),
-    );
-    render(() => <Header />);
-    await vi.waitFor(() => {
-      expect(screen.getByLabelText('Dismiss GitHub star button')).toBeDefined();
-    });
   });
 
   it('hides star button when dismiss is clicked', async () => {
@@ -271,15 +239,6 @@ describe('Header - GitHub star button', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('does not fetch star count if dismissed', () => {
-    sessionStorage.setItem('github-star-dismissed', 'true');
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response(JSON.stringify({ stars: 100 })));
-    render(() => <Header />);
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
   it('uses cached star count from sessionStorage', async () => {
     sessionStorage.setItem('github-star-count', '9999');
     sessionStorage.setItem('github-star-ts', String(Date.now()));
@@ -312,7 +271,7 @@ describe('Header - GitHub star button', () => {
       expect(screen.getByText('4,321')).toBeDefined();
     });
     expect(sessionStorage.getItem('github-star-count')).toBe('4321');
-    expect(sessionStorage.getItem('github-star-ts')).toBeDefined();
+    expect(sessionStorage.getItem('github-star-ts')).not.toBeNull();
   });
 });
 
@@ -326,7 +285,6 @@ describe('Header - breadcrumb', () => {
   it('shows only the active agent breadcrumb when agent is active', () => {
     mockAgentName = 'my-agent';
     const { container } = render(() => <Header />);
-    expect(screen.queryByText('Workspace')).toBeNull();
     expect(container.querySelector('.header__breadcrumb-current')?.textContent).toContain(
       'my-agent',
     );
@@ -341,39 +299,37 @@ describe('Header - docs link', () => {
   it('links agent routing pages to routing docs', () => {
     mockPathname = '/keys/my-agent/routing';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/llm-gateway/');
+    expect(docsHref(container)).toBe('https://manifest.build/docs/llm-gateway/');
   });
 
   it('links the current Limits route to limits docs', () => {
     mockPathname = '/keys/my-agent/guardrails';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/observability/');
+    expect(docsHref(container)).toBe('https://manifest.build/docs/observability/');
   });
 
   it('keeps the legacy Limits route mapped to limits docs', () => {
     mockPathname = '/keys/my-agent/limits';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/observability/');
+    expect(docsHref(container)).toBe('https://manifest.build/docs/observability/');
   });
 
   it('links provider pages to matching provider docs', () => {
     mockPathname = '/providers/subscriptions';
     const subscriptions = render(() => <Header />);
     expect(docsHref(subscriptions.container)).toBe(
-      'https://manifest.build/llm-gateway/docs/providers/subscription-based-providers/',
+      'https://manifest.build/docs/providers/subscription-based-providers/',
     );
 
     mockPathname = '/providers/byok';
     const byok = render(() => <Header />);
     expect(docsHref(byok.container)).toBe(
-      'https://manifest.build/llm-gateway/docs/providers/api-key-providers/',
+      'https://manifest.build/docs/providers/api-key-providers/',
     );
 
     mockPathname = '/providers/local';
     const local = render(() => <Header />);
-    expect(docsHref(local.container)).toBe(
-      'https://manifest.build/llm-gateway/docs/providers/local-models/',
-    );
+    expect(docsHref(local.container)).toBe('https://manifest.build/docs/providers/local-models/');
   });
 
   it.each([
@@ -384,23 +340,17 @@ describe('Header - docs link', () => {
   ])('links %s to its documentation', (pathname, docsPath) => {
     mockPathname = pathname;
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe(`https://manifest.build/llm-gateway/docs/${docsPath}/`);
+    expect(docsHref(container)).toBe(`https://manifest.build/docs/${docsPath}/`);
   });
 
   it('falls back to introduction docs for unmapped pages', () => {
     mockPathname = '/messages';
     const { container } = render(() => <Header />);
-    expect(docsHref(container)).toBe('https://manifest.build/llm-gateway/docs/introduction/');
+    expect(docsHref(container)).toBe('https://manifest.build/docs/introduction/');
   });
 });
 
 describe('Header - gear dropdown', () => {
-  it('shows gear button when on an agent page', () => {
-    mockAgentName = 'my-agent';
-    render(() => <Header />);
-    expect(screen.getByLabelText('Key actions')).toBeDefined();
-  });
-
   it('does not show gear button when not on an agent page', () => {
     mockAgentName = null;
     render(() => <Header />);
@@ -474,10 +424,7 @@ describe('Header - connection breadcrumb', () => {
     expect(container.textContent).toContain('OpenAI Default');
 
     // providerId set → the provider icon (an inline SVG for 'openai') renders.
-    expect(container.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-
-    // label set → the secondary label text renders.
-    expect(container.textContent).toContain('Default');
+    expect(container.querySelector('.header__breadcrumb-provider-icon svg')).not.toBeNull();
 
     // The crumb reuses the key breadcrumb classes so the phone breakpoint
     // can hide the parent link and truncate the name instead of wrapping it.

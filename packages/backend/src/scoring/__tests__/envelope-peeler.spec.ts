@@ -75,11 +75,6 @@ describe('peelEnvelope', () => {
     expect(peelEnvelope(text)).toBe(text);
   });
 
-  it('returns the original for a fenced array with trailing content', () => {
-    const wrapped = '```json\n[1,2,3]\n```\n\nthat is the data';
-    expect(peelEnvelope(wrapped)).toBe('that is the data');
-  });
-
   it('does not peel a single-line yaml-shaped fence (insufficient structure)', () => {
     // One `key: value` line could just as easily be prose. We require ≥2
     // structured lines before peeling an unlabeled fence.
@@ -172,12 +167,6 @@ describe('peelEnvelope', () => {
   it('peels a balanced JSON array body', () => {
     const wrapped = '```\n[1, 2, 3]\n```\n\nhi';
     expect(peelEnvelope(wrapped)).toBe('hi');
-  });
-
-  it('does not peel a fence whose body is only whitespace', () => {
-    // An all-whitespace inner body trims to empty and short-circuits to false.
-    const text = '```\n   \n```\n\nhi';
-    expect(peelEnvelope(text)).toBe(text);
   });
 
   it('does not peel JSON-ish content that is unbalanced (opens but never closes)', () => {

@@ -129,7 +129,7 @@ describe('ModelCatalogService', () => {
     expect(svc.status().url).toBe('http://localhost:9/v1/catalog');
   });
 
-  it('shares one in-flight request and skips a scheduled refresh within the hour', async () => {
+  it('shares one in-flight request and asks again only after five minutes, even when it failed', async () => {
     fetchMock.mockResolvedValue(respond(200, doc(1)));
     const svc = service();
     await Promise.all([svc.refresh(), svc.refresh()]);
@@ -139,6 +139,12 @@ describe('ModelCatalogService', () => {
     const fresh = service();
     await fresh.scheduledRefresh();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+    fetchMock.mockRejectedValue(new Error('down'));
+    await svc.scheduledRefresh();
+    await svc.scheduledRefresh();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    now.mockRestore();
   });
 
   it('sends the install id only for self-hosted installs with telemetry on', async () => {

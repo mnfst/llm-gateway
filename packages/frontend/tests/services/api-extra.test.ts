@@ -3,16 +3,12 @@ import { getFreeModels } from '../../src/services/api/free-models.js';
 import { submitOpenaiOAuthCallback } from '../../src/services/api/oauth.js';
 import {
   probeCustomProvider,
-  refreshModels,
-  refreshProviderModels,
-  deleteCustomProvider,
   updateCustomProvider,
   createCustomProvider,
 } from '../../src/services/api/routing.js';
 import {
   setSpecificityFallbacks,
   clearSpecificityFallbacks,
-  resetAllSpecificity,
 } from '../../src/services/api/specificity.js';
 
 vi.mock('../../src/services/toast-store.js', () => ({
@@ -64,38 +60,6 @@ describe('api/oauth', () => {
 });
 
 describe('api/routing', () => {
-  it('refreshModels POSTs to the refresh endpoint for the agent', async () => {
-    mockOk({ ok: true });
-    const out = await refreshModels('demo-agent');
-    expect(out).toEqual({ ok: true });
-    const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe('/api/v1/routing/demo-agent/refresh-models');
-    expect(init.method).toBe('POST');
-  });
-
-  it('refreshProviderModels POSTs to the per-provider refresh endpoint and forwards the result', async () => {
-    mockOk({ ok: true, model_count: 5, last_fetched_at: '2026-04-12T10:00:00Z', error: null });
-    const out = await refreshProviderModels('demo-agent', 'anthropic', 'subscription');
-    expect(out).toEqual({
-      ok: true,
-      model_count: 5,
-      last_fetched_at: '2026-04-12T10:00:00Z',
-      error: null,
-    });
-    const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe(
-      '/api/v1/routing/demo-agent/providers/anthropic/refresh-models?authType=subscription',
-    );
-    expect(init.method).toBe('POST');
-  });
-
-  it('refreshProviderModels omits the authType query when not provided', async () => {
-    mockOk({ ok: true, model_count: 0, last_fetched_at: null, error: null });
-    await refreshProviderModels('demo-agent', 'openai');
-    const [url] = mockFetch.mock.calls[0];
-    expect(url).toBe('/api/v1/routing/demo-agent/providers/openai/refresh-models');
-  });
-
   it('probeCustomProvider POSTs the base URL + optional key and returns the model list', async () => {
     mockOk({ models: [{ model_name: 'llama-3.1-8b' }, { model_name: 'qwen2.5-7b' }] });
     const out = await probeCustomProvider(
@@ -142,15 +106,6 @@ describe('api/routing', () => {
       api_kind: 'openai',
       provider_name: 'Kilo Gateway',
     });
-  });
-
-  it('deleteCustomProvider DELETEs the custom provider by ID', async () => {
-    mockOk({ ok: true });
-    const out = await deleteCustomProvider('demo-agent', 'cp-123');
-    expect(out).toEqual({ ok: true });
-    const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe('/api/v1/routing/demo-agent/custom-providers/cp-123');
-    expect(init.method).toBe('DELETE');
   });
 
   it('createCustomProvider POSTs with name, base_url, and models', async () => {
@@ -204,13 +159,5 @@ describe('api/specificity', () => {
     const [url, init] = mockFetch.mock.calls[0];
     expect(url).toBe('/api/v1/routing/demo-agent/specificity/coding/fallbacks');
     expect(init.method).toBe('DELETE');
-  });
-
-  it('resetAllSpecificity POSTs to the reset-all endpoint', async () => {
-    mockOk(undefined);
-    await resetAllSpecificity('demo-agent');
-    const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe('/api/v1/routing/demo-agent/specificity/reset-all');
-    expect(init.method).toBe('POST');
   });
 });

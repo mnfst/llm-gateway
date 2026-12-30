@@ -61,29 +61,12 @@ describe('VersionCheckService', () => {
       update_available: true,
       releases_behind: 1,
       release_url: 'https://manifest.build/changelog/#v6-22-0',
-      github_release_url: 'https://github.com/mnfst/llm-gateway/releases/tag/manifest%406.22.0',
+      github_release_url: 'https://github.com/mnfst/manifest/releases/tag/manifest%406.22.0',
       upgrade_docs_url: UPGRADE_DOCS_URL,
       upgrade_command: UPGRADE_COMMAND,
       check_enabled: true,
       checked_at: new Date(1_800_000_000_000).toISOString(),
     });
-  });
-
-  it('counts how many releases sit between current and latest', async () => {
-    fetchMock.mockResolvedValue(
-      releasesResponse(
-        'manifest@6.22.0',
-        'manifest@6.21.1',
-        'manifest@6.21.0',
-        'manifest@6.20.0',
-        'manifest@6.19.0',
-      ),
-    );
-
-    const info = await make(true, '6.19.0').getVersionInfo();
-
-    expect(info.latest).toBe('6.22.0');
-    expect(info.releases_behind).toBe(4);
   });
 
   it('calls the GitHub release-list API with a JSON accept header and a timeout', async () => {

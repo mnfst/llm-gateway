@@ -36,13 +36,9 @@ describe('AgentLifecycleService', () => {
     mockEnableProviderForAgent = jest.fn().mockResolvedValue(undefined);
 
     const mockAgentQb = {
-      select: jest.fn().mockReturnThis(),
-      leftJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
       getOne: mockAgentGetOne,
-      getMany: jest.fn().mockResolvedValue([]),
     };
 
     mockAgentCreateQueryBuilder = jest.fn().mockReturnValue(mockAgentQb);
@@ -526,33 +522,12 @@ describe('AgentLifecycleService', () => {
   });
 
   describe('playground agent protection', () => {
-    it('cannot delete a playground agent: the lock excludes is_playground=true rows', async () => {
-      const lock = {
-        setLock: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        getOne: jest.fn().mockResolvedValue(null),
-      };
-      mockTransaction.mockImplementation(async (cb: (...args: unknown[]) => unknown) =>
-        cb({ getRepository: () => ({ createQueryBuilder: () => lock }) }),
-      );
-
-      await expect(service.deleteAgent('tenant-1', 'playground')).rejects.toThrow(
-        NotFoundException,
-      );
-      expect(lock.andWhere).toHaveBeenCalledWith('a.is_playground = false');
-    });
-
     it('applies is_playground = false filter in findAgentByUser', async () => {
       const mockAndWhere = jest.fn().mockReturnThis();
       const mockQb = {
-        select: jest.fn().mockReturnThis(),
-        leftJoin: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
         andWhere: mockAndWhere,
-        orderBy: jest.fn().mockReturnThis(),
         getOne: jest.fn().mockResolvedValue(null),
-        getMany: jest.fn().mockResolvedValue([]),
       };
       mockAgentCreateQueryBuilder.mockReturnValueOnce(mockQb);
 

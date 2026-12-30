@@ -22,7 +22,6 @@ export const QWEN_REGION_VALIDATION_MESSAGE =
   'Qwen region must be one of: auto, singapore, us, beijing, or a valid Alibaba Cloud Model Studio compatible-mode base URL';
 
 export type QwenResolvedRegion = keyof typeof QWEN_REGION_BASE_URLS;
-export type QwenRegion = string;
 
 function buildModelsUrl(region: QwenResolvedRegion): string {
   return `${QWEN_REGION_BASE_URLS[region]}/v1/models`;
@@ -34,7 +33,7 @@ export function isQwenResolvedRegion(
   return value === 'singapore' || value === 'us' || value === 'beijing';
 }
 
-export function isQwenRegion(value: string | null | undefined): value is QwenRegion {
+export function isQwenRegion(value: string | null | undefined): value is string {
   return value === 'auto' || isQwenResolvedRegion(value) || !!normalizeQwenCompatibleBaseUrl(value);
 }
 
@@ -70,15 +69,7 @@ export function normalizeQwenCompatibleBaseUrl(baseUrl: string | null | undefine
     if (parts.length !== 5) return null;
 
     const [workspaceId, regionCode, service, domain, tld] = parts;
-    if (
-      !workspaceId ||
-      !regionCode ||
-      service !== 'maas' ||
-      domain !== 'aliyuncs' ||
-      tld !== 'com'
-    ) {
-      return null;
-    }
+    if (service !== 'maas' || domain !== 'aliyuncs' || tld !== 'com') return null;
     if (!QWEN_WORKSPACE_HOST_RE.test(workspaceId)) return null;
     if (!QWEN_WORKSPACE_REGION_CODES.has(regionCode)) return null;
 

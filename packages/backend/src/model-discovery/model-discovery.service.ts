@@ -18,7 +18,7 @@ import { decryptWithAny, getDecryptionSecrets } from '../common/utils/crypto.uti
 import { computeQualityScore } from '../database/quality-score.util';
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelCatalogService } from '../model-catalog/model-catalog.service';
-import { catalogAdditions } from '../model-catalog/catalog-model-additions';
+import { catalogAdditions, withCatalogNames } from '../model-catalog/catalog-model-additions';
 import {
   ModelsDevSyncService,
   type ModelsDevModelEntry,
@@ -167,6 +167,7 @@ export class ModelDiscoveryService {
     let apiKey = '';
     let endpointOverride: string | undefined;
     const lowerProvider = provider.provider.toLowerCase();
+    const hasCachedModels = !!provider.cached_models?.length;
     if (provider.api_key_encrypted) {
       try {
         apiKey = decryptWithAny(provider.api_key_encrypted, getDecryptionSecrets()).plaintext;
@@ -209,7 +210,7 @@ export class ModelDiscoveryService {
         try {
           apiKey = await this.copilotTokenService.getCopilotToken(apiKey);
         } catch (error) {
-          if (options.requireFreshModels) throw error;
+          if (options.requireFreshModels || hasCachedModels) throw error;
           this.logger.warn(
             'Copilot token exchange failed for model discovery — falling back to known models',
           );
@@ -260,10 +261,8 @@ export class ModelDiscoveryService {
 
     const fetchOptions: ProviderModelFetchOptions = {
       ...(options.forceRefresh ? { forceRefresh: true } : {}),
-      // Bedrock keeps its last discovered CRIS profiles if the control plane fails.
-      ...(isBedrockProvider(provider.provider)
-        ? { previousModels: provider.cached_models ?? [] }
-        : {}),
+      // A failed call then throws, so it can't replace this list with a catalog guess.
+      ...(hasCachedModels ? { previousModels: provider.cached_models! } : {}),
     };
     const fetchProviderModels = () =>
       this.fetcher.fetch(
@@ -419,7 +418,12 @@ export class ModelDiscoveryService {
 
     provider.cached_models = filtered;
     provider.models_fetched_at = new Date().toISOString();
-    await this.providerRepo.save(provider);
+    // Only these columns: the credential may have been refreshed, or the
+    // connection disconnected, since this row was read.
+    await this.providerRepo.update(provider.id, {
+      cached_models: provider.cached_models,
+      models_fetched_at: provider.models_fetched_at,
+    });
     await this.invalidateProviderAccess(provider);
 
     this.logger.log(
@@ -644,7 +648,8 @@ export class ModelDiscoveryService {
       const providerId = p.provider.toLowerCase();
       const filterKey = nonChatFilterKey(providerId, providerAuthType);
       const cached = filterNonChatModels(rawCached, filterKey);
-      for (const cachedModel of cached) {
+      const entries = this.modelCatalog?.modelsFor(p.provider, p.auth_type) ?? [];
+      for (const cachedModel of withCatalogNames(cached, entries)) {
         const m =
           providerAuthType === 'subscription'
             ? reconcileCachedSubscriptionContextWindow(cachedModel, p.provider)

@@ -4,30 +4,23 @@ import {
   type ValidationArguments,
   type ValidationOptions,
 } from 'class-validator';
-import {
-  MAX_TAG_FILTERS,
-  MAX_TAGS_PER_KEY,
-  validateTagFilters,
-  validateTagName,
-  validateTags,
-} from 'manifest-shared';
+import { validateTagFilters, validateTagName, validateTags } from 'manifest-shared';
 
 /**
- * A tag map (`{ name: value }`) of at most `max` pairs, each valid under C1.
+ * A tag map (`{ name: value }`), each pair valid under C1.
  * The error message is the shared validator's sentence, so the API answer says
  * exactly what is wrong.
  */
-export function IsTags(max: number = MAX_TAGS_PER_KEY, options?: ValidationOptions) {
+export function IsTags() {
   return function (object: object, propertyName: string): void {
     registerDecorator({
       name: 'isTags',
       target: object.constructor,
       propertyName,
-      options,
       validator: {
-        validate: (value: unknown) => validateTags(value, max) === null,
+        validate: (value: unknown) => validateTags(value) === null,
         defaultMessage: (args: ValidationArguments) =>
-          `${args.property}: ${validateTags(args.value, max)}`,
+          `${args.property}: ${validateTags(args.value)}`,
       },
     });
   };
@@ -38,17 +31,16 @@ export function IsTags(max: number = MAX_TAGS_PER_KEY, options?: ValidationOptio
  * the query parser, C14, with `platform=<id>` under PLATFORM_FILTER_KEY).
  * Names and values follow C1, as they do on a key.
  */
-export function IsTagFilters(max: number = MAX_TAG_FILTERS, options?: ValidationOptions) {
+export function IsTagFilters() {
   return function (object: object, propertyName: string): void {
     registerDecorator({
       name: 'isTagFilters',
       target: object.constructor,
       propertyName,
-      options,
       validator: {
-        validate: (value: unknown) => validateTagFilters(value, max) === null,
+        validate: (value: unknown) => validateTagFilters(value) === null,
         defaultMessage: (args: ValidationArguments) =>
-          `tag filters: ${validateTagFilters(args.value, max)}`,
+          `tag filters: ${validateTagFilters(args.value)}`,
       },
     });
   };
@@ -68,13 +60,12 @@ function tagNamesError(value: unknown): string | null {
  * A list of tag names, each valid under C1 (TAG_NAME_PATTERN, at most
  * TAG_NAME_MAX_LENGTH characters). The message names the first bad entry.
  */
-export function IsTagNames(options?: ValidationOptions) {
+export function IsTagNames() {
   return function (object: object, propertyName: string): void {
     registerDecorator({
       name: 'isTagNames',
       target: object.constructor,
       propertyName,
-      options,
       validator: {
         validate: (value: unknown) => tagNamesError(value) === null,
         defaultMessage: (args: ValidationArguments) =>

@@ -6,6 +6,8 @@ import { TAG_FILTERS_SCHEMA, registerAgentTools } from './agents.tools';
 import { registerEnvironmentTools, registerGuideTool } from './environment.tools';
 import { registerIdentityTools } from './identity.tools';
 import { registerTagTools } from './tags.tools';
+import { registerListViewTools } from './list-views.tools';
+import { registerPageLayoutTools } from './page-layouts.tools';
 import { registerModelTools } from './models.tools';
 import { registerProviderTools } from './providers.tools';
 import { registerRequestTools } from './requests.tools';
@@ -43,6 +45,23 @@ const CONNECTION = {
   models_fetched_at: '2026-01-01',
   connected_at: '2026-01-01',
   tenant_id: TENANT,
+};
+
+const LIST_VIEW = {
+  list: 'keys',
+  customized: false,
+  columns: [{ id: 'key', label: 'Key' }],
+  hidden: [],
+  saved: null,
+};
+
+const PAGE_LAYOUT = {
+  page: 'overview',
+  customized: false,
+  columns: 12,
+  blocks: [{ id: 'stats', label: 'Reliability figures', span: 12 }],
+  hidden: [],
+  saved: null,
 };
 
 function makeDeps(): McpToolDeps {
@@ -175,8 +194,12 @@ function makeDeps(): McpToolDeps {
         lastSyncedAt: null,
       }),
     } as never,
-    tenantProviderRepo: {} as never,
+    // The connections the agent routes through (active + enabled on it).
+    tenantProviderRepo: {
+      find: jest.fn().mockResolvedValue([{ ...CONNECTION, api_key_encrypted: 'enc' }]),
+    } as never,
     agentEnabledProviderRepo: {
+      find: jest.fn().mockResolvedValue([{ agent_id: 'agent-1', tenant_provider_id: 'conn-1' }]),
       createQueryBuilder: jest.fn().mockReturnValue(chainable),
       delete: jest.fn().mockResolvedValue(undefined),
     } as never,
@@ -188,6 +211,16 @@ function makeDeps(): McpToolDeps {
           values: [{ value: 'website', key_count: 1, last_seen_at: '2026-12-14T00:00:00.000Z' }],
         },
       ]),
+    } as never,
+    listViews: {
+      get: jest.fn().mockResolvedValue(LIST_VIEW),
+      apply: jest.fn().mockResolvedValue(LIST_VIEW),
+      reset: jest.fn().mockResolvedValue(LIST_VIEW),
+    } as never,
+    pageLayouts: {
+      get: jest.fn().mockResolvedValue(PAGE_LAYOUT),
+      apply: jest.fn().mockResolvedValue(PAGE_LAYOUT),
+      reset: jest.fn().mockResolvedValue(PAGE_LAYOUT),
     } as never,
     routeTest: undefined as never,
   };
@@ -221,6 +254,8 @@ function registerAll(deps: McpToolDeps, operator = OPERATOR) {
   registerIdentityTools(server, deps, operator);
   registerAgentTools(server, deps, operator);
   registerTagTools(server, deps, operator);
+  registerListViewTools(server, deps, operator);
+  registerPageLayoutTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
@@ -247,6 +282,8 @@ function registerConfigs(operator = OPERATOR): Map<string, ToolConfig> {
   registerIdentityTools(server, deps, operator);
   registerAgentTools(server, deps, operator);
   registerTagTools(server, deps, operator);
+  registerListViewTools(server, deps, operator);
+  registerPageLayoutTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
@@ -386,7 +423,6 @@ describe('MCP tools', () => {
       const list = await call(tools, 'manifest_agent_list');
       const listed = (list.data as { agents: Record<string, unknown>[] }).agents[0];
       expect(listed).toMatchObject({ tags: { team: 'growth' } });
-      expect(listed).not.toHaveProperty('allowed_tags');
       const get = await call(tools, 'manifest_agent_get', { agent: 'demo' });
       expect(get.data).toMatchObject({ agent: { tags: { team: 'growth' } } });
     });
@@ -591,6 +627,133 @@ describe('MCP tools', () => {
       const failing = makeDeps();
       (failing.tenantTags.list as jest.Mock).mockRejectedValueOnce(new Error('db down'));
       expect((await call(registerAll(failing), 'manifest_tag_list')).text).toBe('db down');
+    });
+
+    it('reads the columns of a list for a read-only token, which cannot change them', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps, { ...OPERATOR, scopes: new Set(['mcp:read']) });
+      const res = await call(tools, 'manifest_list_view_get', { list: 'keys' });
+      expect(deps.listViews.get).toHaveBeenCalledWith(TENANT, 'keys');
+      expect(res.data).toEqual(LIST_VIEW);
+      expect(tools.has('manifest_list_view_update')).toBe(false);
+    });
+
+    it('changes the columns of a list through the list view service', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const hidden = await call(tools, 'manifest_list_view_update', {
+        list: 'keys',
+        action: 'hide',
+        column: 'workflow',
+      });
+      expect(deps.listViews.apply).toHaveBeenCalledWith(TENANT, 'keys', {
+        action: 'hide',
+        column: 'workflow',
+      });
+      expect(hidden.data).toEqual(LIST_VIEW);
+      await call(tools, 'manifest_list_view_update', {
+        list: 'requests',
+        action: 'move',
+        column: 'team',
+        after: 'status',
+      });
+      expect(deps.listViews.apply).toHaveBeenLastCalledWith(TENANT, 'requests', {
+        action: 'move',
+        column: 'team',
+        after: 'status',
+      });
+      await call(tools, 'manifest_list_view_update', { list: 'keys', action: 'reset' });
+      expect(deps.listViews.reset).toHaveBeenCalledWith(TENANT, 'keys');
+    });
+
+    it('answers a sentence when a change names no column or the service refuses it', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const missing = await call(tools, 'manifest_list_view_update', {
+        list: 'keys',
+        action: 'hide',
+      });
+      expect(missing).toMatchObject({ error: true, text: 'The "hide" action needs a column.' });
+      expect(deps.listViews.apply).not.toHaveBeenCalled();
+      (deps.listViews.apply as jest.Mock).mockRejectedValueOnce(new Error('No such column.'));
+      const refused = await call(tools, 'manifest_list_view_update', {
+        list: 'keys',
+        action: 'show',
+        column: 'nope',
+      });
+      expect(refused).toMatchObject({ error: true, text: 'No such column.' });
+    });
+
+    it('reads the layout of a page for a read-only token, which cannot change it', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps, { ...OPERATOR, scopes: new Set(['mcp:read']) });
+      const res = await call(tools, 'manifest_page_layout_get', { page: 'overview' });
+      expect(deps.pageLayouts.get).toHaveBeenCalledWith(TENANT, 'overview');
+      expect(res.data).toEqual(PAGE_LAYOUT);
+      expect(tools.has('manifest_page_layout_update')).toBe(false);
+    });
+
+    it('changes the layout of a page through the page layout service', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const resized = await call(tools, 'manifest_page_layout_update', {
+        page: 'overview',
+        action: 'resize',
+        block: 'chart',
+        span: 6,
+      });
+      expect(deps.pageLayouts.apply).toHaveBeenCalledWith(TENANT, 'overview', {
+        action: 'resize',
+        block: 'chart',
+        span: 6,
+      });
+      expect(resized.data).toEqual(PAGE_LAYOUT);
+      await call(tools, 'manifest_page_layout_update', {
+        page: 'overview',
+        action: 'move',
+        block: 'Keys',
+        after: 'stats',
+      });
+      expect(deps.pageLayouts.apply).toHaveBeenLastCalledWith(TENANT, 'overview', {
+        action: 'move',
+        block: 'Keys',
+        after: 'stats',
+      });
+      await call(tools, 'manifest_page_layout_update', { page: 'overview', action: 'reset' });
+      expect(deps.pageLayouts.reset).toHaveBeenCalledWith(TENANT, 'overview');
+    });
+
+    it('answers a sentence when a layout change names no block or the service refuses it', async () => {
+      const deps = makeDeps();
+      const tools = registerAll(deps);
+      const missing = await call(tools, 'manifest_page_layout_update', {
+        page: 'overview',
+        action: 'hide',
+      });
+      expect(missing).toMatchObject({ error: true, text: 'The "hide" action needs a block.' });
+      expect(deps.pageLayouts.apply).not.toHaveBeenCalled();
+      (deps.pageLayouts.apply as jest.Mock).mockRejectedValueOnce(new Error('No such block.'));
+      const refused = await call(tools, 'manifest_page_layout_update', {
+        page: 'overview',
+        action: 'show',
+        block: 'nope',
+      });
+      expect(refused).toMatchObject({ error: true, text: 'No such block.' });
+    });
+
+    it('tells an agent how a page is laid out', () => {
+      const configs = registerConfigs();
+      for (const name of ['manifest_page_layout_get', 'manifest_page_layout_update']) {
+        const description = configs.get(name)!.description!;
+        expect(description).toContain('grid of 12 columns');
+        expect(description).toContain('reading order');
+        expect(description).toContain('as tall as its content');
+      }
+      const update = configs.get('manifest_page_layout_update')!;
+      expect(update.description).toContain('whole workspace');
+      expect(update.inputSchema!.shape['span']?.description).toContain(
+        'the width in columns out of 12',
+      );
     });
 
     it('describes tags on the agent tools and no tool uses the dashboard word for a key', () => {
@@ -1040,8 +1203,12 @@ describe('MCP tools', () => {
 
     it('scans tier, header-tier, and specificity fallbacks for the disabled provider', async () => {
       const deps = makeDeps();
-      (deps.providers.getProviders as jest.Mock).mockResolvedValue([
-        { ...CONNECTION, priority: 1, label: 'work' },
+      const work = { ...CONNECTION, priority: 1, label: 'work' };
+      (deps.providers.getProviders as jest.Mock).mockResolvedValue([work]);
+      // Another openai key stays enabled on the agent, so unlabeled routes can move to it.
+      (deps.tenantProviderRepo.find as jest.Mock).mockResolvedValue([
+        { ...work, api_key_encrypted: 'enc' },
+        { ...CONNECTION, id: 'conn-2', api_key_encrypted: 'enc' },
       ]);
       const matching = {
         provider: 'openai',
@@ -1050,7 +1217,7 @@ describe('MCP tools', () => {
         keyLabel: 'work',
       };
       (deps.tiers.getTiers as jest.Mock).mockResolvedValue([
-        // No keyLabel, priority!=0, label!='default' → not affected.
+        // No keyLabel and another enabled key can serve it → not affected.
         {
           tier: 'default',
           override_route: { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
@@ -1070,6 +1237,28 @@ describe('MCP tools', () => {
         provider: 'openai',
       });
       expect(blocked.error).toBe(true);
+    });
+    it('lets the priority-0 key go when another key of the provider stays enabled (#3219)', async () => {
+      const deps = makeDeps();
+      const mine = { ...CONNECTION, id: 'conn-mine', label: 'mine', priority: 1 };
+      (deps.tenantProviderRepo.find as jest.Mock).mockResolvedValue([
+        { ...CONNECTION, api_key_encrypted: 'enc' },
+        { ...mine, api_key_encrypted: 'enc' },
+      ]);
+      // The default tier's route is unlabeled: runtime moves it to `mine`.
+      const allowed = await call(registerAll(deps), 'manifest_agent_provider_disable', {
+        agent: 'demo',
+        provider: 'openai',
+        connection: 'default',
+      });
+      expect(allowed.error).toBe(false);
+      expect(deps.agentEnabledProviderRepo.delete).toHaveBeenCalledWith({
+        agent_id: 'agent-1',
+        tenant_provider_id: 'conn-1',
+      });
+      expect(deps.agentEnabledProviderRepo.find).toHaveBeenCalledWith({
+        where: { agent_id: 'agent-1' },
+      });
     });
   });
 
@@ -1347,6 +1536,136 @@ describe('MCP tools', () => {
       );
     });
 
+    describe('fallbacks of manifest_agent_configure', () => {
+      const model = (id: string, provider: string, authType = 'api_key') => ({
+        id,
+        provider,
+        displayName: id,
+        authType,
+      });
+      const route = (id: string, provider: string, authType = 'api_key', keyLabel?: string) => ({
+        provider,
+        authType,
+        model: id,
+        ...(keyLabel ? { keyLabel } : {}),
+      });
+      const withModels = (models: unknown[], defaultTier: Record<string, unknown> = {}) => {
+        const deps = makeDeps();
+        (deps.modelDiscovery.getModelsForAgent as jest.Mock).mockResolvedValue(models);
+        (deps.tiers.getTiers as jest.Mock).mockResolvedValue([
+          { tier: 'default', override_route: null, fallback_routes: null, ...defaultTier },
+        ]);
+        return deps;
+      };
+
+      it('run on the named connection, on the default route and on a custom tier', async () => {
+        const deps = withModels([
+          model('gpt-4o', 'openai'),
+          model('gpt-4o-mini', 'openai'),
+          model('gpt-5.4', 'openai', 'subscription'),
+          model('claude-sonnet-4', 'anthropic'),
+        ]);
+        const tools = registerAll(deps);
+        const args = {
+          agent: 'demo',
+          models: ['gpt-4o', 'gpt-4o-mini', 'gpt-5.4', 'claude-sonnet-4'],
+          provider: 'openai',
+          connection: 'Work',
+        };
+        const names = ['gpt-4o-mini', 'gpt-5.4', 'claude-sonnet-4'];
+        const routes = [
+          route('gpt-4o-mini', 'openai', 'api_key', 'Work'),
+          route('gpt-5.4', 'openai', 'subscription', 'Work'),
+          route('claude-sonnet-4', 'anthropic'),
+        ];
+
+        await call(tools, 'manifest_agent_configure', args);
+        expect(deps.tiers.setFallbacks).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'default',
+          names,
+          routes,
+        );
+        await call(tools, 'manifest_agent_configure', { ...args, tier: 'tier' });
+        expect(deps.headerTiers.setFallbacks).toHaveBeenCalledWith(
+          'agent-1',
+          TENANT,
+          'h1',
+          names,
+          routes,
+        );
+      });
+
+      it('take the auth type of the route when a model is offered with two', async () => {
+        const deps = withModels([
+          model('gpt-5.4', 'openai', 'subscription'),
+          model('gpt-4o', 'openai'),
+          model('gpt-4o', 'openai', 'subscription'),
+        ]);
+        await call(registerAll(deps), 'manifest_agent_configure', {
+          agent: 'demo',
+          models: ['gpt-5.4', 'gpt-4o'],
+          provider: 'openai',
+        });
+        expect((deps.tiers.setFallbacks as jest.Mock).mock.calls[0][4]).toEqual([
+          route('gpt-4o', 'openai', 'subscription'),
+        ]);
+      });
+
+      it('keep the connection they already have when none is named', async () => {
+        const stored = [
+          route('gpt-4o-mini', 'openai', 'api_key', 'Work'),
+          route('gone', 'mistral', 'api_key', 'Old'),
+          route('claude-sonnet-4', 'anthropic', 'subscription', 'Team'),
+        ];
+        const deps = withModels(
+          [
+            model('gpt-4o', 'openai'),
+            model('gpt-4o-mini', 'openai'),
+            model('claude-sonnet-4', 'anthropic', 'subscription'),
+          ],
+          { fallback_routes: stored },
+        );
+        await call(registerAll(deps), 'manifest_agent_configure', {
+          agent: 'demo',
+          models: ['gpt-4o', 'gpt-4o-mini', 'gone', 'anthropic/claude-sonnet-4-subscription'],
+          provider: 'openai',
+          force: true,
+        });
+        expect((deps.tiers.setFallbacks as jest.Mock).mock.calls[0][4]).toEqual(stored);
+      });
+
+      it.each([
+        ['is offered with two auth types', ['claude-x', 'gpt-4o'], {}, {}],
+        ['is unknown and force is on', ['claude-x', 'nope'], { force: true }, {}],
+        [
+          'leaves a streaming tier without a model that streams',
+          ['gpt-image-1', 'gpt-image-1'],
+          { provider: 'openai' },
+          { response_mode: 'stream' },
+        ],
+      ])('change nothing when one %s', async (_case, models, args, defaultTier) => {
+        const deps = withModels(
+          [
+            model('claude-x', 'anthropic'),
+            model('gpt-4o', 'openai'),
+            model('gpt-4o', 'openai', 'subscription'),
+            model('gpt-image-1', 'openai'),
+          ],
+          defaultTier,
+        );
+        const res = await call(registerAll(deps), 'manifest_agent_configure', {
+          agent: 'demo',
+          models,
+          provider: 'anthropic',
+          ...args,
+        });
+        expect(res.error).toBe(true);
+        expect(deps.tiers.setOverride).not.toHaveBeenCalled();
+      });
+    });
+
     it('rejects tier-only config and rolls back a failed new custom tier', async () => {
       const tools = registerAll(makeDeps());
       // tier with another toggle set reaches the "tier needs models" guard.
@@ -1547,12 +1866,6 @@ describe('MCP tools', () => {
       expect(schema.safeParse({ project: 3 }).success).toBe(false);
       expect(schema.safeParse(JSON.parse('{"__proto__":["x"]}')).success).toBe(false);
     });
-
-    it('describes the tags filter', () => {
-      const config = registerConfigs().get('manifest_requests_get')!;
-      expect(config.description).toContain('tags keeps the requests that carry every given tag');
-      expect(config.inputSchema!.shape).toHaveProperty('tags');
-    });
   });
 
   describe('identity tools', () => {
@@ -1581,6 +1894,24 @@ describe('MCP tools', () => {
       ]);
       expect((await call(registerAll(hollowNoLabel), 'manifest_doctor')).data).toMatchObject({
         ok: false,
+      });
+    });
+
+    it('doctor counts the models entered on a custom provider', async () => {
+      const deps = makeDeps();
+      (deps.providers.getProviders as jest.Mock).mockResolvedValue([
+        { ...CONNECTION, provider: 'custom:c1', cached_models: null },
+        { ...CONNECTION, provider: 'custom:c2', label: 'empty', cached_models: null },
+      ]);
+      (deps.customProviders.list as jest.Mock).mockResolvedValue([
+        { id: 'c1', name: 'cp', models: [{ model_name: 'a' }] },
+        { id: 'c2', name: 'empty', models: [] },
+      ]);
+      const { data } = await call(registerAll(deps), 'manifest_doctor');
+      const { checks } = data as { checks: { name: string; detail: unknown }[] };
+      expect(checks.find((c) => c.name === 'providers')?.detail).toEqual({
+        connections: 2,
+        hollow_connections: ['custom:c2/api_key/empty'],
       });
     });
   });

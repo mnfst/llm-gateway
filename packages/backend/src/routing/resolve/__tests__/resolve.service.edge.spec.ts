@@ -200,26 +200,16 @@ describe('ResolveService — edge cases', () => {
       expect(result.specificity_category).toBe('coding');
       expect(result.confidence).toBe(0.4);
     });
-
-    it('routes via specificity when confidence is just above the gate (0.401)', async () => {
-      mockedScan.mockReturnValue({ category: 'coding', confidence: 0.401 } as never);
-      const result = await svc.resolve('agent-1', 'user-1', messages);
-      expect(result.reason).toBe('specificity');
-      expect(result.confidence).toBe(0.401);
-    });
   });
 
   describe('logger diagnostics', () => {
-    let debugSpy: jest.SpyInstance;
     let warnSpy: jest.SpyInstance;
 
     beforeEach(() => {
-      debugSpy = jest.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
       warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     });
 
     afterEach(() => {
-      debugSpy.mockRestore();
       warnSpy.mockRestore();
     });
 
@@ -235,21 +225,9 @@ describe('ResolveService — edge cases', () => {
       expect(matched).toBe(true);
     };
 
-    it('emits a debug log when specificity confidence is below the gate', async () => {
-      specificityService.getActiveAssignments.mockResolvedValue([codingSpecificity()]);
-      mockedScan.mockReturnValue({ category: 'coding', confidence: 0.3 } as never);
-      tierService.getTiers.mockResolvedValue([fallbackTierAssignment()]);
-
-      await svc.resolve('agent-1', 'user-1', messages);
-
-      expectMessageLogged(debugSpy, 'below 0.4');
-      expectMessageLogged(debugSpy, 'coding');
-    });
-
     it('emits a warn log when a specificity override points to an unavailable model', async () => {
       specificityService.getActiveAssignments.mockResolvedValue([codingSpecificity('orphaned')]);
       mockedScan.mockReturnValue({ category: 'coding', confidence: 0.9 } as never);
-      providerKeyService.isModelAvailable.mockResolvedValue(false);
       providerKeyService.isRouteAvailable.mockResolvedValue(false);
       tierService.getTiers.mockResolvedValue([fallbackTierAssignment()]);
 
@@ -267,32 +245,11 @@ describe('ResolveService — edge cases', () => {
           fallback_routes: null,
         } as unknown as TierAssignment,
       ]);
-      providerKeyService.isModelAvailable.mockResolvedValue(false);
       providerKeyService.isRouteAvailable.mockResolvedValue(false);
 
       await svc.resolve('agent-1', 'user-1', messages);
 
       expectMessageLogged(warnSpy, 'Override orphaned unavailable for agent=agent-1');
-    });
-
-    it('emits a debug log when a header tier matches but has no override route', async () => {
-      headerTierService.list.mockResolvedValue([headerTierFixture({ override_route: null })]);
-      tierService.getTiers.mockResolvedValue([fallbackTierAssignment()]);
-
-      await svc.resolve(
-        'agent-1',
-        'user-1',
-        messages,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { 'x-tier': 'gold' },
-      );
-
-      expectMessageLogged(debugSpy, 'Header tier "Premium" matched but has no model configured');
     });
   });
 });

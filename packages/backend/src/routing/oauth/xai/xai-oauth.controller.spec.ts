@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Request, Response } from 'express';
 import { XaiOauthController } from './xai-oauth.controller';
@@ -263,6 +263,18 @@ describe('XaiOauthController', () => {
       });
       expect(oauth.revokeToken).not.toHaveBeenCalled();
       expect(providerService.removeProvider).toHaveBeenCalled();
+    });
+
+    it('keeps the tokens valid when the disconnect is refused', async () => {
+      const { ctrl, oauth, providerKeyService, providerService } = build();
+      (providerKeyService.getProviderKeys as jest.Mock).mockResolvedValue([
+        blobKey('Default', 'access-1', 'refresh-1'),
+      ]);
+      (providerService.removeProvider as jest.Mock).mockRejectedValue(
+        new ConflictException('still routed'),
+      );
+      await expect(ctrl.revoke('agent', undefined, ctx)).rejects.toThrow('still routed');
+      expect(oauth.revokeToken).not.toHaveBeenCalled();
     });
 
     it('forwards notifications from provider service', async () => {

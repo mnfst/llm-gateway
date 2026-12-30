@@ -33,10 +33,11 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=1g
           --health-cmd "pg_isready -U myuser -d postgres"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 30
 
     env:
       BASE_DB_URL: postgresql://myuser:mypassword@localhost:5432/base_schema
@@ -106,8 +107,6 @@ jobs:
         run: node .github/scripts/db-diagram/extract-schema.cjs > /tmp/base-schema.json
 
       - name: Render diagram comment
-        env:
-          MIGRATION_FILES_FILE: /tmp/changed-migrations.txt
         run: |
           MIGRATION_FILES="$(cat /tmp/changed-migrations.txt)" \
             node .github/scripts/db-diagram/render-diagram.cjs \

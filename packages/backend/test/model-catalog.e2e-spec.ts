@@ -3,6 +3,7 @@
  * - with no catalog, model lists are exactly the stored ones;
  * - a signed catalog adds the models a plan offers without a refresh, and
  *   never rewrites the stored list;
+ * - it names models stored without a name, and describes their parameters;
  * - the provider grids offer exactly what the catalog lists;
  * - a compatible provider connects as a custom provider whose models follow
  *   the catalog.
@@ -15,6 +16,7 @@ import { v4 as uuid } from 'uuid';
 import request from 'supertest';
 import { createTestApp, TEST_AGENT_ID, TEST_API_KEY, TEST_TENANT_ID } from './helpers';
 import { ModelCatalogService } from '../src/model-catalog/model-catalog.service';
+import { ProviderParamSpecService } from '../src/routing/routing-core/provider-param-spec.service';
 import { catalogTestSigner } from '../src/model-catalog/model-catalog.testing';
 
 const CATALOG_URL = 'http://catalog.test/v1/catalog';
@@ -63,6 +65,15 @@ const CATALOG = {
       name: 'GPT-6.3 Nova',
       status: 'active',
       context_window: 1050000,
+      params: [
+        {
+          path: 'verbosity_level',
+          type: 'number',
+          label: 'Verbosity level',
+          description: 'How long answers are.',
+          group: 'sampling',
+        },
+      ],
     },
     {
       provider: 'openai',
@@ -90,9 +101,15 @@ let connectionId: string;
 const api = () => request(app.getHttpServer());
 const auth = (r: request.Test) => r.set('x-api-key', TEST_API_KEY);
 
-async function availableModels(): Promise<Array<{ model_name: string; context_window: number }>> {
+interface ListedModel {
+  model_name: string;
+  display_name: string;
+  context_window: number;
+}
+
+async function availableModels(): Promise<ListedModel[]> {
   const res = await auth(api().get(`/api/v1/routing/${AGENT_NAME}/available-models`)).expect(200);
-  return res.body as Array<{ model_name: string; context_window: number }>;
+  return res.body as ListedModel[];
 }
 
 beforeAll(async () => {
@@ -165,6 +182,12 @@ describe('Model catalog', () => {
     const models = await availableModels();
     expect(models.map((m) => m.model_name).sort()).toEqual(['gpt-6-sol', 'gpt-6.3-nova']);
     expect(models.find((m) => m.model_name === 'gpt-6.3-nova')!.context_window).toBe(1050000);
+    // The stored row only had an id for a name.
+    expect(models.find((m) => m.model_name === 'gpt-6-sol')!.display_name).toBe('GPT-6 Sol');
+    const specs = await app
+      .get(ProviderParamSpecService)
+      .getSpecs('openai', 'subscription', 'gpt-6.3-nova');
+    expect(specs.map((s) => s.path)).toEqual(['verbosity_level']);
 
     const [row] = await ds.query(`SELECT cached_models FROM tenant_providers WHERE id = $1`, [
       connectionId,

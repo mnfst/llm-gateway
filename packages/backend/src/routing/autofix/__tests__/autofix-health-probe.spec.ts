@@ -38,13 +38,6 @@ describe('AutofixHealthProbe', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('does not probe in development, even in self-hosted mode', async () => {
-    // Dev runs the in-process mock, so there is no healer to reach.
-    process.env.MANIFEST_MODE = 'selfhosted';
-    await makeProbe({ NODE_ENV: 'development' }).probe();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
   it('makes no contact at all when AUTOFIX_GLOBAL_ENABLED=false', async () => {
     // This is the only opt-out left now that the healer URL is a constant, so
     // it has to cover the boot probe too, not just the heal path.

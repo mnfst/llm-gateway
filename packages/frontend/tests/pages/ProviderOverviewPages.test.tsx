@@ -1,7 +1,7 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Show } from 'solid-js';
-import { FREE_PLAN_REQUESTS_PER_MONTH } from 'manifest-shared';
 
 const routerState = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -16,7 +16,6 @@ const apiMocks = vi.hoisted(() => ({
   disconnectConnection: vi.fn(),
   renameConnection: vi.fn(),
   refreshConnectionModels: vi.fn(),
-  fetchMutate: vi.fn(),
   getOverview: vi.fn(),
   getModelUsage: vi.fn(),
   getRecentRequests: vi.fn(),
@@ -52,7 +51,6 @@ vi.mock('@solidjs/router', () => ({
 vi.mock('../../src/services/api/core.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/api/core.js')>()),
   fetchJson: () => Promise.resolve({ by_class: {}, by_origin: {} }),
-  fetchMutate: (...args: unknown[]) => apiMocks.fetchMutate(...args),
   routingPath: (agent: string, path: string) => `/api/v1/routing/${agent}/${path}`,
 }));
 
@@ -118,8 +116,6 @@ vi.mock('../../src/services/api/analytics.js', () => ({
   getConnectionAttemptsByAgentTimeseries: (...args: unknown[]) =>
     apiMocks.getConnectionAttemptsByAgentTimeseries(...args),
   getPerAgentCostTimeseries: (...args: unknown[]) => apiMocks.getPerAgentCostTimeseries(...args),
-  getWorkspaceAutofixStatus: () =>
-    Promise.resolve({ any_enabled: false, enabled_agents: [], consented: true }),
   getAutofixStats: () => Promise.resolve(null),
   getAutofixTimeseries: () =>
     Promise.resolve({ range: '7d', by: 'disposition', keys: [], buckets: [] }),
@@ -164,51 +160,6 @@ vi.mock('../../src/components/MultiAgentTokenChart.jsx', () => ({
   default: () => <div data-testid="multi-agent-token-chart" />,
 }));
 
-vi.mock('../../src/components/ProviderChartCard.jsx', () => ({
-  default: (props: {
-    activeView: string;
-    onViewChange: (view: 'messages' | 'tokens' | 'cost') => void;
-    tokensValue: number;
-    tokensTrendPct?: number;
-    requestsValue: number;
-    requestsTrendPct?: number;
-    costValue?: number;
-    costTrendPct?: number;
-    costInfoTooltip?: string;
-    range?: string;
-    agentTimeseries?: { agents: string[]; timeseries: unknown[] };
-    agentRequestTimeseries?: { agents: string[]; timeseries: unknown[] };
-    agentCostTimeseries?: { agents: string[]; timeseries: unknown[] };
-    requestStatusTimeseries?: { keys: string[] };
-    selfHealedTimeseries?: { keys: string[] };
-    selfHealedValue?: number;
-    seriesFilters?: unknown;
-    colorMap?: Record<string, string>;
-  }) => (
-    <div data-active-view={props.activeView} data-testid="provider-chart-card">
-      <button onClick={() => props.onViewChange('messages')}>Requests chart</button>
-      <button onClick={() => props.onViewChange('tokens')}>Tokens chart</button>
-      <button onClick={() => props.onViewChange('cost')}>Cost chart</button>
-      <span>{props.tokensValue}</span>
-      <span>{props.tokensTrendPct ?? 0}</span>
-      <span>{props.requestsValue}</span>
-      <span>{props.requestsTrendPct ?? 0}</span>
-      <span>{props.costValue ?? 0}</span>
-      <span>{props.costTrendPct ?? 0}</span>
-      <span>{props.costInfoTooltip ?? ''}</span>
-      <span>{props.range}</span>
-      <span data-testid="ts-agents">{props.agentTimeseries?.agents.join(',') ?? ''}</span>
-      <span data-testid="msg-agents">{props.agentRequestTimeseries?.agents.join(',') ?? ''}</span>
-      <span data-testid="cost-agents">{props.agentCostTimeseries?.agents.join(',') ?? ''}</span>
-      <span data-testid="color-keys">{Object.keys(props.colorMap ?? {}).join(',')}</span>
-      <span data-testid="status-keys">{props.requestStatusTimeseries?.keys.join(',') ?? ''}</span>
-      <span data-testid="healed-keys">{props.selfHealedTimeseries?.keys.join(',') ?? ''}</span>
-      <span data-testid="healed-value">{props.selfHealedValue ?? ''}</span>
-      <div data-testid="series-filters">{props.seriesFilters as any}</div>
-    </div>
-  ),
-}));
-
 vi.mock('../../src/components/UnifiedChartCard.jsx', () => ({
   default: (props: {
     activeTab: string;
@@ -235,6 +186,7 @@ vi.mock('../../src/components/UnifiedChartCard.jsx', () => ({
     selfHealedValue?: number;
     seriesFilters?: unknown;
     colorMap?: Record<string, string>;
+    loadError?: unknown;
   }) => (
     <div data-active-view={props.activeTab} data-testid="provider-chart-card">
       <button onClick={() => props.onTabChange('requests')}>Requests chart</button>
@@ -243,11 +195,12 @@ vi.mock('../../src/components/UnifiedChartCard.jsx', () => ({
       <button onClick={() => props.onTabChange('cost')}>Cost chart</button>
       <span>{props.tokensValue}</span>
       <span>{props.tokensTrendPct ?? 0}</span>
-      <span>{props.requestsValue}</span>
+      <span data-testid="requests-value">{String(props.requestsValue)}</span>
       <span>{props.requestsTrendPct ?? 0}</span>
       <span>{props.failedValue ?? 0}</span>
       <span>{props.failedTrendPct ?? 0}</span>
-      <span>{props.costValue ?? 0}</span>
+      <span data-testid="cost-value">{String(props.costValue)}</span>
+      <span data-testid="load-error">{props.loadError ? 'failed' : ''}</span>
       <span>{props.costTrendPct ?? 0}</span>
       <span>{props.costInfoTooltip ?? ''}</span>
       <span>{props.range}</span>
@@ -370,29 +323,11 @@ vi.mock('../../src/services/connection-breadcrumb-store.js', () => ({
   setConnectionBreadcrumb: vi.fn(),
 }));
 
-const { MOCK_FREE_PLAN_REQUESTS_PER_MONTH } = vi.hoisted(() => ({
-  MOCK_FREE_PLAN_REQUESTS_PER_MONTH: 10_000,
-}));
-
 vi.mock('manifest-shared', async (importOriginal) => ({
   // Every other export (the tag and platform filter constants…) stays real.
   ...(await importOriginal<typeof import('manifest-shared')>()),
-  normalizeProviderName: (await importOriginal<typeof import('manifest-shared')>())
-    .normalizeProviderName,
-  FREE_PLAN_REQUESTS_PER_MONTH: MOCK_FREE_PLAN_REQUESTS_PER_MONTH,
-  PLAN_LIMITS: {
-    free: { requestsPerMonth: MOCK_FREE_PLAN_REQUESTS_PER_MONTH },
-    pro: { requestsPerMonth: null },
-  },
   platformIcon: () => 'robot',
   PLATFORM_LABELS: { codex: 'Codex' },
-  // The tag filter and grouping of the Overview (S4).
-  TAG_FILTER_PARAM_PREFIX: 'tag.',
-  NO_TAG_SERIES_KEY: '__none__',
-  tagSeriesValue: (key: string) => (key.startsWith('v:') ? key.slice(2) : null),
-  formatTag: (name: string, value: string) => `${name}: ${value}`,
-  // The URL tag filters are checked with the shared validator (LEAD-D15).
-  validateTagFilters: (await importOriginal<typeof import('manifest-shared')>()).validateTagFilters,
   // routing-utils (imported by GlobalOverview for stripCustomPrefix) reads
   // these at module scope.
   SHARED_PROVIDERS: [],
@@ -400,16 +335,11 @@ vi.mock('manifest-shared', async (importOriginal) => ({
     m.startsWith('opencode-go/') ? m.slice('opencode-go/'.length) : null,
   inferProviderFromModel: (m: string) => (m.startsWith('custom:') ? 'custom' : null),
   isSuccessStatus: (s: string | null | undefined) => s == null || s === 'ok' || s === 'success',
-  // The tier badges read the tier lists (retired complexity tiers).
-  TIERS: (await importOriginal<typeof import('manifest-shared')>()).TIERS,
-  ALL_TIERS: (await importOriginal<typeof import('manifest-shared')>()).ALL_TIERS,
-  TIER_LABELS_ALL: (await importOriginal<typeof import('manifest-shared')>()).TIER_LABELS_ALL,
 }));
 
 // Local providers only exist on self-hosted installs.
-let mockIsSelfHosted = true;
 vi.mock('../../src/services/setup-status.js', () => ({
-  checkIsSelfHosted: () => Promise.resolve(mockIsSelfHosted),
+  checkIsSelfHosted: () => Promise.resolve(true),
 }));
 
 import GlobalOverview from '../../src/pages/GlobalOverview';
@@ -710,56 +640,14 @@ const connectionAnalytics = {
   message_usage: overviewResponse.message_usage,
 };
 
-function makeMemoryStorage() {
-  const data = new Map<string, string>();
-  return {
-    get length() {
-      return data.size;
-    },
-    clear() {
-      data.clear();
-    },
-    getItem(key: string) {
-      return data.has(key) ? data.get(key)! : null;
-    },
-    key(index: number) {
-      return Array.from(data.keys())[index] ?? null;
-    },
-    removeItem(key: string) {
-      data.delete(key);
-    },
-    setItem(key: string, value: string) {
-      data.set(key, String(value));
-    },
-  };
-}
-
-function ensureStorageLike(kind: 'localStorage' | 'sessionStorage') {
-  const current = globalThis[kind] as Partial<Storage> | undefined;
-  const ready =
-    current &&
-    typeof current.getItem === 'function' &&
-    typeof current.setItem === 'function' &&
-    typeof current.removeItem === 'function' &&
-    typeof current.clear === 'function';
-  if (ready) return current;
-  const replacement = makeMemoryStorage();
-  Object.defineProperty(globalThis, kind, { configurable: true, value: replacement });
-  if (typeof window !== 'undefined') {
-    Object.defineProperty(window, kind, { configurable: true, value: replacement });
-  }
-  return replacement;
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   resetPlanStore();
-  ensureStorageLike('localStorage').clear();
-  ensureStorageLike('sessionStorage').clear();
+  localStorage.clear();
+  sessionStorage.clear();
   localStorage.setItem('manifest_global_group', 'provider');
   routerState.navigate.mockReset();
   routerState.params = { connectionId: 'conn-openai' };
-  mockIsSelfHosted = true;
 
   apiMocks.getAgents.mockResolvedValue(agentsResponse);
   apiMocks.getCustomProviders.mockResolvedValue([
@@ -772,7 +660,6 @@ beforeEach(() => {
   apiMocks.disconnectConnection.mockResolvedValue({ ok: true, notifications: [] });
   apiMocks.renameConnection.mockResolvedValue(undefined);
   apiMocks.refreshConnectionModels.mockResolvedValue({ ok: true });
-  apiMocks.fetchMutate.mockResolvedValue({});
   apiMocks.getOverview.mockResolvedValue(overviewResponse);
   apiMocks.getModelUsage.mockResolvedValue(overviewResponse.cost_by_model);
   apiMocks.getRecentRequests.mockResolvedValue({ items: overviewResponse.recent_activity });
@@ -851,15 +738,6 @@ describe('GlobalOverview (analytics)', () => {
     expect(screen.getByTestId('provider-chart-card').getAttribute('data-active-view')).toBe(
       'requests',
     );
-
-    for (const scroller of container.querySelectorAll('.scroll-panel__body')) {
-      Object.defineProperties(scroller, {
-        scrollHeight: { value: 100, configurable: true },
-        scrollTop: { value: 92, configurable: true },
-        clientHeight: { value: 10, configurable: true },
-      });
-      fireEvent.scroll(scroller);
-    }
   });
 
   it('opens the request in the Requests log from a Recent Requests row', async () => {
@@ -892,6 +770,58 @@ describe('GlobalOverview (analytics)', () => {
     expect(routerState.navigate).toHaveBeenCalledWith('/keys/worker-agent');
   });
 
+  it('opens key and connection detail from the keyboard like a click', async () => {
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(screen.getByTestId('provider-chart-card')).toBeDefined());
+
+    const connectionRow = screen
+      .getAllByText('OpenAI')
+      .map((el) => el.closest('tr'))
+      .find((tr) => tr?.querySelector('td'))!;
+    expect(connectionRow.getAttribute('tabindex')).toBe('0');
+    fireEvent.keyDown(connectionRow, { key: 'Enter' });
+    expect(routerState.navigate).toHaveBeenCalledWith('/providers/connections/conn-openai');
+
+    const keyRow = screen
+      .getAllByText('Worker Agent')
+      .map((el) => el.closest('tr'))
+      .find((tr) => tr)!;
+    expect(keyRow.getAttribute('tabindex')).toBe('0');
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    keyRow.dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(true);
+    expect(routerState.navigate).toHaveBeenCalledWith('/keys/worker-agent');
+
+    routerState.navigate.mockClear();
+    fireEvent.keyDown(keyRow, { key: 'a' });
+    fireEvent.keyDown(keyRow.querySelector('td')!, { key: 'Enter' });
+    fireEvent.keyDown(connectionRow, { key: 'Tab' });
+    fireEvent.keyDown(connectionRow.querySelector('td')!, { key: 'Enter' });
+    expect(routerState.navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps a provider row without a connection out of the tab order', async () => {
+    const noConnection = { ...providersResponse.providers[0], connections: [] };
+    apiMocks.getGlobalProviders.mockResolvedValue({ providers: [noConnection] });
+    apiMocks.getGlobalProviderUsage.mockResolvedValue(usageFrom({ providers: [noConnection] }));
+    render(() => <GlobalOverview />);
+    await waitFor(() => expect(screen.getByTestId('provider-chart-card')).toBeDefined());
+
+    const row = await waitFor(() => {
+      const found = screen
+        .getAllByText('OpenAI')
+        .map((el) => el.closest('tr'))
+        .find((tr) => tr?.querySelector('td'));
+      if (!found) throw new Error('waiting for the provider row');
+      return found;
+    });
+    expect(row.hasAttribute('tabindex')).toBe(false);
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(routerState.navigate).not.toHaveBeenCalledWith(
+      expect.stringContaining('/providers/connections/'),
+    );
+  });
+
   it('limits Free users to 7-day dashboard ranges and labels longer ranges as Pro-only', async () => {
     localStorage.setItem('manifest_global_range', '365d');
     resetPlanStore({ enabled: true, plan: 'free' });
@@ -914,7 +844,6 @@ describe('GlobalOverview (analytics)', () => {
   });
 
   it('shows custom provider names instead of custom:<uuid> in provider series', async () => {
-    localStorage.setItem('manifest_global_group', 'provider');
     const customSeries = {
       agents: ['openai', 'custom:cp-1'],
       timeseries: [{ hour: '2026-06-04 10:00:00', openai: 1200, 'custom:cp-1': 300 }],
@@ -966,23 +895,6 @@ describe('GlobalOverview (analytics)', () => {
     await waitFor(() => expect(screen.queryByTestId('add-agent-modal')).toBeNull());
   });
 
-  it('swallows storage errors when dismissing the onboarding modal', async () => {
-    apiMocks.getAgents.mockResolvedValue({ agents: [] });
-    apiMocks.getGlobalProviders.mockResolvedValue({ providers: [] });
-
-    render(() => <GlobalOverview />);
-    await waitFor(() => expect(screen.getByText('No activity yet')).toBeDefined());
-    fireEvent.click(screen.getByText('Connect a platform'));
-    await waitFor(() => expect(screen.getByTestId('add-agent-modal')).toBeDefined());
-
-    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('storage blocked');
-    });
-    fireEvent.click(screen.getByText('Dismiss add agent'));
-    await waitFor(() => expect(screen.queryByTestId('add-agent-modal')).toBeNull());
-    setItem.mockRestore();
-  });
-
   it('shows the no-providers state when keys exist without providers', async () => {
     apiMocks.getGlobalProviders.mockResolvedValue({ providers: [] });
 
@@ -1013,7 +925,7 @@ describe('GlobalOverview (analytics)', () => {
 
 describe('ConnectionDetail (analytics)', () => {
   it('renders connection analytics, models, and key breakdown', async () => {
-    const { container } = render(() => <ConnectionDetail />);
+    render(() => <ConnectionDetail />);
 
     await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
     expect(screen.getAllByText('Keys').length).toBeGreaterThan(0);
@@ -1027,17 +939,9 @@ describe('ConnectionDetail (analytics)', () => {
     // Manage opens an inline modal (not the ProviderSelectModal).
     fireEvent.click(screen.getByText('Manage'));
     expect(screen.getByText('Connection name')).toBeDefined();
+    expect((screen.getByLabelText('Connection name') as HTMLInputElement).tagName).toBe('INPUT');
     // Close the inline manage modal via the Done button.
     fireEvent.click(screen.getByText('Done'));
-
-    for (const scroller of container.querySelectorAll('.scroll-panel__body')) {
-      Object.defineProperties(scroller, {
-        scrollHeight: { value: 100, configurable: true },
-        scrollTop: { value: 92, configurable: true },
-        clientHeight: { value: 10, configurable: true },
-      });
-      fireEvent.scroll(scroller);
-    }
   });
 
   it('shows the Request ID for a recent Provider Attempt', async () => {
@@ -1181,16 +1085,6 @@ describe('ConnectionDetail (analytics)', () => {
     expect(link.getAttribute('href')).toBe(`/messages?connections=conn-openai&range=7d${extra}`);
   });
 
-  it('opens the inline manage modal from the connection detail', async () => {
-    render(() => <ConnectionDetail />);
-    await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
-
-    fireEvent.click(screen.getByText('Manage'));
-    // The inline manage modal shows connection name, models, and disconnect.
-    expect(screen.getByText('Connection name')).toBeDefined();
-    fireEvent.click(screen.getByText('Done'));
-  });
-
   it('renders inactive custom connection with reactivation copy', async () => {
     routerState.params = { connectionId: 'conn-custom' };
     apiMocks.getConnectionDetail.mockResolvedValue({
@@ -1300,11 +1194,20 @@ describe('ConnectionDetail (analytics)', () => {
     );
 
     const { container } = render(() => <ConnectionDetail />);
-    // Loading state renders a skeleton placeholder (no "Loading..." text).
-    expect(container.querySelector('[style*="skeleton-pulse"]')).not.toBeNull();
+    // Loading state renders the page structure (no "Loading..." text).
+    expect(container.querySelector('.skeleton')).not.toBeNull();
+    const blocks = ['.connection-detail__header', '.overview-stats--5', '.chart-card'];
+    for (const block of blocks) expect(container.querySelector(block)).not.toBeNull();
+    const titles = () =>
+      [...container.querySelectorAll('.panel__title')].map((el) => el.textContent?.trim());
+    const loadingTitles = titles();
+    expect(loadingTitles).toEqual(['Recent Requests', 'Models', 'Keys']);
 
     resolveDetail(connectionDetail);
     await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
+    // The loader draws the panels the loaded page has, in the same order.
+    expect(titles()).toEqual(loadingTitles);
+    expect(container.querySelector('.skeleton')).toBeNull();
   });
 
   it('shows a not-found state for a missing/deleted connection (P3)', async () => {
@@ -1319,7 +1222,6 @@ describe('ConnectionDetail (analytics)', () => {
 
     render(() => <ConnectionDetail />);
     await waitFor(() => expect(screen.getByText('Connection not found')).toBeDefined());
-    expect(screen.queryByText('Loading...')).toBeNull();
     expect(screen.getByText('Back to overview')).toBeDefined();
   });
 
@@ -1330,7 +1232,7 @@ describe('ConnectionDetail (analytics)', () => {
 
     const { container } = render(() => <ConnectionDetail />);
     await waitFor(() => expect(screen.getByText("Couldn't load this connection")).toBeDefined());
-    expect(container.querySelector('[style*="skeleton-pulse"]')).toBeNull();
+    expect(container.querySelector('.skeleton')).toBeNull();
 
     // Retry re-fetches; on success the connection renders.
     apiMocks.getConnectionDetail.mockResolvedValueOnce(connectionDetail);
@@ -1361,16 +1263,7 @@ describe('ConnectionDetail (analytics)', () => {
   });
 
   it('opens the inline manage modal for a custom provider connection', async () => {
-    routerState.params = { connectionId: 'conn-custom' };
-    apiMocks.getConnectionDetail.mockResolvedValue({
-      ...connectionDetail,
-      connection: {
-        ...connectionDetail.connection,
-        id: 'conn-custom',
-        provider: 'custom:cp-1',
-        label: 'Custom key',
-      },
-    });
+    setupCustomConnectionDetail();
 
     render(() => <ConnectionDetail />);
     await waitFor(() => expect(screen.getByText('Custom Provider')).toBeDefined());
@@ -1525,16 +1418,7 @@ describe('ConnectionDetail (analytics)', () => {
   });
 
   it('falls back to empty data when the custom provider lookup rejects', async () => {
-    routerState.params = { connectionId: 'conn-custom' };
-    apiMocks.getConnectionDetail.mockResolvedValue({
-      ...connectionDetail,
-      connection: {
-        ...connectionDetail.connection,
-        id: 'conn-custom',
-        provider: 'custom:cp-1',
-        label: 'Custom key',
-      },
-    });
+    setupCustomConnectionDetail();
     // Custom provider name lookup rejects → resolver returns null → provider id
     // is shown as the display name.
     apiMocks.getCustomProviders.mockRejectedValue(new Error('custom lookup failed'));
@@ -1895,13 +1779,11 @@ describe('ConnectionDetail (analytics)', () => {
       ],
     });
 
-    const { container } = render(() => <ConnectionDetail />);
-    await waitFor(() => expect(screen.getAllByText('Default').length).toBeGreaterThan(0));
-    // The model cell falls back to an em dash when msg.model is falsy (line 708).
-    const dashCell = Array.from(container.querySelectorAll('td')).find(
-      (td) => td.textContent?.trim() === '—',
-    );
-    expect(dashCell).toBeDefined();
+    render(() => <ConnectionDetail />);
+    await waitFor(() => {
+      const table = screen.getByText('Request ID').closest('table')!;
+      expect(table.querySelectorAll('tbody td')[2].textContent).toBe('—');
+    });
   });
 
   it('requires confirmation before deleting an inactive connection', async () => {
@@ -1999,5 +1881,34 @@ describe('ConnectionDetail (analytics)', () => {
       ),
     );
     expect(routerState.navigate).toHaveBeenCalledWith('/providers/subscriptions');
+  });
+
+  it('keeps the connection on screen when its analytics fail, and retries the chart', async () => {
+    for (const mock of [
+      apiMocks.getProviderAnalytics,
+      apiMocks.getPerAgentTimeseries,
+      apiMocks.getPerAgentMessageTimeseries,
+      apiMocks.getPerAgentCostTimeseries,
+      apiMocks.getConnectionAttemptStatusTimeseries,
+      apiMocks.getConnectionAttemptsByAgentTimeseries,
+      apiMocks.getConnectionAttemptHttpStatusTimeseries,
+      apiMocks.getConnectionAttemptBreakdown,
+    ])
+      mock.mockRejectedValueOnce(new Error('down'));
+    render(() => <ConnectionDetail />);
+    const retry = await screen.findByText('Try again');
+    expect(screen.getByText('Could not load the usage chart')).toBeDefined();
+    expect(screen.getByText('Recent Requests')).toBeDefined();
+    // Not "0": the counts are unknown.
+    const succeeded = screen.getByText('Succeeded attempts').parentElement!;
+    expect(succeeded.querySelector('.overview-stat-card__value')!.textContent).toBe('—');
+
+    fireEvent.click(retry);
+    expect(await screen.findByText('Requests chart')).toBeDefined();
+    // The other series still failed, so the card must not show them as zero.
+    expect(screen.getByTestId('requests-value').textContent).toBe('null');
+    expect(screen.getByTestId('load-error').textContent).toBe('failed');
+    fireEvent.click(screen.getByText('Tokens chart'));
+    expect(screen.getByTestId('load-error').textContent).toBe('failed');
   });
 });

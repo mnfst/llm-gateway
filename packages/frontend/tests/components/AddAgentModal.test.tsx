@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
 
 const mockNavigate = vi.fn();
 vi.mock('@solidjs/router', () => ({
@@ -92,17 +91,7 @@ vi.mock('../../src/components/TagEditor.jsx', () => ({
   },
 }));
 
-vi.mock('manifest-shared', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('manifest-shared')>()),
-  PLATFORMS_BY_CATEGORY: {
-    personal: ['openclaw', 'hermes', 'other'],
-    app: ['openai-sdk', 'vercel-ai-sdk', 'langchain', 'other'],
-    coding: ['claude-code', 'other'],
-  },
-}));
-
 import AddAgentModal from '../../src/components/AddAgentModal';
-import { toast } from '../../src/services/toast-store.js';
 
 const renderOpen = () => {
   const onClose = vi.fn();
@@ -141,7 +130,6 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: 'first-agent' } });
     fireEvent.click(createBtn);
     await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
-    expect(screen.queryByText('Enable hosted Autofix?')).toBeNull();
   });
 
   it('hides the legal line when Autofix is toggled off and still creates', async () => {
@@ -189,6 +177,27 @@ describe('AddAgentModal', () => {
     fireEvent.input(input, { target: { value: '   ' } });
     fireEvent.click(createBtn);
     expect(mockCreateAgent).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mockCreateAgent).not.toHaveBeenCalled();
+  });
+
+  it('trims surrounding whitespace before submitting the name', async () => {
+    const { input, createBtn } = renderOpen();
+    fireEvent.input(input, { target: { value: '  spaced-out  ' } });
+    fireEvent.click(createBtn);
+    await vi.waitFor(() => {
+      expect(mockCreateAgent).toHaveBeenCalledWith(expect.objectContaining({ name: 'spaced-out' }));
+    });
+  });
+
+  it('encodes a slash in the name of the page it opens', async () => {
+    mockCreateAgent.mockResolvedValue({ agent: { name: 'weird/name' }, apiKey: 'k' });
+    const { input, createBtn } = renderOpen();
+    fireEvent.input(input, { target: { value: 'weird/name' } });
+    fireEvent.click(createBtn);
+    await vi.waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/keys/weird%2Fname', expect.anything());
+    });
   });
 
   it("opens the key's page with its secret, where Connect a platform shows it", async () => {
@@ -294,6 +303,10 @@ describe('AddAgentModal', () => {
     fireEvent.click(createBtn);
     await vi.waitFor(() => {
       expect(input.disabled).toBe(true);
+      expect((createBtn as HTMLButtonElement).disabled).toBe(true);
+      expect(
+        screen.getByTestId('agent-type-picker').getAttribute('data-disabled'),
+      ).toBe('true');
       expect(container.querySelector('.spinner')).not.toBeNull();
     });
     resolveCreate!({ agent: { name: 'slow' }, apiKey: 'k' });
@@ -497,16 +510,6 @@ describe('AddAgentModal', () => {
   });
 
   describe('tags', () => {
-    it('shows a Tags field and sends no tags by default', async () => {
-      const { input, createBtn } = renderOpen();
-      expect(document.body.textContent).toContain('Tags');
-      expect(screen.getByTestId('tag-editor')).toBeTruthy();
-      fireEvent.input(input, { target: { value: 'plain' } });
-      fireEvent.click(createBtn);
-      await vi.waitFor(() => expect(mockCreateAgent).toHaveBeenCalled());
-      expect(mockCreateAgent.mock.calls[0]![0]).not.toHaveProperty('tags');
-    });
-
     it('sends the tags the editor reports', async () => {
       const { input, createBtn } = renderOpen();
       fireEvent.input(input, { target: { value: 'tagged' } });
@@ -597,11 +600,10 @@ describe('AddAgentModal', () => {
       expect(input.value).toBe('my-app');
     });
 
-    it('sends the platform as its own field, never as a tag, and shows no notice', async () => {
+    it('sends the platform as its own field, never as a tag', async () => {
       mockCreateAgent.mockResolvedValue({ agent: { name: 'coder' }, apiKey: 'k' });
       const { container, input, createBtn } = renderOpen();
       fireEvent.click(container.querySelector('[data-testid="pick-claude-code"]')!);
-      expect(screen.queryByTestId('new-key-tool-tag')).toBeNull();
       fireEvent.click(screen.getByTestId('tags-valid'));
       fireEvent.input(input, { target: { value: 'coder' } });
       fireEvent.click(createBtn);
@@ -613,8 +615,6 @@ describe('AddAgentModal', () => {
           }),
         ),
       );
-      await vi.waitFor(() => expect(mockNavigate).toHaveBeenCalled());
-      expect(toast.warning).not.toHaveBeenCalled();
     });
   });
 });

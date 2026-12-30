@@ -10,6 +10,7 @@ import { McpOperator } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { result } from '../tool-result';
 import { TAG_FILTERS_SCHEMA } from './tag-schemas';
+import { runAsDashboardRead } from '../../database/dashboard-capped-pool';
 
 /**
  * Request ledger readout. Mirrors the API's opaque-cursor pagination: one page
@@ -48,19 +49,21 @@ export function registerRequestTools(
           const tagError = tags ? validateTagFilters(tags) : null;
           if (tagError) throw new Error(tagError);
           const tagFilters = tags ? trimTagFilters(tags) : undefined;
-          const page = (await deps.messages.getMessages({
-            tenantId: operator.tenantId,
-            agent_name: agent,
-            range,
-            status,
-            provider,
-            origin,
-            limit: Math.min(limit ?? 50, 200),
-            cursor,
-            tagFilters,
-            // The handler discards filter metadata; do not build it.
-            include_filter_options: false,
-          })) as {
+          const page = (await runAsDashboardRead(() =>
+            deps.messages.getMessages({
+              tenantId: operator.tenantId,
+              agent_name: agent,
+              range,
+              status,
+              provider,
+              origin,
+              limit: Math.min(limit ?? 50, 200),
+              cursor,
+              tagFilters,
+              // The handler discards filter metadata; do not build it.
+              include_filter_options: false,
+            }),
+          )) as {
             items?: unknown[];
             next_cursor?: string | null;
             total_count?: number;

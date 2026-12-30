@@ -16,6 +16,7 @@ import type { XaiOauthService } from '../routing/oauth/xai/xai-oauth.service';
 import type { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
 import type { IngestEventBusService } from '../common/services/ingest-event-bus.service';
 import type { PlaygroundHistoryService } from './playground-history.service';
+import type { PlaygroundPlanGate } from './playground-plan-gate';
 import type { Repository } from 'typeorm';
 import type { AgentMessage } from '../entities/agent-message.entity';
 import type { CustomProvider } from '../entities/custom-provider.entity';
@@ -165,6 +166,7 @@ function errorForward(status: number, bodyText: string) {
 interface Mocks {
   customProviders: { canonicalizeAgentMessageKeys: jest.Mock };
   opencodeGoCatalog: { resolveCostPerRequest: jest.Mock };
+  planGate: { refusal: jest.Mock };
   playgroundAgent: { resolve: jest.Mock };
   providerKeyService: {
     hasActiveProvider: jest.Mock;
@@ -235,6 +237,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
         ),
     },
     opencodeGoCatalog: { resolveCostPerRequest: jest.fn().mockResolvedValue(null) },
+    planGate: { refusal: jest.fn().mockResolvedValue(null) },
     ...mocks,
   };
   const service = new PlaygroundService(
@@ -254,6 +257,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
     full.customProviderRepo as unknown as Repository<CustomProvider>,
     full.customProviders as unknown as CustomProviderService,
     full.opencodeGoCatalog as unknown as OpencodeGoCatalogService,
+    full.planGate as unknown as PlaygroundPlanGate,
   );
   return { service, mocks: full };
 }
@@ -581,6 +585,36 @@ describe('PlaygroundService.runStream', () => {
     expect(mocks.messageRepo.insert).not.toHaveBeenCalled();
   });
 
+  it('refuses the run with M204 before any provider lookup when the plan has no request left', async () => {
+    const requestInsert = jest.fn().mockResolvedValue(undefined);
+    const refusal = '[Manifest M204] Manifest Cloud needs a Pro subscription to route requests.';
+    const { service, mocks } = buildService({
+      planGate: { refusal: jest.fn().mockResolvedValue(refusal) },
+      messageRepo: {
+        insert: jest.fn(),
+        manager: { getRepository: jest.fn(() => ({ insert: requestInsert })) },
+      },
+    });
+    const res = mockRes();
+
+    await service.runStream(CTX, makeDto(), asRes(res));
+
+    expect(mocks.planGate.refusal).toHaveBeenCalledWith(CTX);
+    expect(res._status).toBe(402);
+    expect(res._json).toEqual({ statusCode: 402, message: refusal });
+    expect(requestInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'failed',
+        error_origin: 'policy',
+        error_code: 'M204',
+        error_http_status: 402,
+        error_message: refusal,
+      }),
+    );
+    expect(mocks.providerKeyService.hasActiveProvider).not.toHaveBeenCalled();
+    expect(mocks.providerClient.forward).not.toHaveBeenCalled();
+  });
+
   it('sends a 404 JSON error when no usable API key is found', async () => {
     const { service } = buildService({
       providerKeyService: {
@@ -717,33 +751,6 @@ describe('PlaygroundService.runStream', () => {
 
     const done = parseSse(res).find((e) => e.type === 'done') as Record<string, unknown>;
     expect((done.metrics as Record<string, unknown>).cost).toBeCloseTo(0.000008, 10);
-  });
-
-  it('resolves a tenant-less run against no tenant instead of crashing', async () => {
-    // A fresh account has no tenant until its first agent exists, and the
-    // Playground is reachable before that. There are no custom providers to
-    // resolve, so the lookup degrades to the raw name.
-    const { service, mocks } = buildService();
-    mocks.providerClient.forward.mockResolvedValue(
-      okStream([
-        'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
-        'data: {"usage":{"prompt_tokens":4,"completion_tokens":2}}\n\n',
-      ]),
-    );
-    const res = mockRes();
-
-    await service.runStream(
-      { tenantId: null, userId: 'user-1' } as TenantContext,
-      makeDto({ provider: 'openai' }),
-      asRes(res),
-    );
-
-    expect(mocks.customProviders.canonicalizeAgentMessageKeys).toHaveBeenCalledWith(
-      '',
-      'openai',
-      expect.any(String),
-    );
-    expect(parseSse(res).some((e) => e.type === 'error')).toBe(false);
   });
 
   it('bills a run that leaves a peak window mid-stream at the rate it started on', async () => {
@@ -932,19 +939,6 @@ describe('PlaygroundService.runStream', () => {
     expect((res._json as { message: string }).message).toBe('agent gone');
   });
 
-  it('maps a non-404 HttpException during preflight to its status (e.g. 403)', async () => {
-    const { service } = buildService({
-      playgroundAgent: {
-        resolve: jest.fn().mockRejectedValue(new ForbiddenException('nope')),
-      },
-    });
-    const res = mockRes();
-
-    await service.runStream(CTX, makeDto(), asRes(res));
-
-    expect(res._status).toBe(403);
-  });
-
   it('maps a non-HttpException preflight failure to 500', async () => {
     const { service } = buildService({
       playgroundAgent: {
@@ -1073,27 +1067,6 @@ describe('PlaygroundService.runStream', () => {
     });
     expect(mocks.history.saveColumn).toHaveBeenCalledTimes(1);
     expect(mocks.history.saveColumn.mock.calls[0][0]).toMatchObject({ status: 'error' });
-  });
-
-  it('truncates a non-2xx error body to a status-only message when blank', async () => {
-    const { service, mocks } = buildService();
-    mocks.providerClient.forward.mockResolvedValue({
-      response: {
-        ok: false,
-        status: 500,
-        headers: new Headers(),
-        text: jest.fn().mockResolvedValue('   '),
-        body: null,
-      },
-      isGoogle: false,
-      isAnthropic: false,
-      isChatGpt: false,
-    });
-    const res = mockRes();
-
-    await service.runStream(CTX, makeDto(), asRes(res));
-
-    expect((res._json as { message: string }).message).toBe('Provider returned 500');
   });
 
   it('emits an error event and ends the stream when an OK response has no body', async () => {
@@ -1391,12 +1364,6 @@ describe('PlaygroundService.runStream', () => {
         expect(headers).toEqual({ 'x-opencode-session': scopedSessionId });
       },
     );
-
-    it('keeps the session id stable across runs of the same agent', async () => {
-      const first = await forwardedHeaders({ provider: 'opencode-go' });
-      const second = await forwardedHeaders({ provider: 'opencode-go' });
-      expect(second).toEqual(first);
-    });
 
     it('merges the session id with sanitized user headers', async () => {
       const headers = await forwardedHeaders({

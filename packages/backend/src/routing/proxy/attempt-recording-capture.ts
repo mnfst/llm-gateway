@@ -1,11 +1,11 @@
 import { redactInlineImageDataUrls } from './inline-image-redaction';
 import type { RecordingResponseBody, StoredAttemptRecording } from './attempt-recording.types';
+import type { ProviderAttemptRef } from './proxy-types';
 
 export interface AttemptRecordingCapture {
   appendRaw(text: string): void;
   setJson(body: unknown): void;
   setRaw(text: string): void;
-  buildResponseBody(): RecordingResponseBody | null;
   buildRecording(): StoredAttemptRecording;
 }
 
@@ -51,7 +51,6 @@ export function createAttemptRecordingCapture(
       jsonBody = undefined;
       rawSse = text;
     },
-    buildResponseBody,
     buildRecording(): StoredAttemptRecording {
       return {
         version: 1,
@@ -61,4 +60,21 @@ export function createAttemptRecordingCapture(
       };
     },
   };
+}
+
+/** Remember that the provider failed this attempt, before its error body is read. */
+export function markFailedAttempt(response: Response, attempt?: ProviderAttemptRef): void {
+  if (attempt && !response.ok) attempt.failure = { status: response.status, errorBody: '' };
+}
+
+/** Read the error body of a failed attempt and keep it on the attempt and its recording. */
+export async function readFailedAttempt(
+  response: Response,
+  attempt?: ProviderAttemptRef,
+): Promise<string> {
+  markFailedAttempt(response, attempt);
+  const errorBody = await response.text();
+  if (attempt) attempt.failure = { status: response.status, errorBody };
+  await attempt?.finishRecording?.(recordingResponseFromText(errorBody));
+  return errorBody;
 }

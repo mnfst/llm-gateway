@@ -6,6 +6,8 @@ import { TenantProvider } from '../src/entities/tenant-provider.entity';
 import { CustomProvider } from '../src/entities/custom-provider.entity';
 import { TierAssignment } from '../src/entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../src/entities/specificity-assignment.entity';
+import { HeaderTier } from '../src/entities/header-tier.entity';
+import { AgentModelParams } from '../src/entities/agent-model-params.entity';
 import { Agent } from '../src/entities/agent.entity';
 import { AgentApiKey } from '../src/entities/agent-api-key.entity';
 import { AgentEnabledProvider } from '../src/entities/agent-enabled-provider.entity';
@@ -86,6 +88,31 @@ describe('Agent Duplication (e2e)', () => {
       fallback_routes: null,
       updated_at: now,
     });
+    await ds.getRepository(HeaderTier).insert({
+      id: 'ht-e2e-1',
+      tenant_id: TEST_TENANT_ID,
+      agent_id: TEST_AGENT_ID,
+      name: 'Premium',
+      header_key: 'x-tier',
+      header_value: 'premium',
+      badge_color: 'indigo',
+      override_route: { provider: 'anthropic', authType: 'api_key', model: 'claude-opus-4-6' },
+    });
+    // The second row was left behind by a deleted tier: the copy must not get it.
+    for (const [id, tierId] of [
+      ['mp-e2e-1', 'ht-e2e-1'],
+      ['mp-e2e-2', 'deleted-tier'],
+    ]) {
+      await ds.query(
+        `INSERT INTO "agent_model_params"
+           ("id", "agent_id", "scope_key", "provider", "auth_type", "model_name", "params")
+         VALUES ($1, $2, $3, 'anthropic', 'api_key', 'claude-opus-4-6', '{"temperature": 0}')`,
+        [id, TEST_AGENT_ID, `header:${tierId}`],
+      );
+    }
+    await ds
+      .getRepository(Agent)
+      .update(TEST_AGENT_ID, { autofix_enabled: false, record_messages: false });
   });
 
   afterAll(async () => {
@@ -103,7 +130,8 @@ describe('Agent Duplication (e2e)', () => {
       providers: 1,
       tierAssignments: 1,
       specificityAssignments: 1,
-      modelParams: 0,
+      headerTiers: 1,
+      modelParams: 1,
       tags: 0,
     });
     expect(res.body.suggested_name).toBe('test-agent-copy');
@@ -130,7 +158,8 @@ describe('Agent Duplication (e2e)', () => {
       providers: 1,
       tierAssignments: 1,
       specificityAssignments: 1,
-      modelParams: 0,
+      headerTiers: 1,
+      modelParams: 1,
       tags: 0,
     });
 
@@ -140,6 +169,8 @@ describe('Agent Duplication (e2e)', () => {
     expect(newAgent).toBeTruthy();
     expect(newAgent!.tenant_id).toBe(TEST_TENANT_ID);
     expect(newAgent!.name).toBe('test-agent-copy');
+    expect(newAgent!.autofix_enabled).toBe(false);
+    expect(newAgent!.record_messages).toBe(false);
 
     const apiKey = await ds.getRepository(AgentApiKey).findOne({
       where: { agent_id: res.body.agent.id },
@@ -182,6 +213,16 @@ describe('Agent Duplication (e2e)', () => {
       .find({ where: { agent_id: res.body.agent.id } });
     expect(newSpec).toHaveLength(1);
     expect(newSpec[0].category).toBe('coding');
+
+    const newHeaderTiers = await ds
+      .getRepository(HeaderTier)
+      .find({ where: { agent_id: res.body.agent.id } });
+    expect(newHeaderTiers).toHaveLength(1);
+    expect(newHeaderTiers[0].header_value).toBe('premium');
+    const newParams = await ds
+      .getRepository(AgentModelParams)
+      .find({ where: { agent_id: res.body.agent.id } });
+    expect(newParams.map((p) => p.scope_key)).toEqual([`header:${newHeaderTiers[0].id}`]);
   });
 
   it('POST /agents/:name/duplicate copies a custom provider enablement verbatim (shared row, not re-credentialed)', async () => {
@@ -281,14 +322,6 @@ describe('Agent Duplication (e2e)', () => {
 
     const ollamaGrant = newGrants.find((g) => g.tenant_provider_id === 'up-ollama-e2e');
     expect(ollamaGrant).toBeDefined();
-
-    // Custom providers are tenant-global: the original row is NOT cloned.
-    // The user still has exactly the same custom providers as before duplication.
-    const lmsCustom = await ds
-      .getRepository(CustomProvider)
-      .findOne({ where: { id: 'cp-lmstudio-e2e' } });
-    expect(lmsCustom).toBeTruthy();
-    expect(lmsCustom!.id).toBe('cp-lmstudio-e2e');
 
     // No new TenantProvider rows cloned for the new agent.
     const newTenantProviders = await ds

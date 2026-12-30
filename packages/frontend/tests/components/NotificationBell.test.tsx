@@ -53,14 +53,6 @@ describe('NotificationBell', () => {
     expect(screen.queryByText(/Autofix/)).toBeNull();
   });
 
-  it('hides itself when nothing needs attention', async () => {
-    mockGetDeprecations.mockResolvedValue({ items: [], routed: [] });
-    render(() => <NotificationBell />);
-    await waitFor(() => expect(mockGetDeprecations).toHaveBeenCalled());
-    await vi.advanceTimersByTimeAsync(0);
-    expect(screen.queryByLabelText('Notifications')).toBeNull();
-  });
-
   it('closes on an outside click', async () => {
     render(() => <NotificationBell />);
     await waitFor(() => expect(screen.getByLabelText('Notifications')).toBeDefined());

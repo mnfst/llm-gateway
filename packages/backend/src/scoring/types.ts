@@ -92,6 +92,5 @@ export interface ScorerConfig {
   dimensions: DimensionConfig[];
   boundaries: TierBoundaries;
   confidenceK: number;
-  confidenceMidpoint: number;
   confidenceThreshold: number;
 }

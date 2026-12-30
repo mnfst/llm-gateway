@@ -18,6 +18,7 @@ import {
 } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
 import { monitorOAuthPopup } from '../services/oauth-popup.js';
+import { TrashIcon } from './icons.jsx';
 
 const MAX_LABEL_LENGTH = 50;
 
@@ -343,6 +344,7 @@ const OAuthDetailView: Component<Props> = (props) => {
               classList={{ 'provider-detail__input--error': !!pasteError() }}
               autocomplete="off"
               placeholder={callbackPlaceholder()}
+              aria-label="Authorization code or callback URL"
               value={pasteUrl()}
               onInput={(e) => {
                 setPasteUrl(e.currentTarget.value);
@@ -353,7 +355,9 @@ const OAuthDetailView: Component<Props> = (props) => {
               }}
             />
             <Show when={pasteError()}>
-              <div class="provider-detail__error">{pasteError()}</div>
+              <div class="provider-detail__error" role="alert">
+                {pasteError()}
+              </div>
             </Show>
             <button
               class="btn btn--primary btn--sm provider-detail__action"
@@ -417,21 +421,7 @@ const OAuthDetailView: Component<Props> = (props) => {
                             aria-label={`Delete account ${k.label}`}
                             title="Delete account"
                           >
-                            <svg
-                              width="16"
-                              height="16"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              aria-hidden="true"
-                            >
-                              <path d="M3 6h18" />
-                              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                            </svg>
+                            <TrashIcon />
                           </button>
                         </>
                       }

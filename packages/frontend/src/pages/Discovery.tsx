@@ -95,7 +95,7 @@ const Discovery: Component = () => {
   };
 
   return (
-    <div class="auth-layout">
+    <div class="auth-layout" role="main">
       <Title>Welcome - Manifest</Title>
       <Meta name="description" content="Tell us a little about how you use Manifest." />
       <Show when={!checking()} fallback={<div class="auth-header__subtitle">Loading...</div>}>
@@ -105,7 +105,7 @@ const Discovery: Component = () => {
               <a href="https://manifest.build" class="auth-logo__link">
                 <img
                   src="/logotype-white.svg"
-                  alt="Manifest LLM Gateway"
+                  alt="Manifest"
                   class="auth-logo__img auth-logo__img--light"
                 />
                 <img src="/logotype-dark.svg" alt="" class="auth-logo__img auth-logo__img--dark" />

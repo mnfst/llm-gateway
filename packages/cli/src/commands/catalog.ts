@@ -3,7 +3,7 @@ import { parseArgs } from '../args';
 
 /**
  * Manifest's model catalog: which providers the install offers and which
- * models each connection lists. The gateway checks it every 15 minutes on its
+ * models each connection lists. The gateway checks it every 5 minutes on its
  * own; these commands read that state, or (self-hosted) check for a new
  * version now.
  */

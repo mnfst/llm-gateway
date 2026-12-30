@@ -84,13 +84,13 @@ const CliAuth: Component = () => {
   };
 
   return (
-    <div class="auth-layout">
+    <div class="auth-layout" role="main">
       <Title>Authorize CLI - Manifest</Title>
       <div class="auth-card" style="text-align: center;">
         <div class="auth-logo">
           <img
             src="/logotype-white.svg"
-            alt="Manifest LLM Gateway"
+            alt="Manifest"
             class="auth-logo__img auth-logo__img--light"
           />
           <img src="/logotype-dark.svg" alt="" class="auth-logo__img auth-logo__img--dark" />

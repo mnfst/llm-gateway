@@ -26,6 +26,7 @@ function model(extra: Partial<CatalogModelEntry> = {}): CatalogModelEntry {
     inputPricePerToken: 0.000001,
     outputPricePerToken: 0.000004,
     firstSeenAt: null,
+    params: null,
     ...extra,
   };
 }

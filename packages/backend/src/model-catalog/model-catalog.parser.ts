@@ -116,6 +116,7 @@ function parseModel(raw: unknown): CatalogModelEntry | null {
     inputPricePerToken: price(pricing.input),
     outputPricePerToken: price(pricing.output),
     firstSeenAt: typeof raw.first_seen_at === 'string' ? raw.first_seen_at : null,
+    params: Array.isArray(raw.params) ? raw.params : null,
   };
 }
 

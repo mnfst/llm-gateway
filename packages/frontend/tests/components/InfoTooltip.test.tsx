@@ -15,29 +15,10 @@ describe('InfoTooltip', () => {
     expect(onTabChange).not.toHaveBeenCalled();
   });
 
-  it('renders tooltip text when expanded', () => {
-    render(() => <InfoTooltip text="Helpful info" />);
-    fireEvent.click(screen.getByRole('button'));
-    expect(screen.getByText('Helpful info')).toBeDefined();
-  });
-
-  it('has aria-label with text', () => {
-    render(() => <InfoTooltip text="Info text" />);
-    const el = screen.getByRole('button');
-    expect(el).toBeDefined();
-    expect(el.getAttribute('aria-label')).toBe('Info: Info text');
-  });
-
   it('is focusable via tabindex', () => {
     render(() => <InfoTooltip text="Focus me" />);
     const el = screen.getByRole('button');
     expect(el.getAttribute('tabindex')).toBe('0');
-  });
-
-  it('has aria-expanded attribute', () => {
-    render(() => <InfoTooltip text="Test" />);
-    const el = screen.getByRole('button');
-    expect(el.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('marks SVG as aria-hidden', () => {

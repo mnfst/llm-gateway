@@ -26,6 +26,8 @@ export interface CatalogModelEntry {
   outputPricePerToken: number | null;
   /** When the catalog first saw the model; null for models present from the start. */
   firstSeenAt: string | null;
+  /** The request parameters it takes, not validated yet; null when the catalog does not say. */
+  params: readonly unknown[] | null;
 }
 
 export interface CatalogConnectionEntry {

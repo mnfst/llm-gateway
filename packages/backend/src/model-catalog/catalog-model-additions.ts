@@ -29,7 +29,7 @@ const CAPABILITY_MAP: Readonly<Record<string, ModelCapability>> = {
  * Nothing the connection already lists is removed: models only the user's
  * key can see (fine-tunes, custom profiles) stay, and a model the provider
  * shut down stays on the routes that use it, flagged by the deprecation
- * notes (LLM Graveyard). A catalog model the user's key cannot use fails at
+ * notes. A catalog model the user's key cannot use fails at
  * request time and goes to the fallback chain.
  *
  * Local connections get nothing: the catalog cannot see the user's machine.
@@ -53,6 +53,28 @@ export function catalogAdditions(
     out.push(toDiscoveredModel(entry, id, conn));
   }
   return out;
+}
+
+/**
+ * The catalog's name for each model a connection lists under its bare id.
+ * Providers often give no name, plans almost never. A name the provider gave stays.
+ */
+export function withCatalogNames<T extends { id: string; displayName: string }>(
+  models: readonly T[],
+  entries: readonly CatalogModelEntry[],
+): T[] {
+  const names = new Map<string, string>();
+  for (const { id, wireId, name } of entries) {
+    if (name === id) continue;
+    names.set(id.toLowerCase(), name);
+    if (wireId) names.set(wireId.toLowerCase(), name);
+  }
+  if (names.size === 0) return [...models];
+  return models.map((m) => {
+    const name = names.get(m.id.toLowerCase());
+    const unnamed = !m.displayName?.trim() || m.displayName === m.id;
+    return name && unnamed ? { ...m, displayName: name } : m;
+  });
 }
 
 function offerable(entry: CatalogModelEntry, id: string, conn: ConnectionView): boolean {

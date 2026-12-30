@@ -1,30 +1,3 @@
-/* ── Pipeline help button ── */
-
-.routing-pipeline-help {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  padding: 4px 0 4px 8px;
-  background: none;
-  border: none;
-  border-radius: var(--radius);
-  color: hsl(var(--muted-foreground));
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.routing-pipeline-help:hover {
-  color: hsl(var(--foreground));
-  background: hsl(var(--muted) / 0.5);
-}
-
-.routing-pipeline-help__label {
-  font-size: 12px;
-  font-style: italic;
-  font-family: var(--font-family);
-}
-
 /* ── Pipeline help modal steps ── */
 
 .routing-pipeline-help-steps {
@@ -103,17 +76,6 @@
   font-style: italic;
 }
 
-/* ── Complexity disable button ── */
-
-.routing-complexity__disable {
-  opacity: 0.6;
-  font-size: var(--font-size-xs);
-}
-
-.routing-complexity__disable:hover {
-  opacity: 1;
-}
-
 /* ── Routing tabs wrapper ── */
 
 .routing-tabs {
@@ -125,12 +87,6 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 20px;
-}
-
-.routing-tabs__header-right {
-  display: flex;
-  align-items: center;
-  gap: 16px;
 }
 
 .routing-tabs .panel__tab {
@@ -152,14 +108,6 @@
 
 .routing-tabs__dot--off {
   background: hsl(var(--muted-foreground) / 0.35);
-}
-
-/* ── Arrow between tabs ── */
-
-.routing-tabs__arrow {
-  flex-shrink: 0;
-  color: hsl(var(--muted-foreground) / 0.5);
-  margin: 0 4px;
 }
 
 /* ── Tab panel ── */

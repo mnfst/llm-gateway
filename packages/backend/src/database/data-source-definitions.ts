@@ -30,6 +30,8 @@ import { CliAuthCode } from '../entities/cli-auth-code.entity';
 import { CacheInvalidation } from '../entities/cache-invalidation.entity';
 import { AgentUsageDaily } from '../entities/agent-usage-daily.entity';
 import { TenantTag } from '../entities/tenant-tag.entity';
+import { ListView } from '../entities/list-view.entity';
+import { PageLayout } from '../entities/page-layout.entity';
 import { RenameWaitlistClaimsTable1800000000000 } from './migrations/1800000000000-RenameWaitlistClaimsTable';
 import { ReclassifyPlanRequestLimitMessages1800100000000 } from './migrations/1800100000000-ReclassifyPlanRequestLimitMessages';
 import { AddMessageErrorCode1800200000000 } from './migrations/1800200000000-AddMessageErrorCode';
@@ -65,7 +67,10 @@ import { AddTagIndexes1803500000000 } from './migrations/1803500000000-AddTagInd
 import { AddTagLimitTargets1803600000000 } from './migrations/1803600000000-AddTagLimitTargets';
 import { ForgetUnusedTenantTags1803700000000 } from './migrations/1803700000000-ForgetUnusedTenantTags';
 import { WidenLimitAmounts1803800000000 } from './migrations/1803800000000-WidenLimitAmounts';
-import { AddCustomProviderCatalogLink1803900000000 } from './migrations/1803900000000-AddCustomProviderCatalogLink';
+import { CreateListViews1803900000000 } from './migrations/1803900000000-CreateListViews';
+import { CreatePageLayouts1804000000000 } from './migrations/1804000000000-CreatePageLayouts';
+import { AddAlertEmailRetry1804100000000 } from './migrations/1804100000000-AddAlertEmailRetry';
+import { AddCustomProviderCatalogLink1804500000000 } from './migrations/1804500000000-AddCustomProviderCatalogLink';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
 import { ModelPricingImprovements1771600000000 } from './migrations/1771600000000-ModelPricingImprovements';
@@ -213,6 +218,8 @@ export const entities = [
   AgentUsageDaily,
   CacheInvalidation,
   TenantTag,
+  ListView,
+  PageLayout,
 ];
 
 export const migrations = [
@@ -369,5 +376,8 @@ export const migrations = [
   AddTagLimitTargets1803600000000,
   ForgetUnusedTenantTags1803700000000,
   WidenLimitAmounts1803800000000,
-  AddCustomProviderCatalogLink1803900000000,
+  CreateListViews1803900000000,
+  CreatePageLayouts1804000000000,
+  AddAlertEmailRetry1804100000000,
+  AddCustomProviderCatalogLink1804500000000,
 ];

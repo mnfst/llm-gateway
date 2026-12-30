@@ -1,4 +1,5 @@
 import { scrubSecrets } from '../../common/utils/secret-scrub';
+import { noOutputErrorMessage } from './empty-completion-qualifier';
 
 const KNOWN_ERROR_MESSAGES: Record<number, string> = {
   400: 'Bad request to upstream provider',
@@ -34,8 +35,6 @@ export interface StructuredProviderError {
   param: string | null;
   code: string | null;
 }
-
-const KNOWN_CONTEXT_ERROR_CODES = new Set(['context_length_exceeded']);
 
 const KNOWN_CONTEXT_ERROR_MESSAGE_PATTERNS = [
   /\b(?:this (?:model|endpoint)'s )?maximum context length is \d+ tokens\b/i,
@@ -169,20 +168,7 @@ function htmlEndpointError(status: number | null | undefined, rawBody: string): 
     : `Upstream endpoint returned HTTP ${status}`;
 }
 
-function extractProviderErrorCode(rawBody: string): string | null {
-  try {
-    const parsed = JSON.parse(rawBody) as Record<string, unknown>;
-    const error = parsed.error as Record<string, unknown> | undefined;
-    const code = error?.code ?? parsed.code;
-    return typeof code === 'string' && code.length > 0 ? code : null;
-  } catch {
-    return null;
-  }
-}
-
 function hasKnownContextErrorCode(rawBody: string): boolean {
-  const code = extractProviderErrorCode(rawBody);
-  if (code && KNOWN_CONTEXT_ERROR_CODES.has(code.toLowerCase())) return true;
   return /\bcontext_length_exceeded\b/i.test(rawBody);
 }
 
@@ -226,6 +212,8 @@ export function sanitizeProviderError(status: number, rawBody: string, nodeEnv?:
   if (classified) return classified.message;
   const structured = parseStructuredProviderError(status, rawBody);
   if (structured) return structured.message;
+  const noOutput = noOutputErrorMessage(rawBody);
+  if (noOutput) return noOutput;
 
   // In production, unstructured and 5xx responses stay generic to avoid leaking internals.
   if ((nodeEnv ?? 'production') === 'production') return generic;

@@ -175,20 +175,12 @@ function resolveSubscriptionContextWindow(
     ) {
       continue;
     }
-    if (
-      typeof configuredContextWindow === 'number' &&
-      Number.isFinite(configuredContextWindow) &&
-      configuredContextWindow > 0 &&
-      normalizedConfiguredModelId.length > matchLength
-    ) {
+    if (normalizedConfiguredModelId.length > matchLength) {
       modelContextWindow = configuredContextWindow;
       matchLength = normalizedConfiguredModelId.length;
     }
   }
   if (modelContextWindow) return modelContextWindow;
-  if (capabilities?.maxContextWindow && contextWindow > capabilities.maxContextWindow) {
-    return capabilities.maxContextWindow;
-  }
   return contextWindow;
 }
 

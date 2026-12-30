@@ -53,6 +53,17 @@ describe('SeenHeadersService', () => {
     expect(params).toEqual(['t1', 'demo-agent']);
   });
 
+  it('reaches an agent through its id and caps the attempts, never the whole tenant', async () => {
+    const { svc, queryMock } = makeService();
+    queryMock.mockResolvedValue([]);
+    await svc.getSeenHeaders('t1', 'demo-agent');
+    await svc.getSeenHeaders('t1');
+    const [agentSql, tenantSql] = queryMock.mock.calls.map(([sql]) => sql as string);
+    expect(agentSql).toMatch(/at\.agent_id = a\.id/);
+    expect(agentSql).toMatch(/ORDER BY at\.timestamp DESC\s+LIMIT 20000/);
+    expect(tenantSql).not.toMatch(/agent_id|20000/);
+  });
+
   it('caches the result for 5 minutes per (tenant, agent) pair', async () => {
     const { svc, queryMock } = makeService();
     queryMock.mockResolvedValue([]);

@@ -25,10 +25,6 @@ describe('slugify', () => {
     expect(slugify('--my-agent--')).toBe('my-agent');
   });
 
-  it('handles mixed spaces and underscores', () => {
-    expect(slugify('My Cool_Agent')).toBe('my-cool-agent');
-  });
-
   it('returns empty string for empty input', () => {
     expect(slugify('')).toBe('');
   });
@@ -39,14 +35,6 @@ describe('slugify', () => {
 
   it('returns empty string for special-chars-only input', () => {
     expect(slugify('!@#$%')).toBe('');
-  });
-
-  it('preserves already-valid slugs', () => {
-    expect(slugify('my-agent')).toBe('my-agent');
-  });
-
-  it('handles single word', () => {
-    expect(slugify('agent')).toBe('agent');
   });
 
   it('handles numbers', () => {

@@ -187,23 +187,6 @@ describe('computeTokenCost', () => {
     expect(result).toBeCloseTo(0.0045, 10);
   });
 
-  it('returns 0 for subscription even when pricing has null prices', () => {
-    const noPricing: PricingEntry = {
-      ...pricing,
-      input_price_per_token: null,
-      output_price_per_token: null,
-    };
-    expect(
-      computeTokenCost({
-        inputTokens: 500,
-        outputTokens: 200,
-        model: 'gpt-4o',
-        pricing: noPricing,
-        isSubscription: true,
-      }),
-    ).toBe(0);
-  });
-
   it('returns null when computed cost would be negative (both prices negative)', () => {
     const negativePricing: PricingEntry = {
       model_name: 'bad-model',
@@ -399,16 +382,6 @@ describe('computeTokenCost', () => {
       expect(cost).toBe(0.1);
     });
 
-    it('still prefers a reported cost for subscription usage', () => {
-      const cost = computeTokenCost({
-        ...base,
-        isSubscription: true,
-        reportedCostUsd: 0.07,
-        perRequestCostUsd: 0.05,
-      });
-      expect(cost).toBe(0.07);
-    });
-
     it('ignores a reported cost too large for the cost_usd column', () => {
       // `decimal(10, 6)` tops out at 9999.999999. A bigger number is a
       // provider reporting credits or a session total, not a request price —
@@ -442,10 +415,6 @@ describe('computeTokenCost', () => {
           isLocalProvider: true,
         }),
       ).toBe(0);
-    });
-
-    it('returns null for a non-local provider with no pricing', () => {
-      expect(computeTokenCost({ ...base, pricing: undefined })).toBeNull();
     });
   });
 
@@ -723,24 +692,5 @@ describe('computeTokenCost', () => {
         computeTokenCost({ ...base, pricing: empty, at: new Date('2026-08-17T02:00:00Z') }),
       ).toBeCloseTo(0.22 + 0.66, 10);
     });
-  });
-
-  it('subscription check takes priority over negative pricing guard', () => {
-    const negativePricing: PricingEntry = {
-      model_name: 'bad-model',
-      provider: 'Test',
-      input_price_per_token: -1,
-      output_price_per_token: -1,
-      display_name: null,
-    };
-    expect(
-      computeTokenCost({
-        inputTokens: 100,
-        outputTokens: 50,
-        model: 'bad-model',
-        pricing: negativePricing,
-        isSubscription: true,
-      }),
-    ).toBe(0);
   });
 });

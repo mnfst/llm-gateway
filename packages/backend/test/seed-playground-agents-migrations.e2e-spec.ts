@@ -86,6 +86,8 @@ describe('SeedPlaygroundAgents data transformation (e2e)', () => {
 
     const upQr = ds.createQueryRunner();
     await migration.up(upQr);
+    // A second run must add no agent and no access row.
+    await migration.up(upQr);
     await tableRenameMigration.up(upQr);
     await renameMigration.up(upQr);
     await upQr.release();
@@ -131,5 +133,12 @@ describe('SeedPlaygroundAgents data transformation (e2e)', () => {
        WHERE a."tenant_id" = 't2'`,
     );
     expect(t2.map((g) => g.provider)).toEqual(['groq']);
+  });
+
+  it('gives no provider to the other agents', async () => {
+    const grants = await ds.query(
+      `SELECT "user_provider_id" FROM "agent_enabled_providers" WHERE "agent_id" = 'a-user'`,
+    );
+    expect(grants).toEqual([]);
   });
 });

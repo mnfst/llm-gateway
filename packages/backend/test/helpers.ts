@@ -14,6 +14,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { DataSource } from 'typeorm';
 import { RequestWithTenantContext } from '../src/common/decorators/tenant-context.decorator';
 import { appConfig } from '../src/config/app.config';
+import { DashboardCappedPool } from '../src/database/dashboard-capped-pool';
 import { IS_PUBLIC_KEY } from '../src/common/decorators/public.decorator';
 import { hashKey, keyPrefix } from '../src/common/utils/hash.util';
 import { AgentMessage } from '../src/entities/agent-message.entity';
@@ -42,6 +43,8 @@ import { TenantRequestUsage } from '../src/entities/tenant-request-usage.entity'
 import { CliAuthCode } from '../src/entities/cli-auth-code.entity';
 import { CacheInvalidation } from '../src/entities/cache-invalidation.entity';
 import { TenantTag } from '../src/entities/tenant-tag.entity';
+import { ListView } from '../src/entities/list-view.entity';
+import { PageLayout } from '../src/entities/page-layout.entity';
 import { AuthModule } from '../src/auth/auth.module';
 import { HealthModule } from '../src/health/health.module';
 import { AnalyticsModule } from '../src/analytics/analytics.module';
@@ -58,6 +61,8 @@ import { ModelDeprecationsModule } from '../src/model-deprecations/model-depreca
 import { ModelCatalogModule } from '../src/model-catalog/model-catalog.module';
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
 import { TagsModule } from '../src/tags/tags.module';
+import { ListViewsModule } from '../src/list-views/list-views.module';
+import { PageLayoutsModule } from '../src/page-layouts/page-layouts.module';
 import { applyTagQueryParser } from '../src/common/utils/tag-query-parser';
 import { createGlobalValidationPipe } from '../src/common/pipes/global-validation.pipe';
 
@@ -94,8 +99,16 @@ const entities = [
   CliAuthCode,
   CacheInvalidation,
   TenantTag,
+  ListView,
+  PageLayout,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
+// Catalogs the backend downloads while it boots. No spec reads them, and
+// models.dev alone is several megabytes to download and parse for each file.
+const SKIPPED_CATALOG_URLS = [
+  'https://models.dev/api.json',
+  'https://raw.githubusercontent.com/anomalyco/opencode/',
+];
 const OPENROUTER_MODELS_FIXTURE = {
   data: [
     {
@@ -157,6 +170,8 @@ export interface CreateTestAppOptions {
   configureApp?: (app: INestApplication) => void;
   dropSchema?: boolean;
   seed?: boolean;
+  /** Run on production's capped pool, with this many connections. */
+  poolMax?: number;
 }
 
 function buildTypeOrmConfig(options: CreateTestAppOptions): TypeOrmModuleOptions {
@@ -167,6 +182,10 @@ function buildTypeOrmConfig(options: CreateTestAppOptions): TypeOrmModuleOptions
     synchronize: true,
     dropSchema: options.dropSchema ?? true,
     logging: false,
+    ...(options.poolMax && {
+      driver: { Pool: DashboardCappedPool },
+      extra: { max: options.poolMax },
+    }),
   };
 }
 
@@ -238,7 +257,9 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
   process.env['MODEL_DEPRECATIONS_DISABLED'] = process.env['MODEL_DEPRECATIONS_DISABLED'] || 'true';
   // Nor Manifest's model catalog: model lists stay the built-in ones.
   process.env['MODEL_CATALOG_DISABLED'] = process.env['MODEL_CATALOG_DISABLED'] || 'true';
-  const restoreFetch = stubOpenRouterPricingFetch();
+  // Same for the provider-parameter catalog: the vendored copy is enough.
+  process.env['MODELPARAMS_API_DISABLED'] = process.env['MODELPARAMS_API_DISABLED'] || 'true';
+  const restoreFetch = stubCatalogFetches();
 
   try {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -253,6 +274,8 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         HealthModule,
         AnalyticsModule,
         TagsModule,
+        ListViewsModule,
+        PageLayoutsModule,
         OtlpModule,
         NotificationsModule,
         ModelPricesModule,
@@ -328,42 +351,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
   }
 }
 
-/**
- * Persistent stub for provider model-discovery calls. Provider connects run
- * live discovery against the provider's real /models API with the spec's fake
- * key; on a healthy network that is an instant 401, but a degraded network
- * turns every connect into a multi-second hang and times the suite out.
- * Answering the 401 locally keeps the exact same code path (discovery falls
- * back to the OpenRouter fixture) while making it deterministic.
- *
- * Install after createTestApp() and restore in afterAll.
- */
-export function stubProviderDiscoveryFetch(): () => void {
-  const originalFetch = global.fetch;
-  const DISCOVERY_HOSTS = ['api.openai.com', 'api.anthropic.com'];
-
-  global.fetch = (async (
-    input: Parameters<typeof fetch>[0],
-    init?: Parameters<typeof fetch>[1],
-  ): Promise<Response> => {
-    const url = getFetchUrl(input);
-    if (DISCOVERY_HOSTS.some((host) => url.includes(host))) {
-      return new Response(
-        JSON.stringify({
-          error: { message: 'Incorrect API key provided', type: 'invalid_request_error' },
-        }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } },
-      );
-    }
-    return originalFetch(input, init);
-  }) as typeof fetch;
-
-  return () => {
-    global.fetch = originalFetch;
-  };
-}
-
-function stubOpenRouterPricingFetch(): () => void {
+function stubCatalogFetches(): () => void {
   const originalFetch = global.fetch;
 
   global.fetch = (async (
@@ -376,6 +364,9 @@ function stubOpenRouterPricingFetch(): () => void {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
+    }
+    if (SKIPPED_CATALOG_URLS.some((prefix) => url.startsWith(prefix))) {
+      return new Response('', { status: 503 });
     }
     return originalFetch(input, init);
   }) as typeof fetch;

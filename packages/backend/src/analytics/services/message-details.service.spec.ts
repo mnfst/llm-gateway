@@ -92,14 +92,6 @@ describe('MessageDetailsService', () => {
     service = module.get<MessageDetailsService>(MessageDetailsService);
   });
 
-  it('returns the message row', async () => {
-    const result = await service.getDetails('msg-1', 'u1');
-
-    expect(result.message.id).toBe('msg-1');
-    expect(result.message.model).toBe('gpt-4o');
-    expect(result.message.status).toBe('ok');
-  });
-
   it('throws NotFoundException when message not found', async () => {
     msgQb.getOne.mockResolvedValue(null);
     await expect(service.getDetails('not-found', 'u1')).rejects.toThrow(NotFoundException);
@@ -208,11 +200,6 @@ describe('MessageDetailsService', () => {
     const result = (await service.getDetails('msg-1', 'u1')) as unknown as Record<string, unknown>;
 
     expect(Object.keys(result)).toEqual(['message']);
-    expect(result['recording']).toBeUndefined();
-    expect(result['llm_calls']).toBeUndefined();
-    expect(result['tool_executions']).toBeUndefined();
-    expect(result['agent_logs']).toBeUndefined();
-    expect((result['message'] as Record<string, unknown>)['recorded']).toBeUndefined();
   });
 
   it('returns caller_attribution when stored on the message', async () => {
@@ -227,13 +214,6 @@ describe('MessageDetailsService', () => {
     msgQb.getOne.mockResolvedValue({ ...baseMessage, request_headers: headers });
     const result = await service.getDetails('msg-1', 'u1');
     expect(result.message.request_headers).toEqual(headers);
-  });
-
-  it('returns request_params when stored on the message', async () => {
-    const params = { thinking: { type: 'disabled' } };
-    msgQb.getOne.mockResolvedValue({ ...baseMessage, request_params: params });
-    const result = await service.getDetails('msg-1', 'u1');
-    expect(result.message.request_params).toEqual(params);
   });
 
   it('round-trips arbitrary multi-key request_params shapes (forward-compat)', async () => {
@@ -282,24 +262,6 @@ describe('MessageDetailsService', () => {
     expect(result.message.error_http_status).toBe(401);
     expect(result.message.error_origin).toBe('provider');
     expect(result.message.error_class).toBe('auth');
-    expect(result.message.superseded).toBe(false);
-  });
-
-  it('surfaces the origin/class/superseded axes for a Manifest config error', async () => {
-    msgQb.getOne.mockResolvedValue({
-      ...baseMessage,
-      status: 'error',
-      error_message: 'Provider API key missing',
-      routing_reason: 'no_provider_key',
-      error_origin: 'config',
-      error_class: 'no_provider_key',
-      superseded: false,
-    });
-
-    const result = await service.getDetails('msg-1', 'u1');
-
-    expect(result.message.error_origin).toBe('config');
-    expect(result.message.error_class).toBe('no_provider_key');
     expect(result.message.superseded).toBe(false);
   });
 

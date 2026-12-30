@@ -7,7 +7,7 @@ import KeyPickerModal from './KeyPickerModal.js';
 // open). Lazy-load them so the heavy model picker and the ~130 kB
 // provider-select chunk stay out of the Routing route's initial bundle.
 const ModelPickerModal = lazy(() => import('./ModelPickerModal.js'));
-import { PROVIDERS } from '../services/providers.js';
+import { providerDisplayName } from '../services/provider-utils.js';
 import type {
   TierAssignment,
   AuthType,
@@ -24,6 +24,7 @@ import {
   availableRouteKeysForModel,
   routeKeySelectionForModel,
 } from '../services/routing-utils.js';
+import { effectiveTierRoute } from '../services/effective-tier-route.js';
 
 interface RoutingModalsProps {
   agentName: () => string;
@@ -36,15 +37,17 @@ interface RoutingModalsProps {
     model: string,
     provider: string,
     authType?: AuthType,
+    providerKeyLabel?: string,
   ) => void;
   fallbackPickerTier: Accessor<string | null>;
   onFallbackPickerClose: () => void;
+  /** Only offer models that can stream, whatever the tier's response mode. */
+  streamOnly?: Accessor<boolean>;
   showProviderModal: Accessor<boolean>;
   onProviderModalClose: () => void;
   customProviderPrefill?: CustomProviderPrefill | null;
   providerDeepLink?: ProviderDeepLink | null;
   instructionModal: Accessor<'enable' | 'disable' | null>;
-  instructionProvider: Accessor<string | null>;
   onInstructionClose: () => void;
   models: () => AvailableModel[];
   tiers: () => TierAssignment[];
@@ -78,15 +81,7 @@ interface PendingOverride {
   authType?: AuthType;
   keys: RoutingProvider[];
   isFallback?: boolean;
-}
-
-function providerDisplayName(providerId: string, customProviders: CustomProviderData[]): string {
-  if (providerId.startsWith('custom:')) {
-    const id = providerId.slice('custom:'.length);
-    const cp = customProviders.find((c) => c.id === id);
-    if (cp) return cp.name;
-  }
-  return PROVIDERS.find((p) => p.id === providerId)?.name ?? providerId;
+  isSpecificity?: boolean;
 }
 
 const RoutingModals: Component<RoutingModalsProps> = (props) => {
@@ -96,7 +91,9 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
     responseMode: ResponseMode | undefined,
   ): ModelCapability | undefined => (responseMode === 'stream' ? 'stream' : undefined);
   const requiredCapabilityForTier = (tierId: string): ModelCapability | undefined =>
-    requiredCapabilityForResponseMode(props.getTier(tierId)?.response_mode);
+    props.streamOnly?.()
+      ? 'stream'
+      : requiredCapabilityForResponseMode(props.getTier(tierId)?.response_mode);
   const requiredCapabilityForSpecificity = (category: string): ModelCapability | undefined =>
     requiredCapabilityForResponseMode(
       props.specificityAssignments?.().find((assignment) => assignment.category === category)
@@ -115,6 +112,7 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
     modelName: string,
     providerId: string,
     authType?: AuthType,
+    isSpecificity = false,
   ) => {
     const effectiveAuth = authType ?? 'api_key';
     const selection = routeKeySelectionForModel({
@@ -126,11 +124,19 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
       slot: 'primary',
     });
     if (!selection.needsChoice) {
-      props.onOverride(tierId, modelName, providerId, authType);
+      if (isSpecificity) props.onSpecificityOverride?.(tierId, modelName, providerId, authType);
+      else props.onOverride(tierId, modelName, providerId, authType);
       return;
     }
     // 2+ keys → ask the user which one before persisting.
-    setPendingOverride({ tierId, modelName, providerId, authType, keys: selection.keys });
+    setPendingOverride({
+      tierId,
+      modelName,
+      providerId,
+      authType,
+      keys: selection.keys,
+      isSpecificity,
+    });
   };
 
   const resolvePending = (label: string | null) => {
@@ -141,6 +147,14 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
       // the tier data is fresh and used-key filtering is accurate.
       props.onFallbackPickerClose();
       props.onAddFallback(p.tierId, p.modelName, p.providerId, p.authType, label ?? undefined);
+    } else if (p.isSpecificity) {
+      props.onSpecificityOverride?.(
+        p.tierId,
+        p.modelName,
+        p.providerId,
+        p.authType,
+        label ?? undefined,
+      );
     } else {
       props.onOverride(p.tierId, p.modelName, p.providerId, p.authType, label ?? undefined);
     }
@@ -189,7 +203,7 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
                 connectedProviders={props.connectedProviders()}
                 requiredCapability={requiredCapabilityForSpecificity(category())}
                 onSelect={(_, model, provider, authType) =>
-                  props.onSpecificityOverride?.(category(), model, provider, authType)
+                  handleSelect(category(), model, provider, authType, true)
                 }
                 onClose={() => props.onSpecificityDropdownClose?.()}
                 onConnectProviders={() => {
@@ -216,7 +230,7 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
                 // (matched on the full route tuple — same model on a different
                 // (provider, auth) is intentionally NOT filtered).
                 const tier = props.getTier(tierId());
-                const primaryRoute = tier?.override_route ?? null;
+                const primaryRoute = effectiveTierRoute(tier);
                 if (
                   primaryRoute &&
                   primaryRoute.model === m.model_name &&
@@ -329,7 +343,6 @@ const RoutingModals: Component<RoutingModalsProps> = (props) => {
         open={props.instructionModal() !== null}
         mode={props.instructionModal() ?? 'enable'}
         agentName={props.agentName()}
-        connectedProvider={props.instructionProvider()}
         onClose={props.onInstructionClose}
       />
     </>

@@ -5,14 +5,12 @@ import { buildPipelineHelp } from '../../src/components/RoutingPipelineCard';
 function renderHelp(specificity: boolean, custom: boolean, complexity: boolean) {
   const content = buildPipelineHelp(specificity, custom, complexity);
   render(() => <div>{content}</div>);
-  return true;
 }
 
 describe('buildPipelineHelp', () => {
   it('always shows Default routing even when no opt-in layers are enabled', () => {
     renderHelp(false, false, false);
     expect(screen.getByText('Default routing:')).toBeNull
-    expect(screen.queryByText('Complexity routing')).toBeNull();
     expect(screen.queryByText('Task-specific routing')).toBeNull();
     expect(screen.queryByText('Custom routing')).toBeNull();
   });
@@ -22,20 +20,17 @@ describe('buildPipelineHelp', () => {
     expect(screen.getByText('Custom routing')).toBeDefined();
     expect(screen.getByText('Task-specific routing')).toBeDefined();
     expect(screen.queryByText('Complexity routing')).toBeNull();
-    expect(screen.queryByText('Default routing:')).toBeDefined();
   });
 
   it('shows Task-specific + Default when only specificity is enabled', () => {
     renderHelp(true, false, false);
     expect(screen.getByText('Task-specific routing')).toBeDefined();
     expect(screen.queryByText('Custom routing')).toBeNull();
-    expect(screen.queryByText('Complexity routing')).toBeNull();
   });
 
   it('shows Custom + Default when only custom is enabled', () => {
     renderHelp(false, true, false);
     expect(screen.getByText('Custom routing')).toBeDefined();
-    expect(screen.queryByText('Complexity routing')).toBeNull();
   });
 
   it('numbers steps sequentially for three steps (custom + specificity + default)', () => {

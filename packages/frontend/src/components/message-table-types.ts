@@ -60,6 +60,13 @@ export type MessageColumnKey =
   | 'agent'
   | 'tags';
 
+/**
+ * A column of the request table: a built-in one, the platform of the request's
+ * key, or the value of one tag name (`tag:<name>`). The last two come from a
+ * list view the account arranged (see services/list-view-model.ts).
+ */
+export type MessageColumnId = MessageColumnKey | 'platform' | `tag:${string}`;
+
 // Reading order: identity first (status, when, who, what), THEN the
 // mechanics (attempts, recovery attempts), then payload and usage. The global
 // Requests page inserts the key column before 'model'.

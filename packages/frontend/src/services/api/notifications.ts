@@ -131,13 +131,13 @@ export function testEmailProvider(data: {
   });
 }
 
-export function testSavedEmailProvider(to: string) {
+export function testSavedEmailProvider(to: string, domain: string) {
   return fetchMutate<{ success: boolean; error?: string }>(
     '/notifications/email-provider/test-saved',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to }),
+      body: JSON.stringify({ to, domain }),
     },
   );
 }

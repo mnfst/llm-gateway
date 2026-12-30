@@ -8,9 +8,10 @@ import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context
 import { UserCacheInterceptor } from '../../common/interceptors/user-cache.interceptor';
 import { DASHBOARD_CACHE_TTL_MS } from '../../common/constants/cache.constants';
 import { computeTrend } from '../services/query-helpers';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 @Controller('api/v1')
-@UseInterceptors(UserCacheInterceptor)
+@UseInterceptors(DashboardReadInterceptor, UserCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
 export class TokensController {
   constructor(

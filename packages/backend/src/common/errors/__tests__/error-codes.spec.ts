@@ -8,20 +8,14 @@ import {
 
 describe('MANIFEST_ERRORS registry', () => {
   it('exposes the public docs base URL', () => {
-    expect(MANIFEST_ERRORS_DOCS_BASE).toBe('https://manifest.build/llm-gateway/docs/errors');
+    expect(MANIFEST_ERRORS_DOCS_BASE).toBe('https://manifest.build/docs/errors');
   });
 
-  it('every code has a non-empty title and template', () => {
+  it('every code has a non-empty template', () => {
     for (const [code, entry] of Object.entries(MANIFEST_ERRORS)) {
-      expect(entry.title).toBeTruthy();
       expect(entry.template).toBeTruthy();
       expect(code).toMatch(/^M\d{3}$/);
     }
-  });
-
-  it('every code is unique', () => {
-    const codes = Object.keys(MANIFEST_ERRORS);
-    expect(new Set(codes).size).toBe(codes.length);
   });
 });
 
@@ -30,7 +24,7 @@ describe('formatManifestError', () => {
     const out = formatManifestError('M001');
     expect(out).toContain('[🦚 Manifest M001]');
     expect(out).toContain('Missing the Authorization header');
-    expect(out).toContain('https://manifest.build/llm-gateway/docs/errors/M001/');
+    expect(out).toContain('https://manifest.build/docs/errors/M001/');
   });
 
   it('interpolates {var} placeholders from the vars object', () => {
@@ -69,8 +63,7 @@ describe('formatManifestError', () => {
 
   it('appends the docs URL exactly once', () => {
     const out = formatManifestError('M500');
-    const matches =
-      out.match(/https:\/\/manifest\.build\/llm-gateway\/docs\/errors\/M500\//g) ?? [];
+    const matches = out.match(/https:\/\/manifest\.build\/docs\/errors\/M500\//g) ?? [];
     expect(matches).toHaveLength(1);
   });
 

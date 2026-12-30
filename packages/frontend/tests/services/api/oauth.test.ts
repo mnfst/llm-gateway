@@ -342,13 +342,6 @@ describe('oauth API client', () => {
     expect((init as RequestInit).method).toBe('POST');
   });
 
-  it('getPopupOauthApi returns gemini api for gemini provider', () => {
-    const api = oauth.getPopupOauthApi('gemini');
-    expect(typeof api.getUrl).toBe('function');
-    expect(typeof api.submitCallback).toBe('function');
-    expect(typeof api.revoke).toBe('function');
-  });
-
   it('getPopupOauthApi returns openai api for openai provider', () => {
     const api = oauth.getPopupOauthApi('openai');
     expect(typeof api.getUrl).toBe('function');
@@ -387,5 +380,31 @@ describe('oauth API client', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain('/api/v1/oauth/gemini/revoke');
     expect((init as RequestInit).method).toBe('POST');
+  });
+
+  it.each([
+    ['MiniMax', oauth.pollMinimaxOAuth],
+    ['Kiro', oauth.pollKiroOAuth],
+  ])('asks the server on every %s poll, so a finished sign-in is seen', async (_name, poll) => {
+    setupFetch({ status: 'pending' });
+    await poll('flow-repeat');
+    setupFetch({ status: 'success' });
+    expect(await poll('flow-repeat')).toEqual({ status: 'success' });
+  });
+
+  it('asks the server again for the pending Anthropic sign-in', async () => {
+    setupFetch({ state: null });
+    await oauth.getAnthropicOAuthPending('repeat-agent');
+    setupFetch({ state: 's1' });
+    expect(await oauth.getAnthropicOAuthPending('repeat-agent')).toEqual({ state: 's1' });
+  });
+
+  it('gets a new authorize URL on every start', async () => {
+    setupFetch({ url: 'https://example.com/?state=1' });
+    await oauth.getOpenaiOAuthUrl('repeat-agent');
+    setupFetch({ url: 'https://example.com/?state=2' });
+    expect(await oauth.getOpenaiOAuthUrl('repeat-agent')).toEqual({
+      url: 'https://example.com/?state=2',
+    });
   });
 });

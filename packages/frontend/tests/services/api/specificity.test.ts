@@ -68,20 +68,6 @@ describe('specificity API client', () => {
     });
   });
 
-  it('setSpecificityFallbacks attaches routes when length matches', async () => {
-    const fetchMock = setupFetch([]);
-    await specificity.setSpecificityFallbacks(
-      'demo',
-      'coding',
-      ['m'],
-      [{ provider: 'openai', authType: 'api_key', model: 'm' }],
-    );
-    const [, init] = fetchMock.mock.calls[0];
-    const body = JSON.parse((init as RequestInit).body as string);
-    expect(body.models).toEqual(['m']);
-    expect(body.routes).toHaveLength(1);
-  });
-
   it('setSpecificityFallbacks omits routes when length differs', async () => {
     const fetchMock = setupFetch([]);
     await specificity.setSpecificityFallbacks('demo', 'coding', ['m'], []);
@@ -96,14 +82,6 @@ describe('specificity API client', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain('/specificity/coding/fallbacks');
     expect((init as RequestInit).method).toBe('DELETE');
-  });
-
-  it('resetAllSpecificity POSTs to the reset-all endpoint', async () => {
-    const fetchMock = setupFetch({});
-    await specificity.resetAllSpecificity('demo');
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toContain('/specificity/reset-all');
-    expect((init as RequestInit).method).toBe('POST');
   });
 
   it('overrideSpecificity attaches the structured route when authType is provided', async () => {

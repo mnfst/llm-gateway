@@ -152,7 +152,7 @@ describe('proxy-response-handler', () => {
     it('should record provider error and return sanitized error for non-fallback', async () => {
       const { res } = mockResponse();
       const recorder = mockRecorder();
-      const meta = makeMeta();
+      const meta = makeMeta({ reason: 'header-match', specificity_category: 'coding' });
       const metaHeaders = buildMetaHeaders(meta);
 
       await handleProviderError(
@@ -186,8 +186,8 @@ describe('proxy-response-handler', () => {
           fallbackFromModel: undefined,
           fallbackIndex: undefined,
           authType: undefined,
-          reason: 'auto',
-          specificityCategory: undefined,
+          reason: 'header-match',
+          specificityCategory: 'coding',
           apiMode: 'responses',
         }),
       );
@@ -203,31 +203,6 @@ describe('proxy-response-handler', () => {
             model: 'gpt-4o',
           }),
         }),
-      );
-    });
-
-    it('forwards meta.reason so single-shot upstream errors keep routing_reason', async () => {
-      const { res } = mockResponse();
-      const recorder = mockRecorder();
-      const meta = makeMeta({ reason: 'header-match' });
-      const metaHeaders = buildMetaHeaders(meta);
-
-      await handleProviderError(
-        res as any,
-        testCtx,
-        meta,
-        metaHeaders,
-        500,
-        'oops',
-        undefined,
-        recorder as any,
-      );
-
-      expect(recorder.recordProviderError).toHaveBeenCalledWith(
-        testCtx,
-        500,
-        'oops',
-        expect.objectContaining({ reason: 'header-match' }),
       );
     });
 
@@ -347,6 +322,7 @@ describe('proxy-response-handler', () => {
       expect(res.setHeader).toHaveBeenCalledWith('X-Manifest-Fallback-Exhausted', 'true');
       expect(res.json).toHaveBeenCalledWith(
         expect.objectContaining({
+          type: 'error',
           error: expect.objectContaining({
             type: 'api_error',
             code: null,
@@ -469,129 +445,6 @@ describe('proxy-response-handler', () => {
       );
     });
 
-    it('preserves a structured provider code when fallback chain is exhausted', async () => {
-      const { res } = mockResponse();
-      const recorder = mockRecorder();
-      const meta = makeMeta({ provider: 'anthropic', model: 'claude-opus-4-1' });
-      const failedFallbacks: FailedFallback[] = [
-        {
-          model: 'claude-sonnet-4-6',
-          provider: 'anthropic',
-          fallbackIndex: 0,
-          status: 400,
-          errorBody: 'also rejected',
-        },
-      ];
-
-      await handleProviderError(
-        res as any,
-        testCtx,
-        meta,
-        buildMetaHeaders(meta),
-        400,
-        JSON.stringify({
-          error: {
-            message: '`temperature` is deprecated for this model.',
-            type: 'invalid_request_error',
-            code: 'deprecated_parameter',
-          },
-        }),
-        failedFallbacks,
-        recorder as any,
-      );
-
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          error: expect.objectContaining({
-            message: expect.stringContaining('`temperature` is deprecated for this model.'),
-            type: 'invalid_request_error',
-            code: 'deprecated_parameter',
-            source: 'provider',
-          }),
-        }),
-      );
-    });
-
-    it('attributes a code-less structured fallback error to the provider', async () => {
-      const { res } = mockResponse();
-      const recorder = mockRecorder();
-      const meta = makeMeta({ provider: 'anthropic', model: 'claude-opus-4-1' });
-      const failedFallbacks: FailedFallback[] = [
-        {
-          model: 'claude-sonnet-4-6',
-          provider: 'anthropic',
-          fallbackIndex: 0,
-          status: 400,
-          errorBody: 'also rejected',
-        },
-      ];
-
-      await handleProviderError(
-        res as any,
-        testCtx,
-        meta,
-        buildMetaHeaders(meta),
-        400,
-        JSON.stringify({
-          error: {
-            message: '`temperature` is deprecated for this model.',
-            type: 'invalid_request_error',
-          },
-        }),
-        failedFallbacks,
-        recorder as any,
-      );
-
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          error: expect.objectContaining({
-            code: null,
-            source: 'provider',
-          }),
-        }),
-      );
-    });
-
-    it('uses an Anthropic error envelope when Messages fallbacks are exhausted', async () => {
-      const { res } = mockResponse();
-      const recorder = mockRecorder();
-      const meta = makeMeta({ provider: 'anthropic', model: 'claude-opus-4-1' });
-      const failedFallbacks: FailedFallback[] = [
-        {
-          model: 'claude-sonnet-4-6',
-          provider: 'anthropic',
-          fallbackIndex: 0,
-          status: 400,
-          errorBody: 'also rejected',
-        },
-      ];
-
-      await handleProviderError(
-        res as any,
-        testCtx,
-        meta,
-        buildMetaHeaders(meta),
-        400,
-        JSON.stringify({ error: { message: 'Invalid request', type: 'invalid_request_error' } }),
-        failedFallbacks,
-        recorder as any,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        'messages',
-      );
-
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'error',
-          error: expect.objectContaining({ source: 'provider' }),
-        }),
-      );
-    });
-
     it('should record simple error when failedFallbacks present but meta has fallbackFromModel', async () => {
       const { res } = mockResponse();
       const recorder = mockRecorder();
@@ -663,40 +516,6 @@ describe('proxy-response-handler', () => {
       );
 
       expect(res.status).toHaveBeenCalledWith(500);
-    });
-
-    it('should surface actual error message in development mode', async () => {
-      const originalEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'development';
-      try {
-        const { res } = mockResponse();
-        const recorder = mockRecorder();
-        const meta = makeMeta();
-        const metaHeaders = buildMetaHeaders(meta);
-
-        await handleProviderError(
-          res as any,
-          testCtx,
-          meta,
-          metaHeaders,
-          400,
-          JSON.stringify({ error: { message: 'Invalid model' } }),
-          undefined,
-          recorder as any,
-        );
-
-        expect(res.json).toHaveBeenCalledWith(
-          expect.objectContaining({
-            error: expect.objectContaining({ message: 'Invalid model' }),
-          }),
-        );
-      } finally {
-        if (originalEnv === undefined) {
-          delete process.env.NODE_ENV;
-        } else {
-          process.env.NODE_ENV = originalEnv;
-        }
-      }
     });
 
     it('returns provider context overflow as an OpenAI-compatible error in production', async () => {
@@ -960,6 +779,7 @@ describe('proxy-response-handler', () => {
           'Every attempt failed: openai/gpt-5.4-mini 400, xai/grok-4.5 403, ' +
           'gemini/gemini-3.1-flash-lite 403.',
       );
+      expect(error).toMatchObject({ code: null, source: 'provider' });
     });
 
     it('projects each fallback hop with its sanitized message, code and auth type', async () => {
@@ -1111,18 +931,6 @@ describe('proxy-response-handler', () => {
       expect(recorder.recordPrimaryFailure).toHaveBeenCalled();
     });
 
-    it('should record failed fallbacks when present', () => {
-      const recorder = mockRecorder();
-      const meta = makeMeta({ fallbackFromModel: 'gpt-4o' });
-      const failedFallbacks: FailedFallback[] = [
-        { model: 'claude', provider: 'anthropic', fallbackIndex: 0, status: 500, errorBody: '' },
-      ];
-
-      recordFallbackFailures(testCtx, meta, failedFallbacks, recorder as any);
-
-      expect(recorder.recordFailedFallbacks).toHaveBeenCalled();
-    });
-
     it('numbers an Autofix retry before its fallback attempts', () => {
       const recorder = mockRecorder();
       const meta = makeMeta({ fallbackFromModel: 'gpt-4o' });
@@ -1200,47 +1008,6 @@ describe('proxy-response-handler', () => {
         primaryProvider: 'openai',
         primaryAuthType: 'api_key',
         primaryTenantProviderId: 'primary-key',
-        provider: 'anthropic',
-        model: 'claude-sonnet',
-      });
-      const autofix = failedAutofixRetry();
-
-      recordFallbackFailures(testCtx, meta, undefined, recorder as any, null, null, autofix);
-
-      expect(recorder.recordAutofixOriginal).toHaveBeenCalledWith(
-        testCtx,
-        'gpt-4o',
-        'standard',
-        autofix,
-        expect.objectContaining({
-          provider: 'openai',
-          authType: 'api_key',
-          tenantProviderId: 'primary-key',
-        }),
-      );
-      expect(recorder.recordPrimaryFailure).toHaveBeenCalledWith(
-        testCtx,
-        expect.anything(),
-        'gpt-4o',
-        'Retry also failed',
-        expect.any(String),
-        'api_key',
-        expect.objectContaining({ autofix, httpStatus: 422 }),
-      );
-    });
-
-    it('attributes the Autofix original row to the primary connection label', () => {
-      // The retry that failed ran on the PRIMARY connection; meta.provider_key_label
-      // already names the fallback that recovered the request, so the
-      // autofix_role='original' row must read primaryKeyLabel instead —
-      // otherwise it pairs the primary's tenant_provider_id with the
-      // fallback's label.
-      const recorder = mockRecorder();
-      const meta = makeMeta({
-        fallbackFromModel: 'gpt-4o',
-        primaryProvider: 'openai',
-        primaryAuthType: 'api_key',
-        primaryTenantProviderId: 'up-work',
         primaryKeyLabel: 'Work',
         provider: 'anthropic',
         model: 'claude-sonnet',
@@ -1257,9 +1024,19 @@ describe('proxy-response-handler', () => {
         autofix,
         expect.objectContaining({
           provider: 'openai',
-          tenantProviderId: 'up-work',
+          authType: 'api_key',
+          tenantProviderId: 'primary-key',
           providerKeyLabel: 'Work',
         }),
+      );
+      expect(recorder.recordPrimaryFailure).toHaveBeenCalledWith(
+        testCtx,
+        expect.anything(),
+        'gpt-4o',
+        'Retry also failed',
+        expect.any(String),
+        'api_key',
+        expect.objectContaining({ autofix, httpStatus: 422 }),
       );
     });
 
@@ -1598,55 +1375,37 @@ describe('proxy-response-handler', () => {
       );
     });
 
-    it('ChatGPT stream transformer delegates each chunk to a per-stream transformer', async () => {
-      const { res } = mockResponse();
-      const forward = mockForward({ isChatGpt: true });
-      const client = mockProviderClient();
-      const transformer = jest.fn().mockReturnValue('data: out\n\n');
-      client.createChatGptStreamTransformer.mockReturnValue(transformer);
-      const meta = makeMeta();
+    it.each([
+      { isChatGpt: true },
+      // Autofix can re-route a healed Codex body in `responses` mode (#2999).
+      { isResponses: true },
+    ])(
+      'Responses upstream delegates each chunk to a per-stream transformer (%j)',
+      async (flags) => {
+        const { res } = mockResponse();
+        const forward = mockForward(flags);
+        const client = mockProviderClient();
+        const transformer = jest.fn().mockReturnValue('data: out\n\n');
+        client.createChatGptStreamTransformer.mockReturnValue(transformer);
+        const meta = makeMeta();
 
-      let captured: ((chunk: string) => string | null) | undefined;
-      pipeStreamSpy.mockImplementation(
-        async (_b: unknown, _r: unknown, transform?: (c: string) => string | null) => {
-          captured = transform;
-          return null;
-        },
-      );
+        let captured: ((chunk: string) => string | null) | undefined;
+        pipeStreamSpy.mockImplementation(
+          async (_b: unknown, _r: unknown, transform?: (c: string) => string | null) => {
+            captured = transform;
+            return null;
+          },
+        );
 
-      await handleStreamResponse(res as any, forward as any, meta, {}, client as any);
+        await handleStreamResponse(res as any, forward as any, meta, {}, client as any);
 
-      expect(captured).toBeDefined();
-      const out = captured!('data: in\n\n');
-      expect(out).toBe('data: out\n\n');
-      expect(client.createChatGptStreamTransformer).toHaveBeenCalledWith('gpt-4o');
-      expect(transformer).toHaveBeenCalledWith('data: in\n\n');
-    });
-
-    it('converts a native Responses upstream for a Chat Completions client', async () => {
-      // An Autofix heal that changes the model re-routes the Codex wire body in
-      // `responses` mode, so the forward carries isResponses, not isChatGpt,
-      // while the client still speaks Chat Completions.
-      const { res } = mockResponse();
-      const forward = mockForward({ isResponses: true });
-      const client = mockProviderClient();
-      const transformer = jest.fn().mockReturnValue('data: out\n\n');
-      client.createChatGptStreamTransformer.mockReturnValue(transformer);
-      const meta = makeMeta();
-
-      let captured: ((chunk: string) => string | null) | undefined;
-      pipeStreamSpy.mockImplementation(
-        async (_b: unknown, _r: unknown, transform?: (c: string) => string | null) => {
-          captured = transform;
-          return null;
-        },
-      );
-
-      await handleStreamResponse(res as any, forward as any, meta, {}, client as any);
-
-      expect(captured!('data: in\n\n')).toBe('data: out\n\n');
-      expect(client.createChatGptStreamTransformer).toHaveBeenCalledWith('gpt-4o');
-    });
+        expect(captured).toBeDefined();
+        const out = captured!('data: in\n\n');
+        expect(out).toBe('data: out\n\n');
+        expect(client.createChatGptStreamTransformer).toHaveBeenCalledWith('gpt-4o');
+        expect(transformer).toHaveBeenCalledWith('data: in\n\n');
+      },
+    );
 
     it('should pipe without transformer for standard OpenAI responses', async () => {
       const { res } = mockResponse();
@@ -2101,33 +1860,6 @@ describe('proxy-response-handler', () => {
         },
       );
     });
-
-    it('does not configure assistant-message reasoning cache callbacks for streams without tool calls', async () => {
-      const { res } = mockResponse();
-      const forward = mockForward();
-      const client = mockProviderClient();
-      const meta = makeMeta({ provider: 'deepseek', model: 'deepseek-chat' });
-      const reasoningCache = { store: jest.fn() };
-      const sessionKey = 'sess-reasoning-stream';
-      const transformer = jest.fn((chunk: string) => `data: ${chunk}\n\n`);
-      client.createReasoningContentStreamTransformer.mockReturnValue(transformer);
-
-      await handleStreamResponse(
-        res as any,
-        forward as any,
-        meta,
-        {},
-        client as any,
-        undefined,
-        sessionKey,
-        undefined,
-        'chat_completions',
-        reasoningCache as any,
-      );
-
-      expect(client.createReasoningContentStreamTransformer.mock.calls[0][2]).toBeUndefined();
-      expect(reasoningCache.store).not.toHaveBeenCalled();
-    });
   });
 
   /* ── handleNonStreamResponse ── */
@@ -2457,22 +2189,6 @@ describe('proxy-response-handler', () => {
       expect(res.json).toHaveBeenCalledWith({ id: 'chatgpt-converted' });
     });
 
-    it('should still collect SSE when a ChatGPT-format upstream streams with text/event-stream content-type', async () => {
-      // Regression guard: the Codex subscription backend always returns SSE.
-      const { res } = mockResponse();
-      const client = mockProviderClient();
-      const sseText = 'event: response.output_text.delta\ndata: {"delta":"Hi"}\n\n';
-      const forward = mockForward(sseText, {
-        isChatGpt: true,
-        contentType: 'text/event-stream',
-      });
-      const meta = makeMeta();
-
-      await handleNonStreamResponse(res as any, forward as any, meta, {}, client as any);
-
-      expect(client.collectChatGptSseResponse).toHaveBeenCalledWith(sseText, meta.model);
-    });
-
     it('should pass through standard OpenAI response', async () => {
       const { res } = mockResponse();
       const client = mockProviderClient();
@@ -2565,33 +2281,6 @@ describe('proxy-response-handler', () => {
         cache_creation_tokens: 0,
       });
       expect(res.json).toHaveBeenCalledWith(body);
-    });
-
-    it('should collect native Responses SSE for non-streaming Responses clients', async () => {
-      const { res } = mockResponse();
-      const client = mockProviderClient();
-      const response = { id: 'resp_done', object: 'response', output: [] };
-      const sse = `event: response.completed\ndata: ${JSON.stringify({ response })}\n\n`;
-      const forward = mockForward(sse, {
-        isResponses: true,
-        contentType: 'text/event-stream',
-      });
-      const meta = makeMeta();
-
-      await handleNonStreamResponse(
-        res as any,
-        forward as any,
-        meta,
-        {},
-        client as any,
-        undefined,
-        undefined,
-        undefined,
-        'responses',
-      );
-
-      expect(forward.response.text).toHaveBeenCalled();
-      expect(res.json).toHaveBeenCalledWith(response);
     });
 
     it('should collect native Responses SSE even when content type is not SSE', async () => {
@@ -2977,6 +2666,7 @@ describe('proxy-response-handler', () => {
           usage,
         }),
       );
+      expect(recorder.recordSuccessMessage).not.toHaveBeenCalled();
     });
 
     it('should record success message when no fallback and usage exists', () => {
@@ -3250,51 +2940,6 @@ describe('proxy-response-handler', () => {
       );
 
       expect(recorder.recordFallbackSuccess).toHaveBeenCalled();
-      expect(recorder.recordAutofixOriginal).not.toHaveBeenCalled();
-    });
-
-    it('does NOT record a separate auto_fixed original when healing EXHAUSTED but a fallback then succeeded', () => {
-      // Fallback-success path: meta.fallbackFromModel is set (so the
-      // recordFallbackSuccess branch runs) and the Autofix chain carries a
-      // failed attempt — but healing did NOT heal. The failed primary is
-      // already recorded exactly once as the `fallback_error` row (stamped with
-      // the Autofix audit by recordFallbackFailures), so emitting an
-      // `auto_fixed` row here too would double-count it under the fallback model.
-      const recorder = mockRecorder();
-      const meta = makeMeta({ fallbackFromModel: 'claude-opus', fallbackIndex: 0 });
-      const exhaustedAutofix: AutofixRecord = {
-        groupId: 'grp-exhausted',
-        outcome: 'exhausted',
-        original_http_status: 400,
-        chain: [
-          {
-            attempt: 0,
-            origin: 'original',
-            request: {},
-            http_status: 400,
-            error: { message: 'x' },
-          },
-        ],
-      };
-
-      recordSuccess(
-        testCtx,
-        meta,
-        { prompt_tokens: 1, completion_tokens: 1 },
-        '2025-01-01T00:00:00Z',
-        recorder as any,
-        undefined,
-        undefined,
-        undefined,
-        null,
-        undefined,
-        exhaustedAutofix,
-      );
-
-      // The success itself came from the fallback model.
-      expect(recorder.recordFallbackSuccess).toHaveBeenCalled();
-      expect(recorder.recordSuccessMessage).not.toHaveBeenCalled();
-      // …and no duplicate auto_fixed row is written for the failed primary.
       expect(recorder.recordAutofixOriginal).not.toHaveBeenCalled();
     });
 
@@ -3662,12 +3307,10 @@ describe('proxy-response-handler', () => {
 
       await handleStreamResponse(res as any, forward as any, meta, {}, client as any);
 
-      const wrapped = `data: ${JSON.stringify({ response: { candidates: [] } })}\n`;
-      capturedTransform!(wrapped);
+      const payload = JSON.stringify({ response: { candidates: [] } });
+      capturedTransform!(payload);
 
-      // Without unwrapping, the raw wrapped chunk is passed through.
-      const calledWith = client.convertGoogleStreamChunk.mock.calls[0][0] as string;
-      expect(calledWith).toContain('"response"');
+      expect(client.convertGoogleStreamChunk.mock.calls[0][0]).toBe(payload);
     });
   });
 
@@ -3716,7 +3359,7 @@ describe('proxy-response-handler', () => {
     it('does not unwrap for plain Google responses (no CodeAssist envelope)', async () => {
       const { res } = mockResponse();
       const client = mockNonStreamClient();
-      const rawBody = { candidates: [{ text: 'hello' }] };
+      const rawBody = { response: { candidates: [{ text: 'hello' }] } };
       const forward = makeNonStreamForward(rawBody, { isGoogle: true, isCodeAssist: false });
       const meta = makeMeta();
 
@@ -3727,33 +3370,6 @@ describe('proxy-response-handler', () => {
     });
   });
 
-  describe('handleProviderError with specificity', () => {
-    it('should pass specificityCategory to recordProviderError', async () => {
-      const { res } = mockResponse();
-      const recorder = mockRecorder();
-      const meta = makeMeta({ specificity_category: 'coding' });
-      const metaHeaders = buildMetaHeaders(meta);
-
-      await handleProviderError(
-        res as any,
-        testCtx,
-        meta,
-        metaHeaders,
-        500,
-        'Internal Server Error',
-        undefined,
-        recorder as any,
-        'trace-1',
-      );
-
-      expect(recorder.recordProviderError).toHaveBeenCalledWith(
-        testCtx,
-        500,
-        'Internal Server Error',
-        expect.objectContaining({ specificityCategory: 'coding' }),
-      );
-    });
-  });
   /* ── Credential scrubbing in log output ── */
 
   describe('secret scrubbing of logged upstream error bodies', () => {

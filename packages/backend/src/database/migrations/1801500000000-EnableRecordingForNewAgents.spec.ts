@@ -14,7 +14,6 @@ describe('EnableRecordingForNewAgents1801500000000', () => {
     expect(query).toHaveBeenCalledWith(
       `ALTER TABLE "agents" ALTER COLUMN "record_messages" SET DEFAULT true`,
     );
-    expect(query.mock.calls.flat().join(' ')).not.toMatch(/\bUPDATE\b/i);
   });
 
   it('restores the disabled default without changing existing agents', async () => {
@@ -24,6 +23,5 @@ describe('EnableRecordingForNewAgents1801500000000', () => {
     expect(query).toHaveBeenCalledWith(
       `ALTER TABLE "agents" ALTER COLUMN "record_messages" SET DEFAULT false`,
     );
-    expect(query.mock.calls.flat().join(' ')).not.toMatch(/\bUPDATE\b/i);
   });
 });

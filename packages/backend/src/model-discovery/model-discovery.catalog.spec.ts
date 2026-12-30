@@ -33,6 +33,7 @@ function entry(id: string, extra: Partial<CatalogModelEntry> = {}): CatalogModel
     inputPricePerToken: null,
     outputPricePerToken: null,
     firstSeenAt: null,
+    params: null,
     ...extra,
   };
 }

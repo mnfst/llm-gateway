@@ -1,4 +1,4 @@
-import { catalogAdditions, type ConnectionView } from './catalog-model-additions';
+import { catalogAdditions, withCatalogNames, type ConnectionView } from './catalog-model-additions';
 import type { CatalogModelEntry } from './model-catalog.types';
 
 function entry(extra: Partial<CatalogModelEntry> = {}): CatalogModelEntry {
@@ -17,6 +17,7 @@ function entry(extra: Partial<CatalogModelEntry> = {}): CatalogModelEntry {
     inputPricePerToken: 0.000001,
     outputPricePerToken: 0.000002,
     firstSeenAt: null,
+    params: null,
     ...extra,
   };
 }
@@ -122,5 +123,33 @@ describe('catalogAdditions — pay per token', () => {
     });
     expect(out[1]).not.toHaveProperty('contextWindowSource');
     expect(out[1]!.qualityScore).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('withCatalogNames', () => {
+  const names = (
+    models: Array<{ id: string; displayName: string }>,
+    entries: CatalogModelEntry[],
+  ) => withCatalogNames(models, entries).map((m) => m.displayName);
+
+  it('names the models a provider lists by their id, and keeps the names it gives', () => {
+    const entries = [
+      entry({ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }),
+      entry({ id: 'kimi-k3.1-pro', wireId: 'k3.1-pro', name: 'Kimi K3.1 Pro' }),
+      entry({ id: 'unnamed', name: 'unnamed' }),
+    ];
+    const models = [
+      { id: 'claude-sonnet-5-5', displayName: 'claude-sonnet-5-5' },
+      { id: 'k3.1-pro', displayName: '' },
+      { id: 'kimi-k3.1-pro', displayName: 'My Kimi' },
+      { id: 'unnamed', displayName: 'unnamed' },
+    ];
+    expect(names(models, entries)).toEqual([
+      'Claude Sonnet 5.5',
+      'Kimi K3.1 Pro',
+      'My Kimi',
+      'unnamed',
+    ]);
+    expect(names(models, [])).toEqual(models.map((m) => m.displayName));
   });
 });

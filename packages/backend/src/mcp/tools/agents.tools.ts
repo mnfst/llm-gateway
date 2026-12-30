@@ -5,6 +5,7 @@ import { McpOperator, MCP_WRITE_SCOPE } from '../mcp-auth';
 import { McpToolDeps } from '../tool-deps';
 import { ok, result } from '../tool-result';
 import { registerAgentWriteTools } from './agent-write.tools';
+import { runAsDashboardRead } from '../../database/dashboard-capped-pool';
 
 export { TAGS_SCHEMA, TAG_FILTERS_SCHEMA } from './tag-schemas';
 
@@ -45,9 +46,8 @@ export function registerAgentTools(
     async ({ include_playground }) =>
       result(
         (async () => {
-          const agents = await deps.timeseries.getAgentList(
-            operator.tenantId,
-            include_playground === true,
+          const agents = await runAsDashboardRead(() =>
+            deps.timeseries.getAgentList(operator.tenantId, include_playground === true),
           );
           // sparkline is a dashboard-only field — strip it so an agent's context
           // is not filled with 24 numbers it cannot use.

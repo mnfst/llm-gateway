@@ -100,6 +100,16 @@ export class XaiOauthController {
       ? keys.filter((key) => key.label.toLowerCase() === keyLabel.toLowerCase())
       : keys;
 
+    // Revoke only once the disconnect went through: it is refused (409) while a
+    // route still uses the subscription, which must then keep working tokens.
+    const { notifications } = await this.providerService.removeProvider(
+      agent.id,
+      agent.tenant_id,
+      'xai',
+      'subscription',
+      keyLabel,
+    );
+
     for (const key of keysToRevoke) {
       if (!key.apiKey) continue;
       try {
@@ -110,14 +120,6 @@ export class XaiOauthController {
         this.logger.warn('Could not parse xAI OAuth token blob for revocation');
       }
     }
-
-    const { notifications } = await this.providerService.removeProvider(
-      agent.id,
-      agent.tenant_id,
-      'xai',
-      'subscription',
-      keyLabel,
-    );
 
     return { ok: true, notifications };
   }

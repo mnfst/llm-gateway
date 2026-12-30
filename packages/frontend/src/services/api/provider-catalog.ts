@@ -73,7 +73,7 @@ export interface ModelCatalogRefresh extends ModelCatalogStatus {
 
 /**
  * Self-hosted only: check Manifest's catalog for a new version now instead of
- * at the next 15-minute poll. Every cached list is dropped when one applies.
+ * at the next 5-minute poll. Every cached list is dropped when one applies.
  */
 export async function refreshModelCatalog(): Promise<ModelCatalogRefresh> {
   const response = await fetch(`${BASE_URL}/model-catalog/refresh`, {

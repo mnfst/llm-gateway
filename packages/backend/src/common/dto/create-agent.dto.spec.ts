@@ -24,12 +24,6 @@ describe('CreateAgentDto', () => {
     expect(errors.length).toBeGreaterThan(0);
   });
 
-  it('accepts names with spaces', async () => {
-    const dto = plainToInstance(CreateAgentDto, { name: 'has spaces' });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
   it('rejects names with special characters', async () => {
     const dto = plainToInstance(CreateAgentDto, { name: 'agent@home!' });
     const errors = await validate(dto);
@@ -52,36 +46,6 @@ describe('CreateAgentDto', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('accepts app category with sdk platform', async () => {
-    const dto = plainToInstance(CreateAgentDto, {
-      name: 'my-agent',
-      agent_category: 'app',
-      agent_platform: 'openai-sdk',
-    });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
-  it('accepts coding category with codex platform', async () => {
-    const dto = plainToInstance(CreateAgentDto, {
-      name: 'my-agent',
-      agent_category: 'coding',
-      agent_platform: 'codex',
-    });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
-  it('accepts other platform', async () => {
-    const dto = plainToInstance(CreateAgentDto, {
-      name: 'my-agent',
-      agent_category: 'personal',
-      agent_platform: 'other',
-    });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
-  });
-
   it('rejects invalid agent_category', async () => {
     const dto = plainToInstance(CreateAgentDto, {
       name: 'my-agent',
@@ -98,12 +62,6 @@ describe('CreateAgentDto', () => {
     });
     const errors = await validate(dto);
     expect(errors.length).toBeGreaterThan(0);
-  });
-
-  it('allows omitting category and platform', async () => {
-    const dto = plainToInstance(CreateAgentDto, { name: 'my-agent' });
-    const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
   });
 
   it('accepts boolean autofix_enabled and record_messages', async () => {

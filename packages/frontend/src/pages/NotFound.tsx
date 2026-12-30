@@ -5,9 +5,10 @@ import { Show, type Component } from 'solid-js';
 /**
  * The 404 page. `plainLink` renders the way back as a plain `<a>` (a full page
  * load): for the malformed-URL fallback, where the router's `<A>` would throw
- * again on the same path.
+ * again on the same path. `landmark` makes it the page's main landmark, for
+ * when it renders outside the app shell's `<main>`.
  */
-const NotFound: Component<{ plainLink?: boolean }> = (props) => {
+const NotFound: Component<{ plainLink?: boolean; landmark?: boolean }> = (props) => {
   const arrow = () => (
     <svg
       width="16"
@@ -26,7 +27,7 @@ const NotFound: Component<{ plainLink?: boolean }> = (props) => {
   return (
     <>
       <Title>Page Not Found - Manifest</Title>
-      <div class="not-found">
+      <div class="not-found" role={props.landmark ? 'main' : undefined}>
         <span class="not-found__code">404</span>
         <h1 class="not-found__title">Page not found</h1>
         <p class="not-found__text">The page you're looking for doesn't exist or has been moved.</p>

@@ -2,7 +2,7 @@
 
 Thanks for your interest in contributing to Manifest! This guide will help you get up and running.
 
-[![codecov](https://img.shields.io/codecov/c/github/mnfst/llm-gateway?color=brightgreen)](https://codecov.io/gh/mnfst/llm-gateway)
+[![codecov](https://img.shields.io/codecov/c/github/mnfst/manifest?color=brightgreen)](https://codecov.io/gh/mnfst/manifest)
 
 ## Tech Stack
 
@@ -47,8 +47,8 @@ Self-hosting is supported via the [Docker image](https://hub.docker.com/r/manife
 1. Fork and clone the repository:
 
 ```bash
-git clone https://github.com/<your-username>/llm-gateway.git
-cd llm-gateway
+git clone https://github.com/<your-username>/manifest.git
+cd manifest
 npm install
 ```
 
@@ -100,9 +100,9 @@ docker rm -f manifest-postgres   # remove the container
 4. Start the development servers (in separate terminals):
 
 ```bash
-# Backend (must preload dotenv — needs to start separately because nest's
-# CLI watcher doesn't compose with turbo's parallel runner)
-cd packages/backend && NODE_OPTIONS='-r dotenv/config' npx nest start --watch
+# Backend. Preloads dotenv, because auth.instance.ts reads process.env at import time.
+# Only transpiles: run `npx tsc -p tsconfig.e2e.json` for type errors.
+cd packages/backend && npm run start:dev
 
 # Frontend
 npm run dev
@@ -256,7 +256,7 @@ Write clear, concise commit messages that explain **why** the change was made. U
 
 ## Reporting Issues
 
-Found a bug or have a feature request? [Open an issue](https://github.com/mnfst/llm-gateway/issues) with as much detail as possible.
+Found a bug or have a feature request? [Open an issue](https://github.com/mnfst/manifest/issues) with as much detail as possible.
 
 ## Code of Conduct
 

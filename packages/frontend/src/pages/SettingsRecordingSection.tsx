@@ -14,7 +14,6 @@ const SettingsRecordingSection: Component<{ agentName: () => string }> = (props)
   const busy = () => saving() || config.loading || Boolean(config.error);
 
   const toggle = async () => {
-    if (busy()) return;
     const agentName = props.agentName();
     setSaving(true);
     try {

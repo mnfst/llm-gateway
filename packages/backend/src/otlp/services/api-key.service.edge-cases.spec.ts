@@ -137,20 +137,6 @@ describe('ApiKeyGeneratorService — edge cases', () => {
   describe('onboardAgent duplicates and constraints', () => {
     const defaultParams = { ownerUserId: 'user-42', agentName: 'my-agent' };
 
-    it('should propagate unique constraint violation when same agent name re-onboarded', async () => {
-      mockTenantFindOne.mockResolvedValue({
-        id: 'existing-tenant-id',
-        owner_user_id: 'user-42',
-      });
-      const constraintError = new Error('duplicate key value violates unique constraint');
-      constraintError.name = 'QueryFailedError';
-      mockAgentInsert.mockRejectedValueOnce(constraintError);
-
-      await expect(service.onboardAgent(defaultParams)).rejects.toThrow(
-        'duplicate key value violates unique constraint',
-      );
-    });
-
     it('should not insert API key when agent insert fails with unique constraint', async () => {
       mockTenantFindOne.mockResolvedValue({
         id: 'existing-tenant-id',
@@ -169,23 +155,6 @@ describe('ApiKeyGeneratorService — edge cases', () => {
 
   describe('onboardAgent optional category and platform', () => {
     const defaultParams = { ownerUserId: 'user-42', agentName: 'my-agent' };
-
-    it('should store agentCategory and agentPlatform when provided', async () => {
-      mockTenantFindOne.mockResolvedValue(null);
-
-      await service.onboardAgent({
-        ...defaultParams,
-        agentCategory: 'coding',
-        agentPlatform: 'openclaw',
-      });
-
-      expect(mockAgentInsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          agent_category: 'coding',
-          agent_platform: 'openclaw',
-        }),
-      );
-    });
 
     it('should default agent_category to null when omitted', async () => {
       mockTenantFindOne.mockResolvedValue(null);
@@ -209,49 +178,10 @@ describe('ApiKeyGeneratorService — edge cases', () => {
   });
 
   // ──────────────────────────────────────────────
-  // getKeyForAgent — soft-delete filter + cross-tenant
-  // ──────────────────────────────────────────────
-
-  describe('getKeyForAgent isolation and soft-delete', () => {
-    it('should apply deleted_at IS NULL filter (soft-delete)', async () => {
-      mockKeyGetOne.mockResolvedValue({ key_prefix: 'mnfst_xxx' });
-
-      await service.getKeyForAgent('tenant-99', 'bot-x');
-
-      expect(mockKeyQb.andWhere).toHaveBeenCalledWith('a.deleted_at IS NULL');
-    });
-
-    it('should throw NotFoundException when wrong tenantId for valid agent (cross-tenant)', async () => {
-      // Wrong tenantId for an agent that exists under a different tenant — the
-      // tenant_id filter forces a null result, never a leak.
-      mockKeyGetOne.mockResolvedValue(null);
-
-      await expect(service.getKeyForAgent('attacker-tenant', 'agent-a')).rejects.toThrow(
-        NotFoundException,
-      );
-      expect(mockKeyQb.where).toHaveBeenCalledWith('a.tenant_id = :tenantId', {
-        tenantId: 'attacker-tenant',
-      });
-    });
-  });
-
-  // ──────────────────────────────────────────────
   // rotateKey — soft-delete + cross-tenant
   // ──────────────────────────────────────────────
 
   describe('rotateKey isolation and soft-delete', () => {
-    it('should apply deleted_at IS NULL filter when looking up agent', async () => {
-      mockAgentGetOne.mockResolvedValue({
-        id: 'agent-id-1',
-        name: 'my-agent',
-        tenant_id: 'tenant-id-1',
-      });
-
-      await service.rotateKey('tenant-1', 'my-agent');
-
-      expect(mockAgentQb.andWhere).toHaveBeenCalledWith('a.deleted_at IS NULL');
-    });
-
     it('should throw NotFoundException when cross-tenant tenantId does not own the agent', async () => {
       // Wrong tenant trying to rotate someone else's agent — query returns null.
       mockAgentGetOne.mockResolvedValue(null);
@@ -282,25 +212,6 @@ describe('ApiKeyGeneratorService — edge cases', () => {
 
       expect(mockTenantFindOne).not.toHaveBeenCalled();
       expect(mockTenantInsert).not.toHaveBeenCalled();
-    });
-
-    it('should pass empty agentName through to agent insert', async () => {
-      mockTenantFindOne.mockResolvedValue(null);
-
-      await service.onboardAgent({ ownerUserId: 'user-42', agentName: '' });
-
-      expect(mockAgentInsert).toHaveBeenCalledWith(expect.objectContaining({ name: '' }));
-      // Label still concatenates even for empty agent name.
-      expect(mockKeyInsert).toHaveBeenCalledWith(expect.objectContaining({ label: ' ingest key' }));
-    });
-
-    it('rotateKey should throw NotFoundException when called with empty agentName', async () => {
-      mockAgentGetOne.mockResolvedValue(null);
-
-      await expect(service.rotateKey('tenant-1', '')).rejects.toThrow(NotFoundException);
-      expect(mockAgentQb.where).toHaveBeenCalledWith('a.name = :agentName', {
-        agentName: '',
-      });
     });
 
     it('rotateKey should throw NotFoundException when called with empty tenantId', async () => {

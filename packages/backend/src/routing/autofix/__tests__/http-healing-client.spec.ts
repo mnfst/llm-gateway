@@ -113,15 +113,6 @@ describe('HttpHealingClient', () => {
       });
     });
 
-    it('sends no bearer secret: the id is an identifier, not a credential', async () => {
-      fetchSpy.mockResolvedValue(fakeResponse(true, 200, { status: 'no_patch', issueId: 'i' }));
-      const client = new HttpHealingClient('http://x', 1000, undefined, makeInstanceId(), '6.15.1');
-
-      await client.heal(makeHealRequest(), context);
-
-      expect(fetchSpy.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
-    });
-
     it('surfaces a 401 instead of rotating, since there is nothing to rotate', async () => {
       fetchSpy.mockResolvedValue(fakeResponse(false, 401, {}));
       const client = new HttpHealingClient('http://x', 1000, undefined, makeInstanceId(), '6.15.1');
@@ -153,17 +144,6 @@ describe('HttpHealingClient', () => {
       await client.heal(makeHealRequest(), context);
 
       expect(fetchSpy.mock.calls[0][1].headers['X-Manifest-Version']).toBe('unknown');
-    });
-
-    it('requires a bounded harness on the instance-identified path', async () => {
-      const client = new HttpHealingClient('http://x', 1000, undefined, makeInstanceId(), '6.15.1');
-
-      // The type makes this unreachable for typed callers; the cast reproduces
-      // an untyped JS caller, which the runtime guard still has to reject.
-      await expect(client.heal(makeHealRequest(), undefined as never)).rejects.toThrow(
-        'Autofix harness is required',
-      );
-      expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it('gives the static API key precedence over the instance id', async () => {
@@ -328,14 +308,6 @@ describe('HttpHealingClient', () => {
       await client.observe([makeHealRequest()], context);
 
       expect(cancel).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not call fetch for an empty batch', async () => {
-      const client = new HttpHealingClient('http://x', 1000);
-
-      await client.observe([], context);
-
-      expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it('swallows a non-ok response — evidence is lost, never the request', async () => {

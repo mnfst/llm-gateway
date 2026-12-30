@@ -6,7 +6,7 @@ import { toast } from '../services/toast-store.js';
 
 /**
  * Self-hosted only: fetch Manifest's model catalog now rather than at the next
- * 15-minute poll, so a provider or model published minutes ago shows up
+ * 5-minute poll, so a provider or model published minutes ago shows up
  * without restarting the gateway.
  */
 const CatalogUpdateButton: Component<{ onUpdated?: () => void }> = (props) => {
@@ -41,7 +41,7 @@ const CatalogUpdateButton: Component<{ onUpdated?: () => void }> = (props) => {
         class="btn btn--outline btn--sm"
         disabled={busy()}
         onClick={() => void check()}
-        title="Providers and model lists come from Manifest's catalog, checked every 15 minutes."
+        title="Providers and model lists come from Manifest's catalog, checked every 5 minutes."
       >
         {busy() ? 'Checking…' : 'Check for model updates'}
       </button>

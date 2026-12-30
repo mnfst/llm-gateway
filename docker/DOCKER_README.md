@@ -1,23 +1,23 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mnfst/llm-gateway/HEAD/.github/assets/logo-light-new.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/mnfst/llm-gateway/HEAD/.github/assets/logo-dark-new.png" />
-    <img src="https://raw.githubusercontent.com/mnfst/llm-gateway/HEAD/.github/assets/logo-dark-new.png" alt="Manifest Gateway" height="53" title="Manifest Gateway"/>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mnfst/manifest/HEAD/.github/assets/logo-white.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/mnfst/manifest/HEAD/.github/assets/logo-dark.svg" />
+    <img src="https://raw.githubusercontent.com/mnfst/manifest/HEAD/.github/assets/logo-dark.svg" alt="Manifest" height="53" title="Manifest"/>
   </picture>
 </p>
 <p align="center">
   <a href="https://hub.docker.com/r/manifestdotbuild/manifest"><img src="https://img.shields.io/docker/pulls/manifestdotbuild/manifest?color=2496ED&label=docker%20pulls" alt="Docker pulls" /></a>
   &nbsp;
-  <a href="https://github.com/mnfst/llm-gateway/stargazers"><img src="https://img.shields.io/github/stars/mnfst/llm-gateway?style=flat" alt="GitHub stars" /></a>
+  <a href="https://github.com/mnfst/manifest/stargazers"><img src="https://img.shields.io/github/stars/mnfst/manifest?style=flat" alt="GitHub stars" /></a>
   &nbsp;
-  <a href="https://github.com/mnfst/llm-gateway/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mnfst/llm-gateway?color=blue" alt="license" /></a>
+  <a href="https://github.com/mnfst/manifest/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mnfst/manifest?color=blue" alt="license" /></a>
   &nbsp;
   <a href="https://discord.gg/FepAked3W7"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
 
-## What is Manifest Gateway?
+## What is Manifest?
 
-Manifest Gateway is an open-source LLM gateway for agents and apps. It sits between your agents and LLM providers such as OpenAI, Anthropic, Gemini, and local models, covering 700+ models overall, and gives you complete control over routing decisions. Define custom routing rules, set fallbacks when models fail, enable self-healing with Autofix, and track everything from one dashboard.
+Manifest is an open-source LLM gateway for agents and apps. It sits between your agents and LLM providers such as OpenAI, Anthropic, Gemini, and local models, covering 700+ models overall, and gives you complete control over routing decisions. Define custom routing rules, set fallbacks when models fail, enable self-healing with Autofix, and track everything from one dashboard.
 
 - **Custom routing rules**: route by model, header, complexity, or task type
 - **Automatic fallbacks**: if a model fails, the next one picks up instantly
@@ -26,7 +26,7 @@ Manifest Gateway is an open-source LLM gateway for agents and apps. It sits betw
 - **Tags on keys**: tag your keys (`user`, `project`, `client`…) to split spend and cap budgets per tag
 - **Self-hosted**: your requests, your providers, your data — complete privacy
 
-![Manifest LLM Gateway requests log](https://manifest.build/images/screenshots/gateway-requests.webp)
+![Manifest requests log](https://manifest.build/images/screenshots/gateway-requests.webp)
 
 ---
 
@@ -57,7 +57,7 @@ Three paths, ordered from fastest to most hands-on. All three end in the same pl
 One command. The installer downloads the compose file, generates the secrets, and brings up the stack. First boot pulls the app image and Postgres, so give it up to a couple of minutes.
 
 ```bash
-bash <(curl -sSL https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/install.sh)
+bash <(curl -sSL https://raw.githubusercontent.com/mnfst/manifest/main/docker/install.sh)
 ```
 
 <details>
@@ -66,7 +66,7 @@ bash <(curl -sSL https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker
 Download the script:
 
 ```bash
-curl -sSLO https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/install.sh
+curl -sSLO https://raw.githubusercontent.com/mnfst/manifest/main/docker/install.sh
 ```
 
 Review it (optional):
@@ -94,8 +94,8 @@ Same underlying flow as the install script, but you drive it yourself so you can
 1. Download the compose file and the env template into the same directory:
 
 ```bash
-curl -O https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/docker-compose.yml
-curl -O https://raw.githubusercontent.com/mnfst/llm-gateway/main/docker/.env.example
+curl -O https://raw.githubusercontent.com/mnfst/manifest/main/docker/docker-compose.yml
+curl -O https://raw.githubusercontent.com/mnfst/manifest/main/docker/.env.example
 cp .env.example .env
 ```
 
@@ -137,6 +137,8 @@ docker compose down       # keeps data
 docker compose down -v    # deletes everything
 ```
 
+Both containers restart by themselves after a crash or a host reboot, unless you stopped them. Installed before this was added? Upgrading the image keeps your old `docker-compose.yml`: add `restart: unless-stopped` under `manifest:` and under `postgres:`, then run `docker compose up -d`.
+
 ### Option 3: Docker Run (bring your own PostgreSQL)
 
 If you already have PostgreSQL running, replace `user`, `pass`, and `host` with your actual database credentials, then run this in your terminal:
@@ -147,9 +149,11 @@ If you already have PostgreSQL running, replace `user`, `pass`, and `host` with 
 ```bash
 docker run -d \
   -p 2099:2099 \
+  -e PORT=2099 \
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest \
   -e BETTER_AUTH_SECRET=$(openssl rand -hex 32) \
   -e BETTER_AUTH_URL=http://localhost:2099 \
+  -e SHUTDOWN_DRAIN_MS=0 \
   manifestdotbuild/manifest
 ```
 
@@ -163,9 +167,11 @@ $secret = -join ((48..57 + 97..122) | Get-Random -Count 64 | ForEach-Object { [c
 
 docker run -d `
   -p 2099:2099 `
+  -e PORT=2099 `
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest `
   -e BETTER_AUTH_SECRET=$secret `
   -e BETTER_AUTH_URL=http://localhost:2099 `
+  -e SHUTDOWN_DRAIN_MS=0 `
   manifestdotbuild/manifest
 ```
 
@@ -179,9 +185,11 @@ Generate a 64-character hex secret with any tool you trust, then:
 ```cmd
 docker run -d ^
   -p 2099:2099 ^
+  -e PORT=2099 ^
   -e DATABASE_URL=postgresql://user:pass@host:5432/manifest ^
   -e BETTER_AUTH_SECRET=<your-64-char-secret> ^
   -e BETTER_AUTH_URL=http://localhost:2099 ^
+  -e SHUTDOWN_DRAIN_MS=0 ^
   manifestdotbuild/manifest
 ```
 
@@ -217,7 +225,7 @@ explicit choice and falls back to your routing config if it matches nothing.
 
 Errors from Manifest itself carry an `M###` code, a plain-English cause, and a
 link to the matching page under
-[manifest.build/llm-gateway/docs/errors](https://manifest.build/llm-gateway/docs/errors/) — including
+[manifest.build/docs/errors](https://manifest.build/docs/errors/) — including
 `M100` (no provider connected yet) and `M003`/`M005` (bad or unknown key), the
 three you are most likely to hit on a fresh install.
 
@@ -227,7 +235,7 @@ Published images are signed with cosign keyless signing (Sigstore). Verify befor
 
 ```bash
 cosign verify manifestdotbuild/manifest:<version> \
-  --certificate-identity-regexp="^https://github.com/mnfst/llm-gateway/" \
+  --certificate-identity-regexp="^https://github.com/mnfst/(manifest|llm-gateway)/" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 ```
 
@@ -245,11 +253,13 @@ the backend's internal listener, and `BETTER_AUTH_URL` defaults to
 The install script does this for you with `--port 8080`.
 
 **`docker run` installs** have no `.env`, so pass the mapping and the URL
-explicitly. Here the container keeps listening on 2099 and Docker remaps it:
+explicitly. Here the container listens on 2099 and Docker remaps it. Keep
+`PORT=2099`: without it the image listens on 3001.
 
 ```bash
 docker run -d \
   -p 8080:2099 \
+  -e PORT=2099 \
   -e BETTER_AUTH_URL=http://localhost:8080 \
   ...
 ```
@@ -390,12 +400,13 @@ sets this automatically).
 | `BETTER_AUTH_SECRET` | Yes | -- | Session signing secret (min 32 chars) |
 | `MANIFEST_ENCRYPTION_KEY` | Recommended | falls back to `BETTER_AUTH_SECRET` | Separate 32+ char key encrypting stored provider keys and OAuth tokens. The install script generates one; set it before first boot, since introducing it later means re-encrypting what is already stored. |
 | `BETTER_AUTH_URL` | No | `http://localhost:${PORT}` | Public URL. Must match the URL in the browser |
-| `PORT` | No | `2099` | Dashboard port — sets both the published host port and the internal listener |
+| `PORT` | No | `2099` in the bundled compose file, `3001` in the image | Dashboard port. With Compose it sets both the published host port and the internal listener; with `docker run` only the internal listener, so it must match the container side of `-p` |
 | `OLLAMA_HOST` | No | `http://host.docker.internal:11434` | Ollama endpoint for the built-in tile. Override to point at a LAN-hosted Ollama. |
 | `MANIFEST_MODE` | No | auto (Docker → selfhosted) | `selfhosted` or `cloud`. `local` is a legacy alias. Self-hosted mode allows private/http URLs for custom providers. |
 | `MANIFEST_DISABLE_HSTS` | No | unset | Set `1` to silence the boot warning about serving over plain HTTP on a LAN |
 | `THROTTLE_LIMIT` / `THROTTLE_TTL` | No | `100` / `60000` | Rate limit: requests per window, window in ms |
 | `DB_POOL_MAX` / `AUTH_DB_POOL_MAX` | No | `10` / `5` | PostgreSQL pool sizes (app pool, Better Auth pool) |
+| `SHUTDOWN_DRAIN_MS` | No | `0` in the bundled compose file, `10000` in the image | How long to keep accepting new requests after a stop signal, so a load balancer can move traffic to another replica. A single container needs `0`: answers in flight can still finish, until Docker's 10 s stop timeout cuts them. With `10000`, give the container a 30 s stop timeout so answers and their records have time after the drain |
 | `SENTRY_DSN` | No | unset | Opt-in error monitoring. Sentry is not initialised unless set |
 | `MANIFEST_TELEMETRY_DISABLED` | No | `0` | Set `1` to disable anonymous usage telemetry |
 | `TELEMETRY_ENDPOINT` | No | `https://telemetry.manifest.build/v1/report` | Send the usage report to your own collector instead |
@@ -412,26 +423,26 @@ refuses to run under `NODE_ENV=production` regardless of `SEED_DATA`. Use the
 first-run setup wizard to create your admin account.
 
 Full env var reference:
-[manifest.build/llm-gateway/docs/reference/environment-variables](https://manifest.build/llm-gateway/docs/reference/environment-variables/)
+[manifest.build/docs/reference/environment-variables](https://manifest.build/docs/reference/environment-variables/)
 
 ## Privacy and outbound calls
 
 Besides your provider traffic, Manifest makes four outbound calls, each with an off switch:
 
-- **Model catalog**: every 15 minutes, a conditional `GET` of `https://catalog.manifest.build/v1/catalog` (a 304 when nothing changed) so new provider models appear without an upgrade. It sends the Manifest version and, while telemetry is on, the anonymous install id. Set `MODEL_CATALOG_DISABLED=true` to turn it off.
+- **Model catalog**: every 5 minutes, a conditional `GET` of `https://catalog.manifest.build/v1/catalog` (a 304 when nothing changed) so new provider models appear without an upgrade. It sends the Manifest version and, while telemetry is on, the anonymous install id. Set `MODEL_CATALOG_DISABLED=true` to turn it off.
 - **Model deprecation catalogue**: a daily `GET` of `https://manifest.build/models/catalog.json`, with no identifiers. Set `MODEL_DEPRECATIONS_DISABLED=true` to turn it off, or `MODEL_DEPRECATIONS_URL` to read your own mirror.
 - **Anonymous usage report**: every 24h, aggregates only. Set `MANIFEST_TELEMETRY_DISABLED=1` to turn it off.
 - **Autofix**: off by default for every agent. When on, failed requests, with secrets scrubbed, go to `https://autofix.manifest.build`. Set `AUTOFIX_GLOBAL_ENABLED=false` to make no Autofix calls at all.
 
-Details: [manifest.build/llm-gateway/docs/self-hosted#telemetry](https://manifest.build/llm-gateway/docs/self-hosted/#telemetry).
+Details: [manifest.build/docs/self-hosted#telemetry](https://manifest.build/docs/self-hosted/#telemetry).
 
 ## Links
 
-- [GitHub](https://github.com/mnfst/llm-gateway)
+- [GitHub](https://github.com/mnfst/manifest)
 - [Website](https://manifest.build)
-- [Docs](https://manifest.build/llm-gateway/docs/introduction/)
+- [Docs](https://manifest.build/docs/introduction/)
 - [Discord](https://discord.gg/FepAked3W7)
 
 ## License
 
-[MIT](https://github.com/mnfst/llm-gateway/blob/main/LICENSE)
+[MIT](https://github.com/mnfst/manifest/blob/main/LICENSE)

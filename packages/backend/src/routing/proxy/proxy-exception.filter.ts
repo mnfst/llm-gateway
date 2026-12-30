@@ -1,12 +1,20 @@
-import { ExceptionFilter, Catch, ArgumentsHost, HttpException, Injectable } from '@nestjs/common';
+import {
+  ExceptionFilter,
+  Catch,
+  ArgumentsHost,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Request, Response as ExpressResponse } from 'express';
 import { formatManifestError, ManifestErrorCode } from '../../common/errors/error-codes';
 import { MANIFEST_CODE_TO_REASON } from '../../common/errors/manifest-error';
+import { trackPendingWork } from '../../common/utils/pending-work';
 import type { RequestWithManifestErrorContext } from '../../otlp/interfaces/ingestion-context.interface';
 import { ProxyMessageRecorder } from './proxy-message-recorder';
 import { sanitizeRequestHeaders } from './request-headers';
-import { getDashboardUrl, sendFriendlyResponse } from './proxy-friendly-response';
+import { apiModeForPath, getDashboardUrl, sendFriendlyResponse } from './proxy-friendly-response';
 
 /** Guard-thrown messages that should become friendly chat responses. */
 const AUTH_ERROR_CODES: Record<string, ManifestErrorCode> = {
@@ -65,7 +73,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
     if (!ctx) return;
     const body = req.body as Record<string, unknown> | undefined;
     const model = typeof body?.model === 'string' ? body.model : undefined;
-    this.recorder
+    const recorded = this.recorder
       .recordManifestBlockedRequest(ctx, {
         httpStatus: 401,
         errorMessage: content,
@@ -75,6 +83,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
         requestHeaders: sanitizeRequestHeaders(req.headers),
       })
       .catch(() => undefined);
+    void trackPendingWork(recorded);
   }
 
   catch(exception: HttpException, host: ArgumentsHost): void {
@@ -84,6 +93,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
 
     const status = exception.getStatus();
     const message = exception.message;
+    const apiMode = apiModeForPath(req.path);
 
     // Rate limit errors should stay as HTTP 429 so clients can backoff
     if (PASSTHROUGH_STATUSES.has(status)) {
@@ -114,7 +124,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
       const content = formatManifestError('M204', { upgradeUrl });
       const isStream = (req.body as Record<string, unknown>)?.stream === true;
       if (isChatRenderingClient(req)) {
-        sendFriendlyResponse(res, content, isStream);
+        sendFriendlyResponse(res, content, isStream, apiMode);
       } else {
         res.status(402).json({
           error: { message: content, type: 'insufficient_quota', code: 'PLAN_LIMIT_REQUESTS' },
@@ -126,7 +136,10 @@ export class ProxyExceptionFilter implements ExceptionFilter {
     }
 
     const isStream = (req.body as Record<string, unknown>)?.stream === true;
-    const isChatClient = isChatRenderingClient(req);
+    // A 503 (the database could not check the key) is over in a moment, so it
+    // keeps its status for streaming callers too: SDKs retry it by themselves,
+    // while an HTTP 200 would pass for the model's answer.
+    const isChatClient = status !== HttpStatus.SERVICE_UNAVAILABLE && isChatRenderingClient(req);
 
     const errorCode = AUTH_ERROR_CODES[message];
     if (errorCode) {
@@ -138,11 +151,9 @@ export class ProxyExceptionFilter implements ExceptionFilter {
           : `${friendly}\n\nDashboard: ${dashboardUrl}`;
       if (errorCode === 'M004') this.recordExpiredKey(req, content);
       if (isChatClient) {
-        sendFriendlyResponse(res, content, isStream);
+        sendFriendlyResponse(res, content, isStream, apiMode);
       } else {
-        // Real status — auth errors get 401, validation errors keep their status.
-        const realStatus = status === 400 ? 400 : 401;
-        res.status(realStatus).json({
+        res.status(401).json({
           error: { message: content, type: 'auth_error', code: 'manifest_auth' },
         });
       }
@@ -151,7 +162,7 @@ export class ProxyExceptionFilter implements ExceptionFilter {
 
     if (isChatClient) {
       const content = status >= 500 ? formatManifestError('M500') : message;
-      sendFriendlyResponse(res, content, isStream);
+      sendFriendlyResponse(res, content, isStream, apiMode);
       return;
     }
 

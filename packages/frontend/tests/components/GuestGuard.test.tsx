@@ -8,7 +8,6 @@ const mockLocationAssign = vi.fn();
 let mockSessionData: any = { data: null, isPending: false };
 let mockSearchParams: Record<string, string | string[]> = {};
 let mockLocation = { search: '' };
-let setMockSession: ((v: any) => void) | undefined;
 
 vi.mock('@solidjs/router', () => ({
   useNavigate: () => mockNavigate,
@@ -209,7 +208,6 @@ describe('GuestGuard', () => {
       data: null,
       isPending: false,
     });
-    setMockSession = setSession;
 
     // Override the mock to use reactive signal for this test
     const origMock = vi.mocked(await import('../../src/services/auth-client.js'));

@@ -40,7 +40,7 @@ describe('CLI page', () => {
 
   it('shows the npm install for the published package', () => {
     const { container } = render(() => <Cli />);
-    expect(container.textContent).toContain('npm install -g mnfst-gateway-cli');
+    expect(container.textContent).toContain('npm install -g manifest');
   });
 
   it('shows a bare login on cloud', async () => {
@@ -82,14 +82,8 @@ describe('CLI page', () => {
 
   it('links to the command reference', () => {
     const { container } = render(() => <Cli />);
-    const link = container.querySelector('a[href="https://manifest.build/llm-gateway/docs/cli/"]');
+    const link = container.querySelector('a[href="https://manifest.build/docs/cli/"]');
     expect(link).not.toBeNull();
     expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
-  });
-
-  it('does not mention Vibe', () => {
-    const { container, queryByRole } = render(() => <Cli />);
-    expect(container.textContent).not.toContain('Vibe');
-    expect(queryByRole('link', { name: 'MCP setup' })).toBeNull();
   });
 });

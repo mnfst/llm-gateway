@@ -74,10 +74,6 @@ describe('chatgpt-helpers converters', () => {
       expect(result).toHaveLength(1);
       expect(result[0].call_id).toBe('call_1');
     });
-
-    it('should return empty array for empty input', () => {
-      expect(convertAssistantToolCalls([])).toEqual([]);
-    });
   });
 
   describe('convertTools', () => {
@@ -107,7 +103,7 @@ describe('chatgpt-helpers converters', () => {
 
     it('should convert a function tool with only name', () => {
       const result = convertTools([{ type: 'function', function: { name: 'my_fn' } }]);
-      expect(result).toEqual([{ type: 'function', name: 'my_fn' }]);
+      expect(result).toEqual([{ type: 'function', name: 'my_fn', strict: false }]);
     });
 
     it('should pass through non-function type tools unchanged', () => {
@@ -128,8 +124,16 @@ describe('chatgpt-helpers converters', () => {
       expect(result).toEqual([{ type: 'function', name: 'fn', strict: false }]);
     });
 
-    it('should handle empty tools array', () => {
-      expect(convertTools([])).toEqual([]);
+    it('should keep the Chat Completions non-strict default when strict is absent or null', () => {
+      const parameters = { type: 'object', properties: { city: { type: 'string' } } };
+      const result = convertTools([
+        { type: 'function', function: { name: 'a', parameters } },
+        { type: 'function', function: { name: 'b', strict: null } },
+      ]);
+      expect(result).toEqual([
+        { type: 'function', name: 'a', parameters, strict: false },
+        { type: 'function', name: 'b', strict: false },
+      ]);
     });
 
     it('should convert multiple tools mixing function and non-function types', () => {
@@ -139,7 +143,12 @@ describe('chatgpt-helpers converters', () => {
       ]);
 
       expect(result).toHaveLength(2);
-      expect(result[0]).toEqual({ type: 'function', name: 'fn1', description: 'Desc' });
+      expect(result[0]).toEqual({
+        type: 'function',
+        name: 'fn1',
+        description: 'Desc',
+        strict: false,
+      });
       expect(result[1]).toEqual({ type: 'web_search' });
     });
   });
@@ -186,7 +195,7 @@ describe('chatgpt-helpers converters', () => {
         'user',
       ) as Record<string, unknown>[];
 
-      expect(result[0].type).toBe('input_text');
+      expect(result[0]).toEqual({ type: 'input_text', text: 'Hello' });
       expect(result[1]).toEqual({
         type: 'input_image',
         image_url: 'http://example.com',

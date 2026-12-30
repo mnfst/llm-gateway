@@ -253,6 +253,22 @@ function toChatToolChoice(choice: unknown): unknown {
   return undefined;
 }
 
+function toChatResponseFormat(outputConfig: unknown): JsonRecord | undefined {
+  if (!isRecord(outputConfig) || !isRecord(outputConfig.format)) return undefined;
+  const format = outputConfig.format;
+  if (format.type !== 'json_schema' || !isRecord(format.schema)) return undefined;
+
+  const jsonSchema: JsonRecord = {
+    name: typeof format.name === 'string' && format.name ? format.name : 'response',
+    schema: format.schema,
+  };
+  if (format.strict !== undefined) jsonSchema.strict = format.strict;
+  if (typeof format.description === 'string' && format.description) {
+    jsonSchema.description = format.description;
+  }
+  return { type: 'json_schema', json_schema: jsonSchema };
+}
+
 /** Anthropic Messages request → chat_completions request (used for routing/forwarding). */
 export function messagesToChatCompletionsRequest(body: JsonRecord): JsonRecord {
   const messages: OpenAIMessage[] = [];
@@ -296,6 +312,9 @@ export function messagesToChatCompletionsRequest(body: JsonRecord): JsonRecord {
   // in provider-client).
   if (body.thinking !== undefined) chatBody.thinking = body.thinking;
   if (body.top_k !== undefined) chatBody.top_k = body.top_k;
+
+  const responseFormat = toChatResponseFormat(body.output_config);
+  if (responseFormat) chatBody.response_format = responseFormat;
 
   if (Array.isArray(body.tools)) chatBody.tools = toChatTools(body.tools);
   const toolChoice = toChatToolChoice(body.tool_choice);
@@ -407,6 +426,17 @@ function classifyToolArgs(fragment: string): ToolArgsKind {
   return 'pending';
 }
 
+/**
+ * Reasoning trace on an OpenAI-compatible message or stream delta. DeepSeek
+ * names it `reasoning_content`; Ollama and OpenRouter name it `reasoning`.
+ */
+function reasoningText(record: JsonRecord): string {
+  if (typeof record.reasoning_content === 'string' && record.reasoning_content) {
+    return record.reasoning_content;
+  }
+  return typeof record.reasoning === 'string' ? record.reasoning : '';
+}
+
 function isJsonObjectText(text: string): boolean {
   try {
     return isRecord(JSON.parse(text));
@@ -423,11 +453,13 @@ export function chatCompletionsResponseToMessages(body: JsonRecord, model: strin
 
   const content: JsonRecord[] = [];
 
-  // DeepSeek-style reasoning_content surfaced as Anthropic `thinking` blocks.
-  // Anthropic clients can echo these back on subsequent turns to satisfy
-  // providers (DeepSeek, etc.) that require the reasoning trace.
-  if (typeof message.reasoning_content === 'string' && message.reasoning_content) {
-    content.push({ type: 'thinking', thinking: message.reasoning_content });
+  // DeepSeek-style reasoning_content (or Ollama/OpenRouter `reasoning`)
+  // surfaced as Anthropic `thinking` blocks. Anthropic clients can echo these
+  // back on subsequent turns to satisfy providers (DeepSeek, etc.) that
+  // require the reasoning trace.
+  const reasoning = reasoningText(message);
+  if (reasoning) {
+    content.push({ type: 'thinking', thinking: reasoning });
   }
 
   const text =
@@ -576,7 +608,8 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
     const delta = isRecord(choice.delta) ? choice.delta : {};
 
     // DeepSeek (and other thinking-mode providers) stream reasoning as
-    // `delta.reasoning_content` separately from `delta.content`. Surface it as
+    // `delta.reasoning_content` (Ollama/OpenRouter: `delta.reasoning`)
+    // separately from `delta.content`. Surface it as
     // an Anthropic `thinking` content block so clients can echo it back on the
     // next turn — the upstream rejects follow-ups that don't return the trace.
     // Reasoning can also arrive *after* text or a tool_use has already started
@@ -589,7 +622,8 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
     // like `thinking → tool_use → thinking` would produce a stream we can't
     // safely replay. Keeping the tool_use block contiguous is the more
     // defensible tradeoff than surfacing a fragment that breaks replay.
-    if (typeof delta.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
+    const reasoningDelta = reasoningText(delta);
+    if (reasoningDelta) {
       if (!hasOpenToolCall(state)) {
         closeTextBlock(state, events);
         if (!state.thinkingOpened) {
@@ -607,7 +641,7 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
           formatMessagesEvent('content_block_delta', {
             type: 'content_block_delta',
             index: state.thinkingIndex,
-            delta: { type: 'thinking_delta', thinking: delta.reasoning_content },
+            delta: { type: 'thinking_delta', thinking: reasoningDelta },
           }),
         );
       }
@@ -800,7 +834,7 @@ function buildMessageStartEvent(state: StreamState, data: JsonRecord): string {
   });
 }
 
-const ANTHROPIC_ERROR_TYPE_BY_STATUS: Record<number, string> = {
+export const ANTHROPIC_ERROR_TYPE_BY_STATUS: Record<number, string> = {
   400: 'invalid_request_error',
   401: 'authentication_error',
   403: 'permission_error',

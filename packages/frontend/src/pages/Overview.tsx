@@ -17,11 +17,14 @@ import { AGENT_COLORS } from '../components/MultiAgentTokenChart.jsx';
 import CostByModelTable from '../components/CostByModelTable.jsx';
 import ErrorState from '../components/ErrorState.jsx';
 import MessageTable from '../components/MessageTable.jsx';
+import { LayoutBar, PageGrid, PageOptionsMenu } from '../components/PageLayoutControls.jsx';
+import { createPageLayout } from '../services/page-layout.js';
 import OverviewSkeleton from '../components/OverviewSkeleton.jsx';
 import Select from '../components/Select.jsx';
 import KeyReadyModal from '../components/KeyReadyModal.jsx';
 import { type MessageRow } from '../components/message-table-types.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { agentPlatform } from '../services/agent-platform-store.js';
 import { PROVIDERS } from '../services/providers.js';
 import { getOverview, getOverviewDetails } from '../services/api.js';
@@ -72,20 +75,10 @@ interface OverviewData {
     tokens_today: {
       value: number;
       trend_pct: number;
-      sub_values?: { input: number; output: number };
     };
     cost_today: { value: number; trend_pct: number };
     messages: { value: number; trend_pct: number };
-    services_hit: { total: number; healthy: number; issues: number };
   };
-  request_reliability: {
-    total: number;
-    successful: number;
-    success_rate: number;
-    attempt_success_rate: number;
-    manifest_lift_pct: number;
-    recovered: number;
-  } | null;
   token_usage: Array<{
     hour?: string;
     date?: string;
@@ -115,10 +108,7 @@ interface OverviewData {
   has_providers?: boolean;
 }
 
-type OverviewDetails = Pick<
-  OverviewData,
-  'cost_by_model' | 'recent_activity' | 'request_reliability' | 'active_skills'
->;
+type OverviewDetails = Pick<OverviewData, 'cost_by_model' | 'recent_activity'>;
 
 type PivotedTimeseries = {
   agents: string[];
@@ -203,7 +193,7 @@ const Overview: Component = () => {
     filters: filtersKey(),
   }));
   const guard = createTagFilterGuard(() => tagFilterState().error, overviewScope);
-  const [overviewResult, { refetch }] = createResource(
+  const [overviewResult, { refetch }] = createSafeResource(
     ...guard.args(
       () => ({ scope: overviewScope(), _ping: analyticsPing() }),
       async (p) => ({
@@ -218,7 +208,7 @@ const Overview: Component = () => {
     ),
   );
   const data = () => overviewResult()?.data;
-  const [overviewDetailsResult] = createResource(
+  const [overviewDetailsResult] = createSafeResource(
     () => {
       const result = overviewResult();
       if (!result || result.scope !== overviewScope()) return false;
@@ -305,13 +295,13 @@ const Overview: Component = () => {
     filters: filtersKey(),
     _ping: analyticsPing(),
   });
-  const [providerTokenTs] = createResource(
+  const [providerTokenTs] = createSafeResource(
     ...guard.args(
       () => (tokenChartRequested() ? tsKey() : false),
       (p) => getPerProviderTimeseries(p.agent, p.range, tagFilters()) as Promise<PivotedTimeseries>,
     ),
   );
-  const [providerMessageTs] = createResource(
+  const [providerMessageTs] = createSafeResource(
     ...guard.args(
       () => tsKey(),
       (p) =>
@@ -322,7 +312,7 @@ const Overview: Component = () => {
         ) as Promise<PivotedTimeseries>,
     ),
   );
-  const [providerCostTs] = createResource(
+  const [providerCostTs] = createSafeResource(
     ...guard.args(
       () => (costChartRequested() ? tsKey() : false),
       (p) =>
@@ -336,7 +326,7 @@ const Overview: Component = () => {
     agent: decodeURIComponent(params.agentName),
     filters: filtersKey(),
   }));
-  const [autofixStatsResult] = createResource(
+  const [autofixStatsResult] = createSafeResource(
     ...guard.args(
       () => ({ scope: autofixScope(), _ping: analyticsPing() }),
       async (p) => ({
@@ -352,7 +342,7 @@ const Overview: Component = () => {
   // Disposition timeseries: the Requests chart's ONLY view on this page (an
   // agent is the key, and a request may touch several providers, so no
   // other grouping is meaningful) + the Healed requests tab subset.
-  const [statusTimeseries] = createResource(
+  const [statusTimeseries] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveRange(),
@@ -363,7 +353,7 @@ const Overview: Component = () => {
       (p) => getAutofixTimeseries(p.range, 'disposition', p.agent, false, tagFilters()),
     ),
   );
-  const [modelReliability] = createResource(
+  const [modelReliability] = createSafeResource(
     ...guard.args(
       () => ({
         range: effectiveRange(),
@@ -462,6 +452,9 @@ const Overview: Component = () => {
   const providerDisplayName = (provId: string): string =>
     PROVIDERS.find((p) => p.id === provId)?.name ?? provId;
 
+  // One layout for the Overview of every key of the account.
+  const layout = createPageLayout('key_overview');
+
   return (
     <div class="container--lg">
       <Title>
@@ -490,6 +483,10 @@ const Overview: Component = () => {
               }}
               options={agentRangeOptions()}
             />
+          </Show>
+          {/* Only beside a dashboard with activity: a key still being set up sees no layout option. */}
+          <Show when={showDashboard() && data()?.has_data !== false}>
+            <PageOptionsMenu layout={layout} />
           </Show>
         </div>
       </div>
@@ -568,105 +565,128 @@ const Overview: Component = () => {
                       </p>
                     </div>
                   </Show>
-                  <AutofixKpiCards
-                    stats={currentAutofixStats()}
-                    agentName={decodeURIComponent(params.agentName)}
-                    range={effectiveRange()}
-                    filterQuery={tagFilterQuery(tagFilters())}
-                  />
-                  {(() => {
-                    return (
-                      <UnifiedChartCard
-                        activeTab={activeView()}
-                        onTabChange={setActiveView}
-                        requestsValue={d().summary?.messages?.value ?? 0}
-                        requestsTrendPct={d().summary?.messages?.trend_pct ?? 0}
-                        selfHealedValue={
-                          (currentAutofixStats()?.autofix_saves.value ?? 0) +
-                          (currentAutofixStats()?.fallback_saves?.value ?? 0)
-                        }
-                        selfHealedTrendPct={(() => {
-                          const s = currentAutofixStats();
-                          if (!s) return 0;
-                          const cur = s.autofix_saves.value + (s.fallback_saves?.value ?? 0);
-                          const prev = s.autofix_saves.previous + (s.fallback_saves?.previous ?? 0);
-                          if (prev === 0) return 0;
-                          return Math.max(
-                            -999,
-                            Math.min(999, Math.round(((cur - prev) / prev) * 100)),
-                          );
-                        })()}
-                        selfHealedTimeseries={selfHealedTs()}
-                        costValue={d().summary?.cost_today?.value ?? 0}
-                        costTrendPct={d().summary?.cost_today?.trend_pct ?? 0}
-                        costInfoTooltip="Actual API key costs only. Subscription usage is not included."
-                        tokensValue={d().summary?.tokens_today?.value ?? 0}
-                        tokensTrendPct={d().summary?.tokens_today?.trend_pct ?? 0}
-                        range={effectiveRange()}
-                        requestStatusTimeseries={statusTimeseries()}
-                        agentTimeseries={filteredTokenTs() ?? undefined}
-                        agentCostTimeseries={filteredCostTs() ?? undefined}
-                        colorMap={providerColorMap()}
-                        seriesFilters={
-                          <Show when={activeView() !== 'requests' && allProviders().length > 1}>
-                            <FilterSelect
-                              noun="providers"
-                              items={allProviders()}
-                              selected={effectiveSelected()}
-                              colorMap={providerColorMap()}
-                              displayName={providerDisplayName}
-                              onToggle={toggleProvider}
-                              onSelectAll={() => setAllProviders(true)}
-                              onUnselectAll={() => setAllProviders(false)}
-                            />
-                          </Show>
-                        }
-                      />
-                    );
-                  })()}
-
-                  {/* "Error classes by frequency" stays unmounted until the
-                      backend has real error_class data (preservation spec). */}
-
-                  {/* Recent Requests */}
-                  <div class="panel">
-                    <div
-                      class="panel__title"
-                      style="display: flex; justify-content: space-between; align-items: center;"
-                    >
-                      Recent Requests
-                      <A
-                        href={`/keys/${params.agentName}/requests?range=${effectiveRange()}${tagFilterQuery(tagFilters())}`}
-                        class="view-more-link"
-                      >
-                        View more
-                      </A>
-                    </div>
-                    <MessageTable
-                      items={
-                        overviewDetails()?.recent_activity?.slice(0, 5) ??
-                        d().recent_activity?.slice(0, 5) ??
-                        []
-                      }
-                      columns={columns()}
-                      agentName={params.agentName}
-                      customProviderName={() => undefined}
-                      // No inline accordion here: a click lands on the Requests
-                      // page with the request opened in the side panel.
-                      // (`expandable` keeps the rows clickable; `onRowSelect`
-                      // switches them to drawer mode, which we point at the
-                      // Requests page.)
-                      expandable
-                      onRowSelect={(id) =>
-                        navigate(`/keys/${params.agentName}/requests?request=${id}`)
-                      }
-                    />
-                  </div>
-
-                  <CostByModelTable
-                    rows={overviewDetails()?.cost_by_model ?? d().cost_by_model ?? []}
-                    reliability={modelReliability()}
-                    doctorAvailable
+                  <LayoutBar layout={layout} />
+                  <PageGrid
+                    layout={layout}
+                    blocks={{
+                      stats: () => (
+                        <AutofixKpiCards
+                          stats={currentAutofixStats()}
+                          agentName={decodeURIComponent(params.agentName)}
+                          range={effectiveRange()}
+                          filterQuery={tagFilterQuery(tagFilters())}
+                        />
+                      ),
+                      chart: () => (
+                        <>
+                          {(() => {
+                            return (
+                              <UnifiedChartCard
+                                activeTab={activeView()}
+                                onTabChange={setActiveView}
+                                requestsValue={d().summary?.messages?.value ?? 0}
+                                requestsTrendPct={d().summary?.messages?.trend_pct ?? 0}
+                                selfHealedValue={
+                                  (currentAutofixStats()?.autofix_saves.value ?? 0) +
+                                  (currentAutofixStats()?.fallback_saves?.value ?? 0)
+                                }
+                                selfHealedTrendPct={(() => {
+                                  const s = currentAutofixStats();
+                                  if (!s) return 0;
+                                  const cur =
+                                    s.autofix_saves.value + (s.fallback_saves?.value ?? 0);
+                                  const prev =
+                                    s.autofix_saves.previous + (s.fallback_saves?.previous ?? 0);
+                                  if (prev === 0) return 0;
+                                  return Math.max(
+                                    -999,
+                                    Math.min(999, Math.round(((cur - prev) / prev) * 100)),
+                                  );
+                                })()}
+                                selfHealedTimeseries={selfHealedTs()}
+                                costValue={d().summary?.cost_today?.value ?? 0}
+                                costTrendPct={d().summary?.cost_today?.trend_pct ?? 0}
+                                costInfoTooltip="Actual API key costs only. Subscription usage is not included."
+                                tokensValue={d().summary?.tokens_today?.value ?? 0}
+                                tokensTrendPct={d().summary?.tokens_today?.trend_pct ?? 0}
+                                range={effectiveRange()}
+                                requestStatusTimeseries={statusTimeseries()}
+                                agentTimeseries={filteredTokenTs() ?? undefined}
+                                agentCostTimeseries={filteredCostTs() ?? undefined}
+                                colorMap={providerColorMap()}
+                                loadError={
+                                  activeView() === 'tokens'
+                                    ? providerTokenTs.error
+                                    : activeView() === 'cost'
+                                      ? providerCostTs.error
+                                      : statusTimeseries.error
+                                }
+                                seriesFilters={
+                                  <Show
+                                    when={activeView() !== 'requests' && allProviders().length > 1}
+                                  >
+                                    <FilterSelect
+                                      noun="providers"
+                                      items={allProviders()}
+                                      selected={effectiveSelected()}
+                                      colorMap={providerColorMap()}
+                                      displayName={providerDisplayName}
+                                      onToggle={toggleProvider}
+                                      onSelectAll={() => setAllProviders(true)}
+                                      onUnselectAll={() => setAllProviders(false)}
+                                    />
+                                  </Show>
+                                }
+                              />
+                            );
+                          })()}
+                        </>
+                      ),
+                      /* "Error classes by frequency" stays unmounted until the
+                            backend has real error_class data (preservation spec). */
+                      recent_requests: () => (
+                        <div class="panel">
+                          <div
+                            class="panel__title"
+                            style="display: flex; justify-content: space-between; align-items: center;"
+                          >
+                            Recent Requests
+                            <A
+                              href={`/keys/${params.agentName}/requests?range=${effectiveRange()}${tagFilterQuery(tagFilters())}`}
+                              class="view-more-link"
+                            >
+                              View more
+                            </A>
+                          </div>
+                          <MessageTable
+                            items={
+                              overviewDetails()?.recent_activity?.slice(0, 5) ??
+                              d().recent_activity?.slice(0, 5) ??
+                              []
+                            }
+                            columns={columns()}
+                            agentName={params.agentName}
+                            customProviderName={() => undefined}
+                            // No inline accordion here: a click lands on the Requests
+                            // page with the request opened in the side panel.
+                            // (`expandable` keeps the rows clickable; `onRowSelect`
+                            // switches them to drawer mode, which we point at the
+                            // Requests page.)
+                            expandable
+                            onRowSelect={(id) =>
+                              navigate(`/keys/${params.agentName}/requests?request=${id}`)
+                            }
+                          />
+                        </div>
+                      ),
+                      model_usage: () => (
+                        <CostByModelTable
+                          rows={overviewDetails()?.cost_by_model ?? d().cost_by_model ?? []}
+                          reliability={modelReliability()}
+                          doctorAvailable
+                        />
+                      ),
+                    }}
                   />
                 </>
               );

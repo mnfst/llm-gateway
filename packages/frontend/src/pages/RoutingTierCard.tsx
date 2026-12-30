@@ -1,5 +1,5 @@
 import { createSignal, Show, type Component } from 'solid-js';
-import { PROVIDERS } from '../services/providers.js';
+import { DEFAULT_STAGE, PROVIDERS } from '../services/providers.js';
 import type { StageDef } from '../services/providers.js';
 import { getModelLabel } from '../services/provider-utils.js';
 import { providerIcon, customProviderLogo } from '../components/ProviderIcon.js';
@@ -10,13 +10,17 @@ import {
   inferProviderFromModel,
   usedKeyLabelsForModelInTier,
 } from '../services/routing-utils.js';
+import { effectiveTierRoute } from '../services/effective-tier-route.js';
 import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import FallbackList from '../components/FallbackList.js';
+import RoutingNoDefaultModel from '../components/RoutingNoDefaultModel.jsx';
 import ModelParamsAffordance from '../components/ModelParamsAffordance.jsx';
 import RouteKeyChip from '../components/RouteKeyChip.js';
 import ModelDeprecationTag from '../components/ModelDeprecationTag.jsx';
+import { PencilIcon } from '../components/icons.jsx';
 import { setFallbacks as setFallbacksApi } from '../services/api.js';
 import { toast } from '../services/toast-store.js';
+import { modelNameTitle } from '../services/model-name-title.js';
 import { modelParamsScopeForTier } from 'manifest-shared';
 import type {
   TierAssignment,
@@ -133,7 +137,7 @@ export interface RoutingTierCardProps {
 
 const effectiveRoute = (
   t: TierAssignment,
-): { provider: string; authType: AuthType; model: string } | null => t.override_route;
+): { provider: string; authType: AuthType; model: string } | null => effectiveTierRoute(t);
 
 const effectiveModel = (t: TierAssignment): string | null => effectiveRoute(t)?.model ?? null;
 
@@ -144,9 +148,12 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
   };
   const manualProviderId = () => {
     const t = props.tier();
-    return t?.override_route?.provider;
+    return t ? effectiveRoute(t)?.provider : undefined;
   };
   const isManual = () => props.tier()?.override_route != null;
+  // The Default card explains what a key without a default model does; the
+  // retiring tiers keep their one-line "+ Add model".
+  const explainsEmpty = () => props.stage.id === DEFAULT_STAGE.id;
   const hasFallbacks = () => (props.tier()?.fallback_routes ?? []).length > 0;
   const hasCustomizations = () => isManual() || hasFallbacks();
   const [confirmReset, setConfirmReset] = createSignal(false);
@@ -355,7 +362,11 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
           <button
             class="routing-card__header-action routing-card__header-action--danger"
             onClick={() => setConfirmReset(true)}
-            disabled={props.resettingTier() === props.stage.id || props.resettingAll()}
+            disabled={
+              props.resettingTier() === props.stage.id ||
+              props.resettingAll() ||
+              props.addingFallback() === props.stage.id
+            }
           >
             {props.resettingTier() === props.stage.id ? (
               <span class="spinner" style="width: 12px; height: 12px;" />
@@ -374,7 +385,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
             Reset
           </button>
         </Show>
-        <Show when={!eff() && !props.tiersLoading}>
+        <Show when={!eff() && !props.tiersLoading && !explainsEmpty()}>
           <button
             class="routing-card__header-add"
             onClick={() => props.onDropdownOpen(props.stage.id)}
@@ -405,7 +416,14 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
         }
       >
         <div class="routing-card__body">
-          <Show when={eff()} fallback={null}>
+          <Show
+            when={eff()}
+            fallback={
+              <Show when={explainsEmpty()}>
+                <RoutingNoDefaultModel onAdd={() => props.onDropdownOpen(props.stage.id)} />
+              </Show>
+            }
+          >
             {(modelName) => {
               const provId = () =>
                 manualProviderId() ?? providerIdForModel(modelName(), props.models());
@@ -413,16 +431,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                 isStreamMode() && !(modelCapabilities(modelName())?.includes('stream') ?? false);
               const effectiveAuth = (): AuthType | null => {
                 const t = props.tier();
-                const route = t ? effectiveRoute(t) : null;
-                if (route?.authType) return route.authType;
-                const id = provId();
-                if (!id) return null;
-                const provs = props
-                  .activeProviders()
-                  .filter((p) => p.provider.toLowerCase() === id.toLowerCase());
-                if (provs.some((p) => p.auth_type === 'subscription')) return 'subscription';
-                if (provs.some((p) => p.auth_type === 'api_key')) return 'api_key';
-                return null;
+                return (t && effectiveRoute(t)?.authType) || null;
               };
               const isSwapping = () =>
                 swappingFbIndex() !== null || props.changingTier() === props.stage.id;
@@ -517,7 +526,16 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                                 );
                               })()}
                             </Show>
-                            <span class="routing-card__main">{labelFor(modelName())}</span>
+                            <span
+                              class="routing-card__main"
+                              title={modelNameTitle(
+                                labelFor(modelName()),
+                                modelName(),
+                                primarySkipped() ? 'Skipped while Stream mode is active' : null,
+                              )}
+                            >
+                              {labelFor(modelName())}
+                            </span>
                             <ModelDeprecationTag provider={provId()} model={modelName()} />
                             <Show when={!isManual()}>
                               <span class="routing-card__auto-tag">auto</span>
@@ -566,17 +584,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
                             aria-label={`Change model for ${props.stage.label}`}
                           >
                             <span class="routing-tooltip">Change</span>
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              width="12"
-                              height="12"
-                              fill="currentColor"
-                              viewBox="0 0 24 24"
-                              aria-hidden="true"
-                            >
-                              <path d="M5 21h14c1.1 0 2-.9 2-2v-7h-2v7H5V5h7V3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2" />
-                              <path d="M7 13v3c0 .55.45 1 1 1h3c.27 0 .52-.11.71-.29l9-9a.996.996 0 0 0 0-1.41l-3-3a.996.996 0 0 0-1.41 0l-9.01 8.99A1 1 0 0 0 7 13m10-7.59L18.59 7 17.5 8.09 15.91 6.5zm-8 8 5.5-5.5 1.59 1.59-5.5 5.5H9z" />
-                            </svg>
+                            <PencilIcon size={12} />
                           </button>
                         </div>
                       </div>
@@ -734,8 +742,7 @@ const PrimaryKeyChip: Component<PrimaryKeyChipProps> = (props) => {
   // field. When no pin is set, fall back to the first connected key.
   const pinned = () => {
     const t = props.tier();
-    const effective = t?.override_route ?? null;
-    return effective?.keyLabel ?? null;
+    return effectiveTierRoute(t)?.keyLabel ?? null;
   };
 
   const usedByFallbacks = () =>

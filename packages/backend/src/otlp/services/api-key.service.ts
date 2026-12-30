@@ -14,6 +14,7 @@ import {
   getEncryptionSecret,
   getDecryptionSecrets,
 } from '../../common/utils/crypto.util';
+import { isUniqueViolationOn } from '../../common/utils/unique-violation.util';
 import { API_KEY_PREFIX } from '../../common/constants/api-key.constants';
 import { AgentKeyAuthGuard } from '../guards/agent-key-auth.guard';
 import { TenantTagsService } from '../../tags/tenant-tags.service';
@@ -22,8 +23,6 @@ import { keyTagsError } from '../../tags/key-tags';
 @Injectable()
 export class ApiKeyGeneratorService {
   constructor(
-    @InjectRepository(Tenant)
-    private readonly tenantRepo: Repository<Tenant>,
     @InjectRepository(Agent)
     private readonly agentRepo: Repository<Agent>,
     @InjectRepository(AgentApiKey)
@@ -132,7 +131,15 @@ export class ApiKeyGeneratorService {
 
       return { tenantId, agentId, apiKey: rawKey, tags };
     };
-    return outerManager ? run(outerManager) : this.dataSource.transaction(run);
+    if (outerManager) return run(outerManager);
+    try {
+      return await this.dataSource.transaction(run);
+    } catch (error) {
+      // Another first key of the same account created the tenant in between.
+      // It is committed by now, so a second run finds it.
+      if (!isUniqueViolationOn('tenants', error)) throw error;
+      return this.dataSource.transaction(run);
+    }
   }
 
   async getKeyForAgent(

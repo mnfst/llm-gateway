@@ -24,6 +24,8 @@ import { ModelDiscoveryService } from '../model-discovery/model-discovery.servic
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelPricesService } from '../model-prices/model-prices.service';
 import { TenantTagsService } from '../tags/tenant-tags.service';
+import { ListViewsService } from '../list-views/list-views.service';
+import { PageLayoutsService } from '../page-layouts/page-layouts.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 
 /**
@@ -55,6 +57,8 @@ export interface McpToolDeps {
   pricingSync: PricingSyncService;
   modelPrices: ModelPricesService;
   tenantTags: TenantTagsService;
+  listViews: ListViewsService;
+  pageLayouts: PageLayoutsService;
   routeTest: RouteTestService;
   tenantProviderRepo: Repository<TenantProvider>;
   agentEnabledProviderRepo: Repository<AgentEnabledProvider>;

@@ -103,6 +103,18 @@ describe('TagLimitsSection: rules', () => {
     });
   });
 
+  it('moves the menu to another rule when its button is clicked', async () => {
+    mocks.rules = [RULE, { ...RULE, id: 'r2', threshold: 7 }];
+    renderSection();
+    await waitFor(() => expect(screen.getAllByLabelText('Rule options')).toHaveLength(2));
+    const [first, second] = screen.getAllByLabelText('Rule options');
+    fireEvent.click(first!);
+    await new Promise((resolve) => setTimeout(resolve));
+    fireEvent.click(second!);
+    fireEvent.click(screen.getByText('Edit'));
+    expect(mocks.modalProps?.editData).toMatchObject({ threshold: 7 });
+  });
+
   it('opens and closes the menu, and closes it on an outside click', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     mocks.rules = [RULE];

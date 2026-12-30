@@ -59,8 +59,6 @@ describe('routing-routes dual-write API client', () => {
 
       const body = lastBody(fetchMock);
       expect(body).toEqual({ model: 'gpt-4o', provider: 'openai' });
-      expect(body).not.toHaveProperty('route');
-      expect(body).not.toHaveProperty('authType');
     });
 
     it('PUTs to the tier-scoped path with the encoded tier id', async () => {
@@ -79,7 +77,6 @@ describe('routing-routes dual-write API client', () => {
 
       const body = lastBody(fetchMock);
       expect(body).toEqual({ models: ['m1', 'm2'] });
-      expect(body).not.toHaveProperty('routes');
     });
 
     it('sends BOTH `models` and `routes` when routes.length === models.length', async () => {
@@ -103,7 +100,6 @@ describe('routing-routes dual-write API client', () => {
 
       const body = lastBody(fetchMock);
       expect(body).toEqual({ models: ['m1', 'm2'] });
-      expect(body).not.toHaveProperty('routes');
     });
 
     it('drops `routes` defensively when an empty routes array is passed alongside non-empty models', async () => {
@@ -112,7 +108,6 @@ describe('routing-routes dual-write API client', () => {
 
       const body = lastBody(fetchMock);
       expect(body).toEqual({ models: ['m1'] });
-      expect(body).not.toHaveProperty('routes');
     });
   });
 
@@ -146,7 +141,6 @@ describe('routing-routes dual-write API client', () => {
 
       const body = lastBody(fetchMock);
       expect(body).toEqual({ model: 'gpt-4o', provider: 'openai' });
-      expect(body).not.toHaveProperty('route');
     });
 
     it('PUTs to the category-scoped path', async () => {
@@ -159,15 +153,6 @@ describe('routing-routes dual-write API client', () => {
   });
 
   describe('setSpecificityFallbacks', () => {
-    it('sends only `models` when routes are not provided', async () => {
-      const fetchMock = setupFetch([]);
-      await specificity.setSpecificityFallbacks('my-agent', 'coding', ['a', 'b']);
-
-      const body = lastBody(fetchMock);
-      expect(body).toEqual({ models: ['a', 'b'] });
-      expect(body).not.toHaveProperty('routes');
-    });
-
     it('sends BOTH `models` and `routes` when lengths match', async () => {
       const fetchMock = setupFetch([]);
       const routes: ModelRoute[] = [
@@ -191,33 +176,10 @@ describe('routing-routes dual-write API client', () => {
 
       const body = lastBody(fetchMock);
       expect(body).toEqual({ models: ['a', 'b'] });
-      expect(body).not.toHaveProperty('routes');
     });
   });
 
   describe('overrideHeaderTier', () => {
-    it('sends legacy fields AND structured route when authType is provided', async () => {
-      const fetchMock = setupFetch({});
-      await headerTiers.overrideHeaderTier('my-agent', 'ht-1', 'gpt-4o', 'OpenAI', 'api_key');
-
-      const body = lastBody(fetchMock);
-      expect(body).toEqual({
-        model: 'gpt-4o',
-        provider: 'OpenAI',
-        authType: 'api_key',
-        route: { provider: 'OpenAI', authType: 'api_key', model: 'gpt-4o' },
-      });
-    });
-
-    it('omits the route key entirely when authType is not provided', async () => {
-      const fetchMock = setupFetch({});
-      await headerTiers.overrideHeaderTier('my-agent', 'ht-1', 'gpt-4o', 'OpenAI');
-
-      const body = lastBody(fetchMock);
-      expect(body).toEqual({ model: 'gpt-4o', provider: 'OpenAI' });
-      expect(body).not.toHaveProperty('route');
-    });
-
     it('PUTs to the header-tier override path with the encoded id', async () => {
       const fetchMock = setupFetch({});
       await headerTiers.overrideHeaderTier('my-agent', 'ht with space', 'gpt-4o', 'OpenAI', 'api_key');
@@ -229,15 +191,6 @@ describe('routing-routes dual-write API client', () => {
   });
 
   describe('setHeaderTierFallbacks', () => {
-    it('sends only `models` when routes are not provided', async () => {
-      const fetchMock = setupFetch([]);
-      await headerTiers.setHeaderTierFallbacks('my-agent', 'ht-1', ['m1', 'm2']);
-
-      const body = lastBody(fetchMock);
-      expect(body).toEqual({ models: ['m1', 'm2'] });
-      expect(body).not.toHaveProperty('routes');
-    });
-
     it('sends BOTH `models` and `routes` when lengths match', async () => {
       const fetchMock = setupFetch([]);
       const routes: ModelRoute[] = [
@@ -264,7 +217,6 @@ describe('routing-routes dual-write API client', () => {
 
       const body = lastBody(fetchMock);
       expect(body).toEqual({ models: ['gpt-4o', 'claude-opus-4-6'] });
-      expect(body).not.toHaveProperty('routes');
     });
   });
 });

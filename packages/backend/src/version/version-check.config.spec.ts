@@ -7,8 +7,6 @@ import {
   githubReleaseUrlFor,
   parseReleaseTag,
   summarizeReleases,
-  UPGRADE_COMMAND,
-  UPGRADE_DOCS_URL,
 } from './version-check.config';
 
 jest.mock('../common/utils/detect-self-hosted', () => ({
@@ -123,13 +121,8 @@ describe('release URLs', () => {
 
   it('points githubReleaseUrlFor at the encoded GitHub release tag', () => {
     expect(githubReleaseUrlFor('6.22.0')).toBe(
-      'https://github.com/mnfst/llm-gateway/releases/tag/manifest%406.22.0',
+      'https://github.com/mnfst/manifest/releases/tag/manifest%406.22.0',
     );
-  });
-
-  it('exposes the documented upgrade instructions', () => {
-    expect(UPGRADE_DOCS_URL).toBe('https://manifest.build/llm-gateway/docs/self-hosted/#upgrading');
-    expect(UPGRADE_COMMAND).toBe('docker compose pull && docker compose up -d');
   });
 });
 

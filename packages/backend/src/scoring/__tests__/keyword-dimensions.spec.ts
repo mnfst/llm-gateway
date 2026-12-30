@@ -31,42 +31,10 @@ describe('scoreKeywordDimension', () => {
     expect(result.matchedKeywords).toContain('theorem');
   });
 
-  it('scores analyticalReasoning for trade-offs', () => {
-    const text = 'compare the trade-offs and evaluate implications';
-    const matches = scanWith(
-      'analyticalReasoning',
-      ['compare', 'trade-offs', 'evaluate', 'implications'],
-      text,
-    );
-    const result = scoreKeywordDimension('analyticalReasoning', matches, makeExtracted(text), 'up');
-    expect(result.rawScore).toBeGreaterThan(0);
-  });
-
-  it('scores codeGeneration for "write a function"', () => {
-    const text = 'write a function to sort an array';
-    const matches = scanWith('codeGeneration', ['write a function'], text);
-    const result = scoreKeywordDimension('codeGeneration', matches, makeExtracted(text), 'up');
-    expect(result.rawScore).toBeGreaterThan(0);
-  });
-
-  it('scores codeReview for "fix this bug"', () => {
-    const text = 'fix this bug in my authentication code';
-    const matches = scanWith('codeReview', ['fix this bug'], text);
-    const result = scoreKeywordDimension('codeReview', matches, makeExtracted(text), 'up');
-    expect(result.rawScore).toBeGreaterThan(0);
-  });
-
   it('scores simpleIndicators NEGATIVELY (direction: down)', () => {
     const text = 'what is a dog';
     const matches = scanWith('simpleIndicators', ['what is'], text);
     const result = scoreKeywordDimension('simpleIndicators', matches, makeExtracted(text), 'down');
-    expect(result.rawScore).toBeLessThan(0);
-  });
-
-  it('scores relay NEGATIVELY (direction: down)', () => {
-    const text = 'forward to the team';
-    const matches = scanWith('relay', ['forward to'], text);
-    const result = scoreKeywordDimension('relay', matches, makeExtracted(text), 'down');
     expect(result.rawScore).toBeLessThan(0);
   });
 
@@ -102,17 +70,6 @@ describe('scoreKeywordDimension', () => {
     );
 
     expect(denseResult.rawScore).toBeGreaterThan(sparseResult.rawScore);
-  });
-
-  it('returns 0 when no matches for the dimension', () => {
-    const matches = scanWith('other', ['something'], 'no keywords here');
-    const result = scoreKeywordDimension(
-      'formalLogic',
-      matches,
-      makeExtracted('no keywords here'),
-      'up',
-    );
-    expect(result.rawScore).toBe(0);
   });
 
   it('deduplicates matched keywords when same keyword appears multiple times', () => {

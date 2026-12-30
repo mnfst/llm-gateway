@@ -1,9 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { trimTagValues, type Tags } from 'manifest-shared';
+import { sameTags, trimTagValues, type Tags } from 'manifest-shared';
 import { Agent } from '../entities/agent.entity';
 import { TenantTagsService } from './tenant-tags.service';
-import { applyTagChanges, droppedPairs, keyTagsError, sameTags } from './key-tags';
+import { applyTagChanges, droppedPairs, keyTagsError } from './key-tags';
 
 export interface BulkTagsInput {
   agents: string[];

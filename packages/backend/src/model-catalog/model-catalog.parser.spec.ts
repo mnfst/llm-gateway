@@ -213,6 +213,7 @@ describe('parseModelCatalog', () => {
       inputPricePerToken: 0.000001,
       outputPricePerToken: null,
       firstSeenAt: null,
+      params: null,
     });
     expect(catalog.models.get('openai|subscription')![0]!.capabilities).toEqual(['tools']);
   });

@@ -12,17 +12,24 @@ import { sendEmail } from '../notifications/services/email-providers/send-email'
 import { isBillingEnabled, getStripeClient } from '../billing/billing.config';
 import { getCheckoutSessionParams } from '../billing/checkout-session-params';
 import { isAccountTransferSubscription } from '../billing/subscription-transfer';
-import { optionalPositiveInteger } from '../config/env.util';
 import {
   previousPlanFromEvent,
   sendPlanChangedEmail,
   sendSubscriptionCanceledEmail,
   sendSubscriptionConfirmedEmail,
 } from '../billing/subscription-webhook-emails';
+import { createAuthDatabasePool } from './auth-database-pool';
 import { fetchClientMetadataResource } from './cimd-client-metadata-fetch';
 import { authOriginFromEnv, mcpAvailability } from './mcp-availability';
 import { MCP_READ_SCOPE, MCP_WRITE_SCOPE, MCP_SCOPES } from './mcp-scopes';
-import { canCreateUser, signupsEnabled, SIGNUPS_DISABLED_MESSAGE } from './signup-policy';
+import { isSelfHosted } from '../common/utils/detect-self-hosted';
+import {
+  canCreateUser,
+  isUndeliverableEmail,
+  signupsEnabled,
+  SIGNUPS_DISABLED_MESSAGE,
+  UNDELIVERABLE_EMAIL_MESSAGE,
+} from './signup-policy';
 
 const port = process.env['PORT'] ?? '3001';
 const isDev = (process.env['NODE_ENV'] ?? '') !== 'production';
@@ -30,6 +37,8 @@ const hasEmailProvider = !!(
   (process.env['EMAIL_PROVIDER'] && process.env['EMAIL_API_KEY']) ||
   (process.env['MAILGUN_API_KEY'] && process.env['MAILGUN_DOMAIN'])
 );
+// A password account signs in only once its address is confirmed.
+const requireEmailVerification = !isDev && hasEmailProvider;
 
 /**
  * OAuth 2.1 identity for the remote MCP server.
@@ -130,20 +139,7 @@ function buildAuthBaseURL():
 
 export const authBaseURL = buildAuthBaseURL();
 
-function createDatabaseConnection() {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { Pool } = require('pg');
-  const databaseUrl =
-    process.env['DATABASE_URL'] ?? 'postgresql://myuser:mypassword@localhost:5432/mydatabase';
-  // Cap Better Auth's own pool (separate from the TypeORM pool) so the two
-  // connection pools don't jointly exhaust Postgres's max_connections. Auth
-  // traffic is light relative to ingest, hence a smaller default than the app
-  // pool. Idle connections are reaped after 30s to free server-side slots.
-  const max = optionalPositiveInteger(process.env['AUTH_DB_POOL_MAX']) ?? 5;
-  return new Pool({ connectionString: databaseUrl, max, idleTimeoutMillis: 30000 });
-}
-
-const database = createDatabaseConnection();
+const database = createAuthDatabasePool();
 
 /**
  * Closed sign-ups are enforced on the user insert itself, so email sign-up,
@@ -155,10 +151,24 @@ const database = createDatabaseConnection();
  * The policy is read per call, not at import: this module loads before Nest's
  * ConfigModule copies `.env` into `process.env`, so a `MANIFEST_MODE` or
  * `SIGNUPS_ENABLED` set only in `.env` would otherwise be missed.
+ *
+ * On Manifest Cloud an address that can never receive the verification email
+ * (`example.com`, `.invalid`, `.test`…) is refused too: the account could
+ * never sign in, and the email sent to it bounces.
  */
-async function guardUserCreation(): Promise<void> {
-  if (await canCreateUser(database, signupsEnabled())) return;
-  throw new APIError('FORBIDDEN', { code: 'SIGNUPS_DISABLED', message: SIGNUPS_DISABLED_MESSAGE });
+async function guardUserCreation(user?: { email?: string | null }): Promise<void> {
+  if (!(await canCreateUser(database, signupsEnabled()))) {
+    throw new APIError('FORBIDDEN', {
+      code: 'SIGNUPS_DISABLED',
+      message: SIGNUPS_DISABLED_MESSAGE,
+    });
+  }
+  if (requireEmailVerification && !isSelfHosted() && isUndeliverableEmail(user?.email)) {
+    throw new APIError('BAD_REQUEST', {
+      code: 'EMAIL_NOT_DELIVERABLE',
+      message: UNDELIVERABLE_EMAIL_MESSAGE,
+    });
+  }
 }
 
 const betterAuthSecret = process.env['BETTER_AUTH_SECRET'] ?? '';
@@ -294,13 +304,18 @@ const pluginAuth = betterAuth({
   account: {
     accountLinking: {
       enabled: true,
-      trustedProviders: ['google', 'github', 'discord'],
+      // A trusted provider links to an existing account with the same address
+      // even when it says the address is not verified. Google and GitHub only
+      // hand out verified addresses. Discord hands out unverified ones, so it
+      // must stay off this list: anyone could put a victim's address on a
+      // Discord account and sign in as them (GHSA-vg49-25xv-c53v).
+      trustedProviders: ['google', 'github'],
     },
   },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
-    requireEmailVerification: !isDev && hasEmailProvider,
+    requireEmailVerification,
     sendResetPassword: async ({ user, url }) => {
       const element = ResetPasswordEmail({
         userName: user.name,
@@ -363,7 +378,6 @@ const pluginAuth = betterAuth({
 // only need the common surface (session, api). The concrete instance is exported
 // separately because plugin-aware helpers (OAuth discovery, MCP auth) need the
 // plugin-augmented API types that the generic widens away.
-export type AuthInstance = typeof pluginAuth;
 export const authInstance = pluginAuth;
 export const auth = pluginAuth as unknown as Auth;
 

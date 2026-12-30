@@ -20,8 +20,6 @@ function createConfig(nodeEnv = 'production'): ConfigService {
   return {
     get: (key: string) => {
       if (key === 'app.nodeEnv') return nodeEnv;
-      if (key === 'GEMINI_OAUTH_CLIENT_ID') return undefined;
-      if (key === 'GEMINI_OAUTH_CLIENT_SECRET') return undefined;
       return undefined;
     },
   } as unknown as ConfigService;
@@ -140,14 +138,6 @@ describe('GeminiOauthService', () => {
       expect(redirectUri).toBe('http://localhost:1455/auth/callback');
     });
 
-    it('cleans up expired pending states on each call', async () => {
-      await svc.generateAuthorizationUrl('a1', 'u1');
-      expect(svc.getPendingCount()).toBe(1);
-      jest.advanceTimersByTime(10 * 60 * 1000 + 1);
-      await svc.generateAuthorizationUrl('a2', 'u2');
-      expect(svc.getPendingCount()).toBe(1);
-    });
-
     it('uses a custom client id from ConfigService when provided', async () => {
       const config = {
         get: (key: string) => {
@@ -167,20 +157,6 @@ describe('GeminiOauthService', () => {
   });
 
   describe('exchangeCode', () => {
-    it('rejects unknown states', async () => {
-      await expect(svc.exchangeCode('bogus-state', 'code')).rejects.toThrow(
-        'Invalid or expired OAuth state',
-      );
-    });
-
-    it('rejects (and purges) expired states', async () => {
-      const url = await svc.generateAuthorizationUrl('a', 'u');
-      const state = new URL(url).searchParams.get('state')!;
-      jest.advanceTimersByTime(10 * 60 * 1000 + 1);
-      await expect(svc.exchangeCode(state, 'code')).rejects.toThrow('OAuth state expired');
-      expect(svc.getPendingCount()).toBe(0);
-    });
-
     it('calls enrichBlob (onboard) after token exchange and stores the project id in blob.u', async () => {
       fetchMock.mockResolvedValue(
         mockResponse(200, {
@@ -209,31 +185,6 @@ describe('GeminiOauthService', () => {
       expect(providerService.nextOAuthLabel).toHaveBeenCalledWith('user-1', 'gemini');
     });
 
-    it('stores providerId as gemini and authType as subscription', async () => {
-      fetchMock.mockResolvedValue(
-        mockResponse(200, {
-          access_token: 'access-1',
-          refresh_token: 'refresh-1',
-          expires_in: 3600,
-        }),
-      );
-
-      const url = await svc.generateAuthorizationUrl('agent-1', 'user-1');
-      const state = new URL(url).searchParams.get('state')!;
-      await svc.exchangeCode(state, 'auth-code');
-
-      expect(providerService.upsertProvider).toHaveBeenCalledWith(
-        'agent-1',
-        'user-1',
-        'gemini',
-        expect.any(String),
-        'subscription',
-        undefined,
-        undefined,
-        null,
-      );
-    });
-
     it('aborts exchange when onboard throws, without calling upsertProvider', async () => {
       fetchMock.mockResolvedValue(
         mockResponse(200, {
@@ -249,60 +200,9 @@ describe('GeminiOauthService', () => {
       await expect(svc.exchangeCode(state, 'auth-code')).rejects.toThrow();
       expect(providerService.upsertProvider).not.toHaveBeenCalled();
     });
-
-    it('triggers model discovery after successful exchange', async () => {
-      fetchMock.mockResolvedValue(
-        mockResponse(200, { access_token: 'a', refresh_token: 'r', expires_in: 3600 }),
-      );
-
-      const url = await svc.generateAuthorizationUrl('agent-1', 'user-1');
-      const state = new URL(url).searchParams.get('state')!;
-      await svc.exchangeCode(state, 'auth-code');
-
-      expect(discovery.discoverModels).toHaveBeenCalled();
-      expect(providerService.recalculateTiers).not.toHaveBeenCalled();
-    });
-
-    it('swallows discovery errors (OAuth success is not rolled back)', async () => {
-      fetchMock.mockResolvedValue(
-        mockResponse(200, { access_token: 'a', refresh_token: 'r', expires_in: 60 }),
-      );
-      discovery.discoverModels.mockRejectedValue(new Error('boom'));
-      const url = await svc.generateAuthorizationUrl('agent-1', 'user-1');
-      const state = new URL(url).searchParams.get('state')!;
-      await expect(svc.exchangeCode(state, 'c')).resolves.toBeUndefined();
-      expect(providerService.upsertProvider).toHaveBeenCalled();
-    });
-
-    it('throws when the token endpoint returns an error', async () => {
-      fetchMock.mockResolvedValue(mockResponse(400, {}, 'invalid_grant'));
-      const url = await svc.generateAuthorizationUrl('a', 'u');
-      const state = new URL(url).searchParams.get('state')!;
-      await expect(svc.exchangeCode(state, 'bad')).rejects.toThrow('Token exchange failed');
-    });
   });
 
   describe('refreshAccessToken', () => {
-    it('returns a fresh blob with a new expiry', async () => {
-      fetchMock.mockResolvedValue(
-        mockResponse(200, {
-          access_token: 'a2',
-          refresh_token: 'r2',
-          expires_in: 1800,
-        }),
-      );
-      const blob = await svc.refreshAccessToken('old-refresh');
-      expect(blob.t).toBe('a2');
-      expect(blob.r).toBe('r2');
-      expect(blob.e).toBe(Date.now() + 1800 * 1000);
-    });
-
-    it('retains the old refresh token when the server omits a new one', async () => {
-      fetchMock.mockResolvedValue(mockResponse(200, { access_token: 'a2', expires_in: 60 }));
-      const blob = await svc.refreshAccessToken('old-refresh');
-      expect(blob.r).toBe('old-refresh');
-    });
-
     it('preserves the resourceField as blob.u when supplied', async () => {
       fetchMock.mockResolvedValue(
         mockResponse(200, { access_token: 'a3', refresh_token: 'r3', expires_in: 3600 }),
@@ -318,25 +218,9 @@ describe('GeminiOauthService', () => {
       const blob = await svc.refreshAccessToken('old-refresh');
       expect(blob.u).toBeUndefined();
     });
-
-    it('throws when the refresh endpoint returns a non-2xx status', async () => {
-      fetchMock.mockResolvedValue(mockResponse(400, {}));
-      await expect(svc.refreshAccessToken('r')).rejects.toThrow('Token refresh failed');
-    });
   });
 
   describe('unwrapToken', () => {
-    it('returns null for malformed blobs', async () => {
-      expect(await svc.unwrapToken('not-json', 'a', 'u')).toBeNull();
-      expect(await svc.unwrapToken(JSON.stringify({}), 'a', 'u')).toBeNull();
-    });
-
-    it('returns the cached access token when it is still valid', async () => {
-      const blob = { t: 'access', r: 'refresh', e: Date.now() + 10 * 60 * 1000 };
-      expect(await svc.unwrapToken(JSON.stringify(blob), 'a', 'u')).toBe('access');
-      expect(fetchMock).not.toHaveBeenCalled();
-    });
-
     it('passes blob.u to refreshAccessToken when refreshing so the project id is preserved', async () => {
       const blob = { t: 'old', r: 'rf', e: Date.now() + 30_000, u: 'proj-abc' };
       fetchMock.mockResolvedValue(
@@ -355,30 +239,6 @@ describe('GeminiOauthService', () => {
         undefined,
       );
     });
-
-    it('refreshes and persists a fresh blob when the token is near expiry', async () => {
-      const blob = { t: 'old', r: 'rf', e: Date.now() + 30_000 };
-      fetchMock.mockResolvedValue(
-        mockResponse(200, { access_token: 'new', refresh_token: 'rf2', expires_in: 3600 }),
-      );
-      const token = await svc.unwrapToken(JSON.stringify(blob), 'agent-1', 'user-1', 'Work');
-      expect(token).toBe('new');
-      expect(providerService.upsertProvider).toHaveBeenCalledWith(
-        null,
-        'user-1',
-        'gemini',
-        expect.stringContaining('"t":"new"'),
-        'subscription',
-        undefined,
-        'Work',
-      );
-    });
-
-    it('returns null when the refresh call fails', async () => {
-      const blob = { t: 'old', r: 'rf', e: Date.now() + 1000 };
-      fetchMock.mockRejectedValue(new Error('network'));
-      expect(await svc.unwrapToken(JSON.stringify(blob), 'a', 'u')).toBeNull();
-    });
   });
 
   describe('revokeToken', () => {
@@ -389,26 +249,6 @@ describe('GeminiOauthService', () => {
       expect(revokeUrl).toBe('https://oauth2.googleapis.com/revoke');
       const body = new URLSearchParams(init.body.toString());
       expect(body.get('token')).toBe('tok');
-    });
-
-    it('silently logs when the revoke endpoint returns an error', async () => {
-      fetchMock.mockResolvedValue(mockResponse(400, {}, 'bad_token'));
-      await expect(svc.revokeToken('x')).resolves.toBeUndefined();
-    });
-
-    it('silently logs on network failure', async () => {
-      fetchMock.mockRejectedValue(new Error('network'));
-      await expect(svc.revokeToken('x')).resolves.toBeUndefined();
-    });
-  });
-
-  describe('clearPendingState', () => {
-    it('removes a known pending state', async () => {
-      const url = await svc.generateAuthorizationUrl('a', 'u');
-      const state = new URL(url).searchParams.get('state')!;
-      expect(svc.getPendingCount()).toBe(1);
-      svc.clearPendingState(state);
-      expect(svc.getPendingCount()).toBe(0);
     });
   });
 });

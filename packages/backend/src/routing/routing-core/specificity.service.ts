@@ -197,12 +197,6 @@ export class SpecificityService {
 
     existing.override_route = null;
     existing.fallback_routes = null;
-    assertStreamableResponseMode(
-      existing.response_mode,
-      `task-specific tier "${category}"`,
-      null,
-      null,
-    );
     existing.updated_at = new Date().toISOString();
     await this.repo.save(existing);
     this.routingCache.invalidateAgent(agentId);

@@ -20,8 +20,8 @@ export class ModelCatalogController {
 
   /**
    * Check for a new catalog version now instead of waiting for the next
-   * 15-minute poll. Self-hosted only: a Cloud call would refresh one replica
-   * of many, and Cloud picks up a new version within 15 minutes anyway.
+   * 5-minute poll. Self-hosted only: a Cloud call would refresh one replica
+   * of many, and Cloud picks up a new version within 5 minutes anyway.
    */
   @Post('refresh')
   @HttpCode(200)

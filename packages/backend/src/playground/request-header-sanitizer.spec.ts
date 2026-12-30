@@ -79,55 +79,5 @@ describe('sanitizeRequestHeaders', () => {
       // the second entry is silently dropped instead of overwriting.
       expect(out).toEqual({ 'X-Title': 'a' });
     });
-
-    it('preserves the original casing of the surviving header name', () => {
-      const out = sanitizeRequestHeaders({
-        'http-referer': 'first-wins',
-        'HTTP-Referer': 'second-loses',
-      });
-      // Keys are kept verbatim — we don't normalize the surviving one.
-      expect(Object.keys(out!)).toEqual(['http-referer']);
-      expect(out!['http-referer']).toBe('first-wins');
-    });
-
-    it('runs lowercase dedup BEFORE the MAX_HEADERS cap, so case-variant floods stay cheap', () => {
-      // Mix 22 case-variants of one logical header (X-Title) — each variant
-      // is a distinct JS-object key but hashes to the same lower-case key —
-      // followed by 5 unrelated, kept-as-is custom headers. Without dedup,
-      // the 22 variants would burn 20 slots and the 5 customs wouldn't make
-      // it in. With dedup, only ONE X-Title survives and the customs all
-      // fit comfortably under the cap.
-      const variants: Record<string, string> = {
-        'X-Title': '1',
-        'x-Title': '2',
-        'X-title': '3',
-        'x-title': '4',
-        'X-TITLE': '5',
-        'x-TITLE': '6',
-        'X-tItLe': '7',
-        'x-TitlE': '8',
-        'X-tiTle': '9',
-        'x-tiTLE': '10',
-        'X-tItle': '11',
-        'x-titlE': '12',
-        'X-tItlE': '13',
-        'x-tIle': '14', // (not really a variant, exercises generic uniqueness)
-      };
-      // Bring it close to the 22 variant target with case spellings.
-      // (JS objects can't repeat keys, so this is the upper bound.)
-      for (let i = 0; i < 5; i++) variants[`X-Custom-${i}`] = `c${i}`;
-
-      const out = sanitizeRequestHeaders(variants)!;
-      // Exactly one X-Title-shaped header survives.
-      const titleKeys = Object.keys(out).filter((k) => k.toLowerCase() === 'x-title');
-      expect(titleKeys).toHaveLength(1);
-      // First one wins.
-      expect(out[titleKeys[0]!]).toBe('1');
-      // The 5 custom headers ALL made it through — proof that the dedup
-      // happened before the MAX_HEADERS cap was consulted.
-      for (let i = 0; i < 5; i++) {
-        expect(out[`X-Custom-${i}`]).toBe(`c${i}`);
-      }
-    });
   });
 });

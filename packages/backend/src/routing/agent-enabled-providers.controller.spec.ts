@@ -18,8 +18,10 @@ const ctx: TenantContext = { tenantId: TENANT_ID, userId: USER_ID };
 function makeController(overrides: Record<string, unknown> = {}) {
   const agent = { id: AGENT_ID, name: 'my-agent', tenant_id: TENANT_ID };
 
+  // By default the provider under test is the only connection enabled on the
+  // agent, so an unlabeled route has no other key to fall back to.
   const enabledProviderRepo = {
-    find: jest.fn().mockResolvedValue([]),
+    find: jest.fn().mockResolvedValue([{ agent_id: AGENT_ID, tenant_provider_id: PROVIDER_ID }]),
     delete: jest.fn().mockResolvedValue(undefined),
     createQueryBuilder: jest.fn().mockReturnValue({
       insert: jest.fn().mockReturnThis(),
@@ -36,8 +38,12 @@ function makeController(overrides: Record<string, unknown> = {}) {
     ...((overrides.agentRepo as object) ?? {}),
   };
 
-  const tenantProviderRepo = {
+  const tenantProviderRepo: Record<string, jest.Mock> = {
     findOne: jest.fn().mockResolvedValue(null),
+    find: jest.fn(async () => {
+      const target = await tenantProviderRepo.findOne();
+      return target ? [{ ...target, api_key_encrypted: 'enc' }] : [];
+    }),
     ...((overrides.tenantProviderRepo as object) ?? {}),
   };
 
@@ -84,49 +90,6 @@ function makeController(overrides: Record<string, unknown> = {}) {
 }
 
 describe('AgentEnabledProvidersController', () => {
-  describe('resolveAgent — is_playground: false filter', () => {
-    it('passes is_playground: false in the agentRepo.findOne where-clause', async () => {
-      const { controller, agentRepo } = makeController();
-      await controller.listEnabled(ctx, 'my-agent');
-      expect(agentRepo.findOne).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ is_playground: false }),
-        }),
-      );
-    });
-
-    it('returns empty enabled list for a playground agent (agentRepo.findOne returns null because is_playground: false filters it out)', async () => {
-      // Simulate the DB returning null because the agent has is_playground: true
-      // and the query filters on is_playground: false.
-      const { controller } = makeController({
-        agentRepo: { findOne: jest.fn().mockResolvedValue(null) },
-      });
-      const result = await controller.listEnabled(ctx, 'Playground');
-      expect(result).toEqual({ enabled: [] });
-    });
-
-    it('throws 404 on enable when agentRepo.findOne returns null for a playground agent', async () => {
-      const { controller } = makeController({
-        agentRepo: { findOne: jest.fn().mockResolvedValue(null) },
-        tenantProviderRepo: {
-          findOne: jest.fn().mockResolvedValue({ id: PROVIDER_ID, tenant_id: TENANT_ID }),
-        },
-      });
-      await expect(controller.enable(ctx, 'Playground', PROVIDER_ID)).rejects.toBeInstanceOf(
-        HttpException,
-      );
-    });
-
-    it('throws 404 on disable when agentRepo.findOne returns null for a playground agent', async () => {
-      const { controller } = makeController({
-        agentRepo: { findOne: jest.fn().mockResolvedValue(null) },
-      });
-      await expect(controller.disable(ctx, 'Playground', PROVIDER_ID)).rejects.toBeInstanceOf(
-        HttpException,
-      );
-    });
-  });
-
   describe('resolveAgent — soft-deleted agents', () => {
     it('only resolves a live agent (deleted_at IS NULL) so a reused name hits the active row', async () => {
       const { controller, agentRepo } = makeController();
@@ -269,143 +232,6 @@ describe('AgentEnabledProvidersController', () => {
       expect(result.affected_tiers).toEqual([]);
     });
 
-    it('matches a fallback route only by cached model id (no route.provider)', async () => {
-      // Covers the providerModels.has(route.model) branch of the predicate for a
-      // route that carries no provider field.
-      const tiers: Partial<TierAssignment>[] = [
-        {
-          tier: 'complex',
-          override_route: null,
-          auto_assigned_route: null,
-          fallback_routes: [{ provider: '', authType: 'api_key', model: 'gpt-4o' }],
-        },
-      ];
-      const { controller } = makeController({
-        tenantProviderRepo: {
-          findOne: jest.fn().mockResolvedValue({
-            id: PROVIDER_ID,
-            tenant_id: TENANT_ID,
-            provider: 'openai',
-            auth_type: 'api_key',
-            label: 'Default',
-            cached_models: [{ id: 'gpt-4o' }],
-          } as Partial<TenantProvider>),
-        },
-        tierRepo: {
-          find: jest.fn().mockResolvedValue(tiers),
-          save: jest.fn().mockResolvedValue(undefined),
-        },
-      });
-      const result = await controller.getDisableImpact(ctx, 'my-agent', PROVIDER_ID);
-      expect(result.affected_tiers).toEqual([
-        { tier: 'complex', model: 'gpt-4o', position: 'fallback 1' },
-      ]);
-    });
-
-    it('skips a route whose authType or keyLabel does not match the disabled provider', async () => {
-      // Covers the authType-mismatch and keyLabel-mismatch early returns in the
-      // predicate (route.provider matches name but a finer field diverges).
-      const tiers: Partial<TierAssignment>[] = [
-        {
-          tier: 'simple',
-          override_route: { provider: 'openai', authType: 'subscription', model: 'gpt-4o' },
-          auto_assigned_route: null,
-          fallback_routes: [
-            { provider: 'openai', authType: 'api_key', model: 'gpt-4o', keyLabel: 'Other' },
-          ],
-        },
-      ];
-      const { controller } = makeController({
-        tenantProviderRepo: {
-          findOne: jest.fn().mockResolvedValue({
-            id: PROVIDER_ID,
-            tenant_id: TENANT_ID,
-            provider: 'openai',
-            auth_type: 'api_key',
-            label: 'Default',
-            cached_models: [{ id: 'gpt-4o' }],
-          } as Partial<TenantProvider>),
-        },
-        tierRepo: {
-          find: jest.fn().mockResolvedValue(tiers),
-          save: jest.fn().mockResolvedValue(undefined),
-        },
-      });
-      const result = await controller.getDisableImpact(ctx, 'my-agent', PROVIDER_ID);
-      expect(result.affected_tiers).toEqual([]);
-    });
-
-    it('returns affected_tiers for override_route models', async () => {
-      const tiers: Partial<TierAssignment>[] = [
-        {
-          tier: 'standard',
-          override_route: { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
-          auto_assigned_route: null,
-          fallback_routes: null,
-        },
-      ];
-      const { controller } = makeController({
-        tenantProviderRepo: {
-          findOne: jest.fn().mockResolvedValue({
-            id: PROVIDER_ID,
-            tenant_id: TENANT_ID,
-            provider: 'openai',
-            auth_type: 'api_key',
-            label: 'Default',
-            cached_models: [{ id: 'gpt-4o' }],
-          } as Partial<TenantProvider>),
-        },
-        tierRepo: {
-          find: jest.fn().mockResolvedValue(tiers),
-          save: jest.fn().mockResolvedValue(undefined),
-        },
-      });
-      const result = await controller.getDisableImpact(ctx, 'my-agent', PROVIDER_ID);
-      expect(result.affected_tiers).toHaveLength(1);
-      expect(result.affected_tiers[0]).toEqual({
-        tier: 'standard',
-        model: 'gpt-4o',
-        position: 'primary',
-      });
-    });
-
-    it('returns affected_tiers for fallback route models', async () => {
-      const tiers: Partial<TierAssignment>[] = [
-        {
-          tier: 'complex',
-          override_route: null,
-          auto_assigned_route: null,
-          fallback_routes: [
-            { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
-            { provider: 'anthropic', authType: 'api_key', model: 'claude-3-5-sonnet' },
-          ],
-        },
-      ];
-      const { controller } = makeController({
-        tenantProviderRepo: {
-          findOne: jest.fn().mockResolvedValue({
-            id: PROVIDER_ID,
-            tenant_id: TENANT_ID,
-            provider: 'openai',
-            auth_type: 'api_key',
-            label: 'Default',
-            cached_models: [{ id: 'gpt-4o' }],
-          } as Partial<TenantProvider>),
-        },
-        tierRepo: {
-          find: jest.fn().mockResolvedValue(tiers),
-          save: jest.fn().mockResolvedValue(undefined),
-        },
-      });
-      const result = await controller.getDisableImpact(ctx, 'my-agent', PROVIDER_ID);
-      expect(result.affected_tiers).toHaveLength(1);
-      expect(result.affected_tiers[0]).toEqual({
-        tier: 'complex',
-        model: 'gpt-4o',
-        position: 'fallback 1',
-      });
-    });
-
     it('reports affected specificity and header-tier routes (primary and fallback)', async () => {
       const match = { provider: 'openai', authType: 'api_key', model: 'gpt-4o' };
       const { controller } = makeController({
@@ -450,7 +276,9 @@ describe('AgentEnabledProvidersController', () => {
       ]);
     });
 
-    it('excludes a no-keyLabel route when the provider is a non-default secondary key', async () => {
+    it('reports a no-keyLabel route on a secondary key when it is the only key enabled on the agent', async () => {
+      // Runtime resolves an unlabeled route among the keys enabled on the agent,
+      // so a priority-1 key is the one serving it when the agent has no other.
       const { controller } = makeController({
         tenantProviderRepo: {
           findOne: jest.fn().mockResolvedValue({
@@ -475,7 +303,9 @@ describe('AgentEnabledProvidersController', () => {
         },
       });
       const result = await controller.getDisableImpact(ctx, 'my-agent', PROVIDER_ID);
-      expect(result.affected_tiers).toEqual([]);
+      expect(result.affected_tiers).toEqual([
+        { tier: 'standard', model: 'gpt-4o', position: 'primary' },
+      ]);
     });
   });
 
@@ -646,64 +476,6 @@ describe('AgentEnabledProvidersController', () => {
       expect(tier.override_route).not.toBeNull();
     });
 
-    it('skips route whose authType does not match the disabled provider', async () => {
-      const tier: Partial<TierAssignment> = {
-        tier: 'simple',
-        override_route: { provider: 'openai', authType: 'subscription', model: 'gpt-4o' },
-        auto_assigned_route: null,
-        fallback_routes: null,
-      };
-      const { controller, enabledProviderRepo } = makeController({
-        tenantProviderRepo: {
-          findOne: jest.fn().mockResolvedValue({
-            id: PROVIDER_ID,
-            tenant_id: TENANT_ID,
-            provider: 'openai',
-            auth_type: 'api_key',
-            label: 'Default',
-            cached_models: [],
-          } as Partial<TenantProvider>),
-        },
-        tierRepo: {
-          find: jest.fn().mockResolvedValue([tier]),
-        },
-      });
-
-      await controller.disable(ctx, 'my-agent', PROVIDER_ID);
-
-      expect(enabledProviderRepo.delete).toHaveBeenCalled();
-      expect(tier.override_route).not.toBeNull();
-    });
-
-    it('ignores matching auto_assigned_route when disabling provider access', async () => {
-      const tier: Partial<TierAssignment> = {
-        tier: 'standard',
-        override_route: null,
-        auto_assigned_route: { provider: 'openai', authType: 'api_key', model: 'gpt-4o' },
-        fallback_routes: null,
-      };
-      const { controller, enabledProviderRepo } = makeController({
-        tenantProviderRepo: {
-          findOne: jest.fn().mockResolvedValue({
-            id: PROVIDER_ID,
-            tenant_id: TENANT_ID,
-            provider: 'openai',
-            auth_type: 'api_key',
-            label: 'Default',
-            cached_models: [],
-          } as Partial<TenantProvider>),
-        },
-        tierRepo: {
-          find: jest.fn().mockResolvedValue([tier]),
-        },
-      });
-
-      await controller.disable(ctx, 'my-agent', PROVIDER_ID);
-
-      expect(enabledProviderRepo.delete).toHaveBeenCalled();
-      expect(tier.auto_assigned_route).not.toBeNull();
-    });
-
     it('throws conflict when a fallback route uses the provider', async () => {
       const tier: Partial<TierAssignment> = {
         tier: 'complex',
@@ -769,38 +541,91 @@ describe('AgentEnabledProvidersController', () => {
       expect(tier.override_route).not.toBeNull();
     });
 
-    it('throws conflict for a fallback route matched by cached model id', async () => {
+    describe('unlabeled routes with several keys of one provider (#3219)', () => {
+      const MINE_ID = 'prov-mine';
+      const defaultKey = {
+        id: PROVIDER_ID,
+        tenant_id: TENANT_ID,
+        provider: 'gemini',
+        auth_type: 'api_key',
+        label: 'Default',
+        priority: 0,
+        is_active: true,
+        api_key_encrypted: 'enc',
+        cached_models: [],
+      } as Partial<TenantProvider>;
+      const mineKey = { ...defaultKey, id: MINE_ID, label: 'mine', priority: 1 };
       const tier: Partial<TierAssignment> = {
-        tier: 'complex',
-        override_route: null,
+        tier: 'default',
+        override_route: {
+          provider: 'gemini',
+          authType: 'api_key',
+          model: 'gemini-pro',
+          keyLabel: 'mine',
+        },
         auto_assigned_route: null,
-        fallback_routes: [
-          { provider: '', authType: 'api_key', model: 'gpt-4o' },
-          { provider: 'anthropic', authType: 'api_key', model: 'claude-3-5-sonnet' },
-        ],
+        fallback_routes: [{ provider: 'gemini', authType: 'api_key', model: 'gemini-flash' }],
       };
-      const { controller, enabledProviderRepo } = makeController({
-        tenantProviderRepo: {
-          findOne: jest.fn().mockResolvedValue({
-            id: PROVIDER_ID,
-            tenant_id: TENANT_ID,
-            provider: 'openai',
-            auth_type: 'api_key',
-            label: 'Default',
-            cached_models: [{ id: 'gpt-4o' }],
-          } as Partial<TenantProvider>),
-        },
-        tierRepo: {
-          find: jest.fn().mockResolvedValue([tier]),
-        },
+
+      function setup(target: Partial<TenantProvider>, enabled: Partial<TenantProvider>[]) {
+        return makeController({
+          enabledProviderRepo: {
+            find: jest
+              .fn()
+              .mockResolvedValue(
+                enabled.map((p) => ({ agent_id: AGENT_ID, tenant_provider_id: p.id })),
+              ),
+          },
+          tenantProviderRepo: {
+            findOne: jest.fn().mockResolvedValue(target),
+            find: jest.fn().mockResolvedValue(enabled),
+          },
+          tierRepo: { find: jest.fn().mockResolvedValue([tier]) },
+        });
+      }
+
+      it('disables the priority-0 key while another key of the provider stays enabled', async () => {
+        const { controller, enabledProviderRepo } = setup(defaultKey, [defaultKey, mineKey]);
+
+        await expect(controller.getDisableImpact(ctx, 'my-agent', PROVIDER_ID)).resolves.toEqual({
+          affected_tiers: [],
+        });
+        await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).resolves.toEqual({
+          ok: true,
+        });
+        expect(enabledProviderRepo.delete).toHaveBeenCalledWith({
+          agent_id: AGENT_ID,
+          tenant_provider_id: PROVIDER_ID,
+        });
       });
 
-      await expect(controller.disable(ctx, 'my-agent', PROVIDER_ID)).rejects.toThrow(
-        /assigned to this key/,
-      );
+      it('refuses to disable the only key left to serve the unlabeled fallback', async () => {
+        const { controller, enabledProviderRepo } = setup(mineKey, [mineKey]);
 
-      expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
-      expect(tier.fallback_routes).toHaveLength(2);
+        // The pinned primary names this key too, so both slots are reported.
+        await expect(controller.getDisableImpact(ctx, 'my-agent', MINE_ID)).resolves.toEqual({
+          affected_tiers: [
+            { tier: 'default', model: 'gemini-pro', position: 'primary' },
+            { tier: 'default', model: 'gemini-flash', position: 'fallback 1' },
+          ],
+        });
+        await expect(controller.disable(ctx, 'my-agent', MINE_ID)).rejects.toThrow(
+          /assigned to this key/,
+        );
+        expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
+      });
+
+      it('still refuses to disable the key a labeled route is pinned to', async () => {
+        const { controller, enabledProviderRepo } = setup(mineKey, [defaultKey, mineKey]);
+
+        await expect(controller.getDisableImpact(ctx, 'my-agent', MINE_ID)).resolves.toEqual({
+          affected_tiers: [{ tier: 'default', model: 'gemini-pro', position: 'primary' }],
+        });
+        await expect(controller.disable(ctx, 'my-agent', MINE_ID)).rejects.toThrow(
+          /assigned to this key/,
+        );
+        expect(enabledProviderRepo.delete).not.toHaveBeenCalled();
+      });
     });
   });
 });

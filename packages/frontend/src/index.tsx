@@ -13,12 +13,10 @@ import GuestGuard from './components/GuestGuard.jsx';
 import NotFound from './pages/NotFound.jsx';
 import MalformedUrlBoundary from './components/MalformedUrlBoundary.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
-import { lazyReload, clearReloadFlag } from './services/lazy-reload.js';
+import { lazyReload } from './services/lazy-reload.js';
 import { RightSidebarProvider } from './services/right-sidebar.jsx';
 import type { ParentComponent } from 'solid-js';
 import './styles/theme.css';
-
-clearReloadFlag();
 
 const GlobalOverview = lazyReload(() => import('./pages/GlobalOverview.jsx'));
 const AgentDetail = lazyReload(() => import('./pages/AgentDetail.jsx'));
@@ -168,7 +166,7 @@ render(
         <Route path="/welcome" component={WelcomeLayout}>
           <Route path="/" component={Welcome} />
         </Route>
-        <Route path="*404" component={NotFound} />
+        <Route path="*404" component={() => <NotFound landmark />} />
       </Router>
     </MetaProvider>
   ),

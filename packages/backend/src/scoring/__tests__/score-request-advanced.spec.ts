@@ -46,17 +46,7 @@ describe('scoreRequest — large context override', () => {
       messages: [{ role: 'user', content: longContent }],
     });
     expect(['complex', 'reasoning']).toContain(result.tier);
-  });
-
-  it('reports "large_context" reason when floor changes tier', () => {
-    const msgs = [
-      { role: 'system', content: 'x'.repeat(200_001) },
-      { role: 'user', content: 'what is this about' },
-    ];
-    const result = scoreRequest({ messages: msgs });
-    if (result.reason === 'large_context') {
-      expect(['complex', 'reasoning']).toContain(result.tier);
-    }
+    expect(result.reason).toBe('large_context');
   });
 });
 

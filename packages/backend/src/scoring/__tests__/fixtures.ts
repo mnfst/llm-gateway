@@ -4,7 +4,6 @@ export interface Fixture {
   name: string;
   messages: ScorerMessage[];
   expectedTier: Tier;
-  keySignals: string[];
 }
 
 export const FIXTURES: Fixture[] = [
@@ -12,7 +11,6 @@ export const FIXTURES: Fixture[] = [
     name: 'greeting',
     messages: [{ role: 'user', content: 'hi there' }],
     expectedTier: 'simple',
-    keySignals: ['short_message override'],
   },
   {
     name: 'math_proof',
@@ -23,19 +21,16 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'reasoning',
-    keySignals: ['formal_logic_override: "prove" + "proof" + "contradiction"'],
   },
   {
     name: 'simple_question',
     messages: [{ role: 'user', content: 'what is a dog' }],
     expectedTier: 'simple',
-    keySignals: ['simpleIndicators: "what is"'],
   },
   {
     name: 'thanks',
     messages: [{ role: 'user', content: 'thanks' }],
     expectedTier: 'simple',
-    keySignals: ['short_message + simpleIndicators'],
   },
   {
     name: 'code_generation_complex',
@@ -47,7 +42,6 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'complex',
-    keySignals: ['codeGeneration + technicalTerms + multiStep'],
   },
   {
     name: 'analytical_comparison',
@@ -59,7 +53,6 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'complex',
-    keySignals: ['analyticalReasoning + technicalTerms'],
   },
   {
     name: 'induction_proof',
@@ -71,13 +64,11 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'reasoning',
-    keySignals: ['formal_logic_override: "prove" + "induction" + "derive"'],
   },
   {
     name: 'simple_farewell',
     messages: [{ role: 'user', content: 'bye' }],
     expectedTier: 'simple',
-    keySignals: ['short_message override'],
   },
   {
     name: 'debug_with_tools',
@@ -89,7 +80,6 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'complex',
-    keySignals: ['codeReview + technicalTerms'],
   },
   {
     name: 'creative_story',
@@ -101,7 +91,6 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'standard',
-    keySignals: ['creative + moderate complexity'],
   },
   {
     name: 'relay_passthrough',
@@ -112,7 +101,6 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'standard',
-    keySignals: ['relay signal present but weak weight'],
   },
   {
     name: 'multi_step_workflow',
@@ -124,7 +112,6 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'complex',
-    keySignals: ['multiStep + agenticTasks'],
   },
   {
     name: 'domain_specific',
@@ -136,19 +123,16 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'complex',
-    keySignals: ['domainSpecificity + analyticalReasoning'],
   },
   {
     name: 'simple_translation',
     messages: [{ role: 'user', content: 'Translate "hello world" to Spanish' }],
     expectedTier: 'simple',
-    keySignals: ['simpleIndicators: "translate"'],
   },
   {
     name: 'empty_conversation',
     messages: [],
     expectedTier: 'standard',
-    keySignals: ['ambiguous: empty input'],
   },
   {
     name: 'image_only',
@@ -159,7 +143,6 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'standard',
-    keySignals: ['ambiguous: no text extracted'],
   },
   {
     name: 'code_review_request',
@@ -171,7 +154,6 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'complex',
-    keySignals: ['codeReview + technicalTerms + multiStep'],
   },
   {
     name: 'standard_build',
@@ -182,13 +164,11 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'standard',
-    keySignals: ['imperativeVerbs + moderate complexity'],
   },
   {
     name: 'formal_logic_single_keyword',
     messages: [{ role: 'user', content: 'Can you prove me wrong about this particular topic?' }],
     expectedTier: 'reasoning',
-    keySignals: ['single formal logic keyword triggers override (threshold >= 1)'],
   },
   {
     name: 'comprehensive_guide',
@@ -200,6 +180,5 @@ export const FIXTURES: Fixture[] = [
       },
     ],
     expectedTier: 'complex',
-    keySignals: ['expectedOutputLength + codeGeneration + technicalTerms'],
   },
 ];

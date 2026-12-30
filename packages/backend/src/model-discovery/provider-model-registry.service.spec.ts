@@ -54,6 +54,17 @@ async function bootstrap(service: ProviderModelRegistryService): Promise<void> {
 
 describe('ProviderModelRegistryService', () => {
   describe('registerModels', () => {
+    it('keeps the reasoning efforts of a model when a later list does not give them', () => {
+      const service = new ProviderModelRegistryService(makeMockRepo() as never);
+      service.registerModels('mistral', [{ id: 'mistral-large-4', reasoningEfforts: ['high'] }]);
+      service.registerModels('mistral', ['mistral-large-4', 'mistral-tiny']);
+
+      expect(service.getModelMetadata('mistral', 'mistral-large-4')?.reasoningEfforts).toEqual([
+        'high',
+      ]);
+      expect(service.getModelMetadata('mistral', 'mistral-tiny')?.reasoningEfforts).toBeUndefined();
+    });
+
     it('should register models for a provider', () => {
       const service = new ProviderModelRegistryService(makeMockRepo() as never);
       service.registerModels('openai', ['gpt-4o', 'gpt-4-turbo']);
@@ -154,7 +165,7 @@ describe('ProviderModelRegistryService', () => {
       const service = new ProviderModelRegistryService(makeMockRepo() as never);
       service.registerModels('OpenAI', ['GPT-4o']);
 
-      expect(service.isModelConfirmed('openai', 'gpt-4o')).toBe(true);
+      expect(service.isModelConfirmed('OPENAI', 'GPT-4O')).toBe(true);
     });
 
     it('should return null metadata for unknown providers or models', () => {

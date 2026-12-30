@@ -8,11 +8,18 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Runs every suite once a week, in case a path filter misses a dependency.
+  schedule:
+    - cron: '0 3 * * 1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Decides which suites a pull request needs. A push to main, a manual run, or
-  # a change to anything every package depends on (root manifests, the shared
-  # package, this workflow) runs everything.
+  # Decides which suites a pull request or a push to main needs. A manual run, the
+  # weekly run, or a change to anything every package depends on (root manifests,
+  # the shared package, this workflow) runs everything.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -23,12 +30,20 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          fetch-depth: 0
+          # A pull request is checked out as its merge commit: the first parent is
+          # the base branch, so two commits are enough to list what changes.
+          fetch-depth: 2
           persist-credentials: false
+      # A push is compared with what main was before it. If that commit cannot be
+      # fetched, the diff fails and every suite runs.
+      - if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: git fetch --depth=1 origin "$BEFORE_SHA" || true
       - id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: node .github/scripts/ci-changes.cjs
 
   lint:
@@ -44,17 +59,62 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+      # Every job restores the installed node_modules instead of running `npm ci`.
+      # The key covers the lockfile and every manifest, with no partial match, so a
+      # job never runs on the dependencies of another lockfile. packages/manifest is
+      # left out: it has no dependencies, and every release changes its version.
+      - id: deps
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
+      # ESLint only reads the files that changed since the run that saved this. The
+      # rules look at one file at a time, so an unchanged file cannot get a new error.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .cache/eslint
+          key: eslint-${{ hashFiles('package-lock.json', 'eslint.config.*') }}-${{ github.run_id }}
+          restore-keys: eslint-${{ hashFiles('package-lock.json', 'eslint.config.*') }}-
       - run: npm run lint
+      - name: Docker tag rules test
+        run: node --test .github/scripts/docker-moving-tags.test.cjs
       - name: DB diagram renderer smoke test
         run: node .github/scripts/db-diagram/smoke-test.cjs
+      - name: Coverage merge test
+        run: node --test .github/scripts/merge-lcov.test.cjs
+      - name: Repo script tests
+        run: npm run test:scripts
+      # The shared package is small, so its tests run here, not in a job that spends
+      # longer on its setup. They run on every pull request, even when no other suite
+      # does: Codecov needs one coverage upload to post its required statuses.
+      - name: Build the shared package
+        if: ${{ !cancelled() }}
+        run: npm run build --workspace=packages/shared
+      - name: Test the shared package
+        if: ${{ !cancelled() }}
+        run: npm test --workspace=packages/shared -- --coverage --coverageReporters=lcov
+      - name: Upload shared coverage to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          flags: shared
+          directory: packages/shared/coverage
+          fail_ci_if_error: false
 
   backend-unit:
-    name: Backend unit
+    name: Backend unit (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       BETTER_AUTH_SECRET: ci-test-secret-at-least-32-characters-long!!
       NODE_ENV: test
@@ -65,33 +125,67 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build --workspace=packages/shared
-      # The e2e suite transpiles without type-checking, so the type check runs
-      # here, once, over the sources, the unit specs and the e2e specs.
-      - run: npx tsc -p tsconfig.e2e.json
-        working-directory: packages/backend
-      - run: npm test --workspace=packages/backend -- --coverage --coverageReporters=lcov
-      - name: Upload backend coverage to Codecov
-        if: always()
-        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
+      - id: deps
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          flags: backend
-          # Unit-only lcov. Codecov's server-side merge of a second (e2e) report
-          # under the same flag is lossy — it under-counted the union (96% vs the
-          # real 99.5%), failing the gate. A single native Jest report is read
-          # correctly, matching main. e2e still runs as a functional gate.
-          files: packages/backend/coverage/lcov.info
-          disable_search: true
-          fail_ci_if_error: false
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
+      - run: npm run build --workspace=packages/shared
+      - run: npm test --workspace=packages/backend -- --coverage --coverageReporters=lcovonly --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: backend-coverage-${{ matrix.shard }}
+          path: packages/backend/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
-  backend-e2e:
-    name: Backend e2e
+  # The e2e suite transpiles without type-checking, so the type check runs here,
+  # once, over the sources, the unit specs and the e2e specs.
+  backend-build:
+    name: Backend build
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - id: deps
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
+      - run: npm run build --workspace=packages/shared
+      # Side by side: neither needs the other. `wait` fails the step if one fails.
+      - name: Type check and build
+        working-directory: packages/backend
+        run: |
+          npx tsc -p tsconfig.e2e.json & types=$!
+          npm run build & build=$!
+          wait "$types"
+          wait "$build"
+
+  backend-e2e:
+    name: Backend e2e (${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
 
     services:
       postgres:
@@ -103,10 +197,11 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=1g
           --health-cmd "pg_isready -U myuser -d mydatabase"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 30
 
     env:
       DATABASE_URL: postgresql://myuser:mypassword@localhost:5432/mydatabase
@@ -120,44 +215,115 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+      - id: deps
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       - run: npm run build --workspace=packages/shared
-      - run: npm run build --workspace=packages/backend
       - name: Test migrations
+        if: matrix.shard == 1
         run: npm run migration:run --workspace=packages/backend
       # The replay specs of old migrations only exercise frozen migration code,
       # so a pull request runs them when that code (or the specs) changes.
-      # Pushes to main always run them.
       - name: Run e2e
         env:
           RUN_MIGRATION_REPLAYS: ${{ needs.changes.outputs.migrations }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
           if [ "$RUN_MIGRATION_REPLAYS" = "true" ]; then
-            npm run test:e2e
+            npm run test:e2e -- --shard="$SHARD"
           else
-            npm run test:e2e -- \
+            npm run test:e2e -- --shard="$SHARD" \
               --testPathIgnorePatterns '/node_modules/' "$(node ../../.github/scripts/ci-changes.cjs --replay-pattern)"
           fi
         working-directory: packages/backend
 
   # Required status check: keeps the name branch protection expects and passes
-  # only when both backend jobs passed or were skipped for a non-backend change.
+  # only when the backend jobs passed or were skipped for a non-backend change.
   backend-postgres:
     name: Backend (PostgreSQL)
-    needs: [changes, backend-unit, backend-e2e]
+    needs: [changes, backend-unit, backend-build, backend-e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
-          RESULTS: ${{ needs.changes.result }} ${{ needs.backend-unit.result }} ${{ needs.backend-e2e.result }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.backend-unit.result }} ${{ needs.backend-build.result }} ${{ needs.backend-e2e.result }}
         run: |
-          echo "changes / unit / e2e: $RESULTS"
+          echo "changes / unit / build / e2e: $RESULTS"
           for r in $RESULTS; do
             case "$r" in success|skipped) ;; *) exit 1 ;; esac
           done
+      # One report instead of one per shard: Codecov under-counts reports it merges.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: needs.backend-unit.result == 'success'
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.backend-unit.result == 'success'
+        with:
+          pattern: backend-coverage-*
+          path: shards
+      - name: Merge shard coverage
+        if: needs.backend-unit.result == 'success'
+        run: node .github/scripts/merge-lcov.cjs packages/backend shards/*/lcov.info
+      - name: Upload backend coverage to Codecov
+        if: needs.backend-unit.result == 'success'
+        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          flags: backend
+          # Unit-only lcov. Codecov's server-side merge of a second (e2e) report
+          # under the same flag is lossy — it under-counted the union (96% vs the
+          # real 99.5%), failing the gate. A single merged Jest report is read
+          # correctly, matching main. e2e still runs as a functional gate.
+          files: packages/backend/coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: false
 
-  frontend:
+  frontend-tests:
+    name: Frontend tests (${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - id: deps
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
+      - run: npm run build --workspace=packages/shared
+      - run: npm test --workspace=packages/frontend -- --coverage --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: frontend-coverage-${{ matrix.shard }}
+          path: |
+            packages/frontend/coverage/clover.xml
+            packages/frontend/coverage/coverage-final.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  frontend-build:
+    name: Frontend build
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
@@ -168,47 +334,60 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+      - id: deps
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       - run: npm run build --workspace=packages/shared
-      - run: npx tsc --noEmit
+      # Side by side: neither needs the other. `wait` fails the step if one fails.
+      - name: Type check and build
         working-directory: packages/frontend
-      - run: npm test --workspace=packages/frontend -- --coverage
-      - run: npx vite build
-        working-directory: packages/frontend
+        run: |
+          npx tsc --noEmit & types=$!
+          npx vite build & build=$!
+          wait "$types"
+          wait "$build"
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # Required status check: keeps the name branch protection expects and passes
+  # only when the frontend jobs passed or were skipped for a change elsewhere.
+  frontend:
+    needs: [changes, frontend-tests, frontend-build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.frontend-tests.result }} ${{ needs.frontend-build.result }}
+        run: |
+          echo "changes / tests / build: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done
+      # One upload for all shards: with one each, Codecov scored the first ones alone
+      # and failed `codecov/project` until the last one arrived. The reports stay in
+      # the formats Vitest writes: Codecov scores the same coverage lower from lcov.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: needs.frontend-tests.result == 'success'
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.frontend-tests.result == 'success'
+        with:
+          pattern: frontend-coverage-*
+          path: shards
       - name: Upload frontend coverage to Codecov
-        if: always()
+        if: needs.frontend-tests.result == 'success'
         uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: frontend
-          directory: packages/frontend/coverage
-          fail_ci_if_error: false
-
-  # Always runs, even when nothing else does: it is the one coverage upload
-  # every pull request has, which Codecov needs to post its required statuses.
-  shared:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build --workspace=packages/shared
-      - run: npm test --workspace=packages/shared -- --coverage --coverageReporters=lcov
-      - name: Upload shared coverage to Codecov
-        if: always()
-        uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          flags: shared
-          directory: packages/shared/coverage
+          directory: shards
           fail_ci_if_error: false
 
   cli:
@@ -222,8 +401,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+      - id: deps
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       # manifest-shared must be built first: the CLI's gen step and its
       # drift-guard specs resolve the workspace package at build/test time.
       - run: npm run build --workspace=packages/shared
@@ -241,15 +427,23 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          fetch-depth: 0
+          # The merge commit and its first parent, the base branch, are enough.
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+      - id: deps
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: node_modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'package.json', 'packages/*/package.json', '!packages/manifest/package.json') }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       - name: Check changeset status
-        run: npx changeset status --since=origin/main
+        run: npx changeset status --since=HEAD^1
         continue-on-error: true
       - name: Check changesets target a releasable package
         run: node scripts/check-changesets.js

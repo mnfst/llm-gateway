@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   pricePerM,
   resolveProviderId,
-  inferProviderFromModel,
   inferProviderName,
   stripCustomPrefix,
   usedKeyLabelsForModelInTier,
@@ -76,114 +75,6 @@ describe("resolveProviderId", () => {
   it("returns custom: prefixed providers as-is", () => {
     expect(resolveProviderId("custom:abc-123")).toBe("custom:abc-123");
     expect(resolveProviderId("custom:some-uuid")).toBe("custom:some-uuid");
-  });
-});
-
-/* ── inferProviderFromModel ───────────────────── */
-
-describe("inferProviderFromModel", () => {
-  it("detects Ollama models by colon convention", () => {
-    expect(inferProviderFromModel("qwen2.5:0.5b")).toBe("ollama");
-    expect(inferProviderFromModel("llama3:latest")).toBe("ollama");
-  });
-
-  it("does not misclassify :free suffix as Ollama", () => {
-    expect(inferProviderFromModel("stepfun/step-3.5-flash:free")).toBe("openrouter");
-    expect(inferProviderFromModel("arcee-ai/trinity-large-preview:free")).toBe("openrouter");
-    expect(inferProviderFromModel("nvidia/nemotron-3-nano-30b-a3b:free")).toBe("openrouter");
-  });
-
-  it("still classifies :latest suffix as Ollama", () => {
-    expect(inferProviderFromModel("llama3:latest")).toBe("ollama");
-    expect(inferProviderFromModel("mistral:7b")).toBe("ollama");
-  });
-
-  it("detects Anthropic models", () => {
-    expect(inferProviderFromModel("claude-opus-4")).toBe("anthropic");
-    expect(inferProviderFromModel("claude-3-5-sonnet-latest")).toBe("anthropic");
-  });
-
-  it("detects OpenAI models", () => {
-    expect(inferProviderFromModel("gpt-4o")).toBe("openai");
-    expect(inferProviderFromModel("o3-mini")).toBe("openai");
-    expect(inferProviderFromModel("o4-mini")).toBe("openai");
-    expect(inferProviderFromModel("chatgpt-4o-latest")).toBe("openai");
-  });
-
-  it("detects Gemini models", () => {
-    expect(inferProviderFromModel("gemini-2.5-pro")).toBe("gemini");
-  });
-
-  it("detects Gemma models as Gemini (Google) provider", () => {
-    expect(inferProviderFromModel("gemma-3n-e2b-it")).toBe("gemini");
-    expect(inferProviderFromModel("gemma-2-9b")).toBe("gemini");
-    expect(inferProviderFromModel("gemma-7b")).toBe("gemini");
-  });
-
-  it("detects DeepSeek models", () => {
-    expect(inferProviderFromModel("deepseek-chat")).toBe("deepseek");
-    expect(inferProviderFromModel("deepseek-reasoner")).toBe("deepseek");
-  });
-
-  it("detects xAI models", () => {
-    expect(inferProviderFromModel("grok-3")).toBe("xai");
-  });
-
-  it("detects Mistral models", () => {
-    expect(inferProviderFromModel("mistral-large")).toBe("mistral");
-    expect(inferProviderFromModel("codestral-latest")).toBe("mistral");
-    expect(inferProviderFromModel("pixtral-12b-2409")).toBe("mistral");
-    expect(inferProviderFromModel("open-mistral-nemo")).toBe("mistral");
-  });
-
-  it("detects Moonshot/Kimi models", () => {
-    expect(inferProviderFromModel("kimi-k2")).toBe("moonshot");
-    expect(inferProviderFromModel("moonshot-v1-128k")).toBe("moonshot");
-  });
-
-  it("detects MiniMax models", () => {
-    expect(inferProviderFromModel("minimax-m2.5")).toBe("minimax");
-    expect(inferProviderFromModel("MiniMax-M1")).toBe("minimax");
-  });
-
-  it("detects Z.ai GLM models", () => {
-    expect(inferProviderFromModel("glm-5")).toBe("zai");
-    expect(inferProviderFromModel("glm-4.7-flash")).toBe("zai");
-    expect(inferProviderFromModel("glm-4.5")).toBe("zai");
-  });
-
-  it("detects Qwen models", () => {
-    expect(inferProviderFromModel("qwen3-235b-a22b")).toBe("qwen");
-    expect(inferProviderFromModel("qwq-32b")).toBe("qwen");
-  });
-
-  it("detects openrouter/ prefixed models", () => {
-    expect(inferProviderFromModel("openrouter/auto")).toBe("openrouter");
-  });
-
-  it("detects Copilot models", () => {
-    expect(inferProviderFromModel("copilot/claude-sonnet-4.6")).toBe("copilot");
-    expect(inferProviderFromModel("copilot/gpt-4o")).toBe("copilot");
-    expect(inferProviderFromModel("copilot/gemini-3.1-pro-preview")).toBe("copilot");
-  });
-
-  it("detects vendor-prefixed models as openrouter (catch-all)", () => {
-    expect(inferProviderFromModel("anthropic/claude-opus-4")).toBe("openrouter");
-    expect(inferProviderFromModel("meta-llama/llama-4-maverick")).toBe("openrouter");
-  });
-
-  it("does not misclassify OpenRouter colon-variant models as Ollama", () => {
-    expect(inferProviderFromModel("anthropic/claude-sonnet-4:thinking")).toBe("openrouter");
-    expect(inferProviderFromModel("nvidia/llama-3.1-nemotron-70b-instruct:extended")).toBe("openrouter");
-  });
-
-  it("returns undefined for unrecognized models", () => {
-    expect(inferProviderFromModel("some-random-model")).toBeUndefined();
-  });
-
-  it("detects custom provider models", () => {
-    expect(inferProviderFromModel("custom:abc-123/llama-3.1-70b")).toBe("custom");
-    expect(inferProviderFromModel("custom:uuid/model-name")).toBe("custom");
   });
 });
 

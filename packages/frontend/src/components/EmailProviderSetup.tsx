@@ -16,7 +16,7 @@ const EmailProviderSetup: Component<Props> = (props) => {
 
   return (
     <>
-      <h3 class="provider-setup__title">Configure email provider</h3>
+      <h2 class="provider-setup__title">Configure email provider</h2>
       <p class="provider-setup__subtitle">
         Choose a service to send alert notifications via email.
       </p>

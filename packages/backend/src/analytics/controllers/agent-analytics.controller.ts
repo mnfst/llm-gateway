@@ -8,6 +8,7 @@ import { AgentAnalyticsService } from '../services/agent-analytics.service';
 import { RangeQueryDto } from '../../common/dto/range-query.dto';
 import { AgentCacheInterceptor } from '../../common/interceptors/agent-cache.interceptor';
 import { DASHBOARD_CACHE_TTL_MS } from '../../common/constants/cache.constants';
+import { DashboardReadInterceptor } from '../../common/interceptors/dashboard-read.interceptor';
 
 interface AuthenticatedRequest extends Request {
   ingestionContext: IngestionContext;
@@ -16,7 +17,7 @@ interface AuthenticatedRequest extends Request {
 @Controller('api/v1/agent')
 @Public()
 @UseGuards(AgentKeyAuthGuard)
-@UseInterceptors(AgentCacheInterceptor)
+@UseInterceptors(DashboardReadInterceptor, AgentCacheInterceptor)
 @CacheTTL(DASHBOARD_CACHE_TTL_MS)
 export class AgentAnalyticsController {
   constructor(private readonly analytics: AgentAnalyticsService) {}

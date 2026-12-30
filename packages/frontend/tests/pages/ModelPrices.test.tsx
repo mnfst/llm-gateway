@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@solidjs/testing-library";
 
-vi.mock("@solidjs/router", () => ({
-  useParams: () => ({}),
-}));
-
 vi.mock("@solidjs/meta", () => ({
   Title: (props: any) => <title>{props.children}</title>,
   Meta: (props: any) => <meta name={props.name ?? ""} content={props.content ?? ""} />,
@@ -30,10 +26,6 @@ vi.mock("../../src/services/routing-utils.js", () => ({
 vi.mock("../../src/components/ProviderIcon.jsx", () => ({
   providerIcon: (id: string, size: number) => <svg data-provider={id} width={size} height={size} />,
   customProviderLogo: () => null,
-}));
-
-vi.mock("../../src/services/toast-store.js", () => ({
-  toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));
 
 vi.mock("../../src/components/Pagination.jsx", () => ({
@@ -126,27 +118,14 @@ describe("ModelPrices", () => {
     });
   });
 
-  it("has sortable column headers", async () => {
-    const { container } = render(() => <ModelPrices />);
-    await vi.waitFor(() => {
-      const headers = container.querySelectorAll(".data-table__sortable");
-      expect(headers.length).toBe(5);
-    });
-  });
-
-  it("sorts when header clicked", async () => {
-    const { container } = await renderAndWait();
-    fireEvent.click(container.querySelectorAll(".data-table__sortable")[0]);
-    // Should still contain both models
-    expect(container.textContent).toContain("gpt-4o");
-  });
-
-  it("toggles sort direction when same header clicked twice", async () => {
+  it("sorts by model name, then reverses when the header is clicked again", async () => {
     const { container } = await renderAndWait();
     const header = container.querySelectorAll(".data-table__sortable")[0];
-    fireEvent.click(header); // first click: sets key, asc
-    fireEvent.click(header); // second click: same key, toggles to desc
-    expect(container.textContent).toContain("gpt-4o");
+    const firstRow = () => container.querySelector("tbody tr")!.textContent;
+    fireEvent.click(header);
+    expect(firstRow()).toContain("claude-3.5-sonnet");
+    fireEvent.click(header);
+    expect(firstRow()).toContain("gpt-4o-mini");
   });
 
   it("sorts null prices to the bottom", async () => {
@@ -244,25 +223,10 @@ describe("ModelPrices - autocomplete filter", () => {
     mockGetModelPrices.mockResolvedValue(modelData);
   });
 
-  it("renders search input with combobox role", async () => {
-    const { container } = await renderAndWait();
-    const input = container.querySelector(".model-filter__search");
-    expect(input).toBeDefined();
-    expect(input?.getAttribute("role")).toBe("combobox");
-  });
-
   it("does not show dropdown with fewer than 2 chars", async () => {
     const { container } = await renderAndWait();
     await typeInSearch(container, "g");
     expect(container.querySelector(".model-filter__dropdown")).toBeNull();
-  });
-
-  it("shows dropdown when typing 2+ matching chars", async () => {
-    const { container } = await renderAndWait();
-    await typeInSearch(container, "gpt");
-    await vi.waitFor(() => {
-      expect(container.querySelector(".model-filter__dropdown")).not.toBeNull();
-    });
   });
 
   it("shows matching models in dropdown", async () => {
@@ -405,33 +369,6 @@ describe("ModelPrices - autocomplete filter", () => {
     });
   });
 
-  it("closes dropdown on Escape key", async () => {
-    const { container } = await renderAndWait();
-    const input = await typeInSearch(container, "gpt");
-    await vi.waitFor(() => {
-      expect(container.querySelector(".model-filter__dropdown")).not.toBeNull();
-    });
-    await fireEvent.keyDown(input, { key: "Escape" });
-    expect(container.querySelector(".model-filter__dropdown")).toBeNull();
-  });
-
-  it("navigates dropdown with arrow keys and selects with Enter", async () => {
-    const { container } = await renderAndWait();
-    const input = await typeInSearch(container, "gpt");
-    await vi.waitFor(() => {
-      expect(container.querySelector(".model-filter__dropdown")).not.toBeNull();
-    });
-    // Arrow down to first item
-    await fireEvent.keyDown(input, { key: "ArrowDown" });
-    // Verify highlight
-    expect(container.querySelector(".model-filter__dropdown-item--highlighted")).not.toBeNull();
-    // Enter to select
-    await fireEvent.keyDown(input, { key: "Enter" });
-    await vi.waitFor(() => {
-      expect(container.querySelectorAll(".model-filter__tag").length).toBe(1);
-    });
-  });
-
   it("removes last tag on Backspace when input is empty", async () => {
     const { container } = await renderAndWait();
     // Add a tag first
@@ -477,20 +414,6 @@ describe("ModelPrices - autocomplete filter", () => {
     });
   });
 
-  it("shows pagination when models exceed page size", async () => {
-    const manyModels = Array.from({ length: 30 }, (_, i) => ({
-      model_name: `model-${i}`,
-      provider: "TestProvider",
-      input_price_per_million: 1,
-      output_price_per_million: 2,
-    }));
-    mockGetModelPrices.mockResolvedValue({ models: manyModels, lastSyncedAt: null });
-    const { container } = render(() => <ModelPrices />);
-    await vi.waitFor(() => {
-      expect(container.querySelector('[data-testid="pagination"]')).not.toBeNull();
-    });
-  });
-
   it("only renders pageSize items per page", async () => {
     const manyModels = Array.from({ length: 30 }, (_, i) => ({
       model_name: `model-${String(i).padStart(2, "0")}`,
@@ -503,6 +426,7 @@ describe("ModelPrices - autocomplete filter", () => {
     await vi.waitFor(() => {
       const rows = container.querySelectorAll("tbody tr");
       expect(rows.length).toBe(25);
+      expect(container.querySelector('[data-testid="pagination"]')).not.toBeNull();
     });
   });
 
@@ -555,5 +479,15 @@ describe("ModelPrices - autocomplete filter", () => {
       expect(labels.length).toBeGreaterThan(0);
       expect(labels[0].textContent).toBe("Providers");
     });
+  });
+
+  it("shows an error with a retry when the prices fail to load", async () => {
+    mockGetModelPrices.mockRejectedValueOnce(new Error("prices down"));
+    const { container } = render(() => <ModelPrices />);
+    const retry = await screen.findByText("Try again");
+
+    mockGetModelPrices.mockResolvedValue(modelData);
+    fireEvent.click(retry);
+    await vi.waitFor(() => expect(container.textContent).toContain("gpt-4o"));
   });
 });

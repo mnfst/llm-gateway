@@ -1,13 +1,4 @@
-import {
-  createSignal,
-  createResource,
-  createEffect,
-  on,
-  Show,
-  For,
-  createMemo,
-  type Component,
-} from 'solid-js';
+import { createSignal, createEffect, on, Show, For, createMemo, type Component } from 'solid-js';
 import { Title, Meta } from '@solidjs/meta';
 import ErrorState from '../components/ErrorState.jsx';
 import InfoTooltip from '../components/InfoTooltip.jsx';
@@ -15,6 +6,7 @@ import ModelPricesFilterBar from '../components/ModelPricesFilterBar.jsx';
 import Pagination from '../components/Pagination.jsx';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { getModelPrices } from '../services/api.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { getModelDisplayName, preloadModelDisplayNames } from '../services/model-display.js';
 import { createClientPagination } from '../services/pagination.js';
 import { resolveProviderId } from '../services/routing-utils.js';
@@ -49,7 +41,9 @@ function formatPrice(price: number | null): string {
 
 const ModelPrices: Component = () => {
   preloadModelDisplayNames();
-  const [data, { refetch }] = createResource(() => getModelPrices() as Promise<ModelPricesData>);
+  const [data, { refetch }] = createSafeResource(
+    () => getModelPrices() as Promise<ModelPricesData>,
+  );
   const [sortKey, setSortKey] = createSignal<SortKey>('provider');
   const [sortDir, setSortDir] = createSignal<SortDir>('asc');
   const [selectedModels, setSelectedModels] = createSignal<Set<string>>(new Set());

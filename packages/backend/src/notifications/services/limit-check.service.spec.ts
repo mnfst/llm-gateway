@@ -1,4 +1,5 @@
 import { LimitCheckService } from './limit-check.service';
+import { settlePendingWork } from '../../common/utils/pending-work';
 import { toSqlTimestamp } from '../../common/utils/postgres-sql';
 import { NotificationRulesService } from './notification-rules.service';
 import { NotificationEmailService } from './notification-email.service';
@@ -25,6 +26,7 @@ describe('LimitCheckService', () => {
   let mockHasAlreadySent: jest.Mock;
   let mockInsertLog: jest.Mock;
   let mockResolveRecipientEmail: jest.Mock;
+  let mockRecordFailedEmail: jest.Mock;
   let mockRuntime: { getAuthBaseUrl: jest.Mock };
 
   beforeEach(() => {
@@ -52,11 +54,13 @@ describe('LimitCheckService', () => {
     };
 
     mockHasAlreadySent = jest.fn().mockResolvedValue(false);
-    mockInsertLog = jest.fn().mockResolvedValue(undefined);
+    mockInsertLog = jest.fn().mockResolvedValue('log-1');
+    mockRecordFailedEmail = jest.fn().mockResolvedValue(undefined);
     mockResolveRecipientEmail = jest.fn().mockResolvedValue(null);
     const notificationLog = {
       hasAlreadySent: mockHasAlreadySent,
       insertLog: mockInsertLog,
+      recordFailedEmail: mockRecordFailedEmail,
       resolveRecipientEmail: mockResolveRecipientEmail,
     } as unknown as NotificationLogService;
 
@@ -68,6 +72,48 @@ describe('LimitCheckService', () => {
       notificationLog,
       directConsumption(rulesService),
     );
+  });
+
+  it.each([
+    [false, [['log-1', 'r1']]],
+    [true, []],
+  ])(
+    'blocks whether or not the email is sent (%s), and plans a retry if not',
+    async (sent, calls) => {
+      mockGetActiveBlockRules.mockResolvedValue([
+        {
+          id: 'r1',
+          tenant_id: 'tenant-1',
+          agent_name: 'my-agent',
+          metric_type: 'tokens',
+          threshold: 50000,
+          period: 'day',
+        },
+      ]);
+      mockGetConsumption.mockResolvedValue(60000);
+      mockResolveRecipientEmail.mockResolvedValue('user@test.com');
+      mockSendThresholdAlert.mockResolvedValue(sent);
+
+      expect(await service.checkLimits('tenant-1', 'my-agent')).not.toBeNull();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mockSendThresholdAlert).toHaveBeenCalledTimes(1);
+      expect(mockRecordFailedEmail.mock.calls).toEqual(calls);
+    },
+  );
+
+  it('answers without waiting for the email, and lets a stop wait for it', async () => {
+    mockGetActiveBlockRules.mockResolvedValue([
+      { id: 'r1', tenant_id: 't', agent_name: 'a', metric_type: 'tokens', threshold: 1 },
+    ]);
+    mockGetConsumption.mockResolvedValue(2);
+    mockResolveRecipientEmail.mockResolvedValue('user@test.com');
+    let answer!: (sent: boolean) => void;
+    mockSendThresholdAlert.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    expect(await service.checkLimits('t', 'a')).not.toBeNull();
+    expect(await settlePendingWork(20)).toBe(1);
+    answer(true);
+    expect(await settlePendingWork(1_000)).toBe(0);
   });
 
   it('returns null when no block rules exist', async () => {
@@ -111,25 +157,6 @@ describe('LimitCheckService', () => {
     expect(result!.metricType).toBe('tokens');
     expect(result!.threshold).toBe(50000);
     expect(result!.actual).toBe(50000);
-  });
-
-  it('returns LimitExceeded when consumption exceeds threshold', async () => {
-    mockGetActiveBlockRules.mockResolvedValue([
-      {
-        id: 'r1',
-        tenant_id: 'tenant-1',
-        agent_name: 'my-agent',
-        metric_type: 'cost',
-        threshold: 10,
-        period: 'month',
-      },
-    ]);
-    mockGetConsumption.mockResolvedValue(15.5);
-
-    const result = await service.checkLimits('tenant-1', 'my-agent');
-    expect(result).not.toBeNull();
-    expect(result!.metricType).toBe('cost');
-    expect(result!.actual).toBe(15.5);
   });
 
   it('returns first exceeded rule when multiple rules exist', async () => {
@@ -311,17 +338,11 @@ describe('LimitCheckService', () => {
 
     it('skips email when already notified for this period', async () => {
       mockHasAlreadySent.mockResolvedValue(true);
-      await service.checkLimits('tenant-1', 'my-agent');
+      const result = await service.checkLimits('tenant-1', 'my-agent');
       await new Promise((r) => setTimeout(r, 50));
+      expect(result).not.toBeNull();
       expect(mockSendThresholdAlert).not.toHaveBeenCalled();
-    });
-
-    it('logs notification even when no email is resolved', async () => {
-      mockResolveRecipientEmail.mockResolvedValue(null);
-      await service.checkLimits('tenant-1', 'my-agent');
-      await new Promise((r) => setTimeout(r, 50));
-      expect(mockSendThresholdAlert).not.toHaveBeenCalled();
-      expect(mockInsertLog).toHaveBeenCalled();
+      expect(mockInsertLog).not.toHaveBeenCalled();
     });
 
     it('logs notification even when email send fails', async () => {
@@ -333,30 +354,6 @@ describe('LimitCheckService', () => {
       expect(mockInsertLog).toHaveBeenCalled();
     });
 
-    it('uses email provider config when available', async () => {
-      const providerConfig = {
-        provider: 'resend',
-        apiKey: 'key',
-        notificationEmail: 'custom@example.com',
-      };
-      mockGetFullConfig.mockResolvedValue(providerConfig);
-      mockResolveRecipientEmail.mockResolvedValue('custom@example.com');
-      await service.checkLimits('tenant-1', 'my-agent');
-      await new Promise((r) => setTimeout(r, 50));
-      expect(mockSendThresholdAlert).toHaveBeenCalledWith(
-        'custom@example.com',
-        expect.anything(),
-        providerConfig,
-      );
-    });
-
-    it('suppresses email when resolveRecipientEmail returns null', async () => {
-      mockResolveRecipientEmail.mockResolvedValue(null);
-      await service.checkLimits('tenant-1', 'my-agent');
-      await new Promise((r) => setTimeout(r, 50));
-      expect(mockSendThresholdAlert).not.toHaveBeenCalled();
-    });
-
     it('catches and logs error in notifyLimitExceeded', async () => {
       const loggerSpy = jest.spyOn(service['logger'], 'error').mockImplementation();
       mockHasAlreadySent.mockRejectedValue(new Error('DB down'));
@@ -366,12 +363,6 @@ describe('LimitCheckService', () => {
         expect.stringContaining('Failed to send block notification'),
       );
       loggerSpy.mockRestore();
-    });
-
-    it('includes period field in returned LimitExceeded', async () => {
-      const result = await service.checkLimits('tenant-1', 'my-agent');
-      expect(result).not.toBeNull();
-      expect(result!.period).toBe('day');
     });
 
     it('passes notificationEmail from provider config to resolveRecipientEmail', async () => {

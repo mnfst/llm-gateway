@@ -25,7 +25,7 @@ const MalformedUrlBoundary: ParentComponent = (props) => {
     <ErrorBoundary
       fallback={(error: unknown) => {
         if (!isMalformed(location.pathname)) throw error;
-        return <NotFound plainLink />;
+        return <NotFound plainLink landmark />;
       }}
     >
       {props.children}

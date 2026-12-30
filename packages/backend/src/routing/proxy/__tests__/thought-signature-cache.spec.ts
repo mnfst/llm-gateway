@@ -50,22 +50,6 @@ describe('ThoughtSignatureCache', () => {
     Date.now = realNow;
   });
 
-  it('clearSession removes all entries for a given session', () => {
-    cache.store('session-A', 'tc-1', 'sig-1');
-    cache.store('session-A', 'tc-2', 'sig-2');
-    cache.store('session-B', 'tc-1', 'sig-3');
-
-    cache.clearSession('session-A');
-
-    expect(cache.retrieve('session-A', 'tc-1')).toBeNull();
-    expect(cache.retrieve('session-A', 'tc-2')).toBeNull();
-    expect(cache.retrieve('session-B', 'tc-1')).toBe('sig-3');
-  });
-
-  it('clearSession does not throw for a non-existent session', () => {
-    expect(() => cache.clearSession('unknown')).not.toThrow();
-  });
-
   it('stores entries for multiple sessions independently', () => {
     cache.store('s1', 'tc-1', 'a');
     cache.store('s2', 'tc-1', 'b');

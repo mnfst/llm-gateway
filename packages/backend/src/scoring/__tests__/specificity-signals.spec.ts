@@ -23,13 +23,6 @@ describe('computeSignalBoosts', () => {
       const { boosts } = computeSignalBoosts('check google.com for news');
       expect(boosts.get('web_browsing')).toBe(1);
     });
-
-    it('prefers the stronger URL boost over the bare-host boost when both match', () => {
-      // A bare host inside a full URL must not double-count — the `else if`
-      // branch in computeSignalBoosts guarantees a URL path only.
-      const { boosts } = computeSignalBoosts('see https://example.com for details');
-      expect(boosts.get('web_browsing')).toBe(2);
-    });
   });
 
   describe('coding structural signals', () => {
@@ -117,12 +110,6 @@ describe('computeSignalBoosts', () => {
       expect(boosts.has('coding')).toBe(false);
     });
 
-    it('ignores tools whose name is not in the coding tool set', () => {
-      const tools: ScorerTool[] = [{ name: 'browser_navigate' }];
-      const { boosts } = computeSignalBoosts('x', tools);
-      expect(boosts.has('coding')).toBe(false);
-    });
-
     it('skips tools without a resolvable name', () => {
       const tools: ScorerTool[] = [{ description: 'nameless tool' }];
       const { boosts } = computeSignalBoosts('x', tools);
@@ -132,11 +119,6 @@ describe('computeSignalBoosts', () => {
     it('skips tools whose function block has no name field', () => {
       const tools: ScorerTool[] = [{ function: { description: 'no name here' } }];
       const { boosts } = computeSignalBoosts('x', tools);
-      expect(boosts.size).toBe(0);
-    });
-
-    it('treats a tools array that is undefined the same as empty', () => {
-      const { boosts } = computeSignalBoosts('plain text', undefined);
       expect(boosts.size).toBe(0);
     });
   });

@@ -1,15 +1,9 @@
 import { useParams } from '@solidjs/router';
-import {
-  createResource,
-  createMemo,
-  createEffect,
-  Show,
-  onCleanup,
-  type ParentComponent,
-} from 'solid-js';
+import { createMemo, createEffect, Show, onCleanup, type ParentComponent } from 'solid-js';
 import ErrorState from './ErrorState.jsx';
 import NotFound from '../pages/NotFound.jsx';
 import { getAgents } from '../services/api.js';
+import { createSafeResource } from '../services/safe-resource.js';
 import { setAgentDisplayName } from '../services/agent-display-name.js';
 import { setAgentPlatform, setAgentResolved } from '../services/agent-platform-store.js';
 import { isRecentlyCreated, clearRecentAgent } from '../services/recent-agents.js';
@@ -35,7 +29,7 @@ const AgentGuard: ParentComponent = (props) => {
   // created from the always-present sidebar while another agent is open, which
   // left `setAgentPlatform(null)` below — making the post-create setup modal
   // render its full key picker instead of the key the user just chose.
-  const [data, { refetch }] = createResource(
+  const [data, { refetch }] = createSafeResource(
     () => params.agentName,
     () => getAgents() as Promise<AgentsData>,
   );

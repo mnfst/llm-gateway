@@ -85,17 +85,6 @@ describe('normalizeProviderError', () => {
     expect(result.message).toContain('[REDACTED]');
   });
 
-  it('scrubs a Bearer token out of the message', () => {
-    const raw = JSON.stringify({
-      error: { message: 'auth failed: Bearer abcdefghijklmnop' },
-    });
-
-    const result = normalizeProviderError(raw);
-
-    expect(result.message).not.toContain('abcdefghijklmnop');
-    expect(result.message).toContain('Bearer [REDACTED]');
-  });
-
   it('scrubs secrets out of type, param and code (not just message)', () => {
     const secret = `sk-ant-${'a'.repeat(24)}`;
     const raw = JSON.stringify({

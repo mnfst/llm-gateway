@@ -9,17 +9,6 @@ describe("highlight", () => {
     expect(result).toContain("import");
   });
 
-  it("highlights TypeScript code with span tags", () => {
-    const result = highlight('const x: string = "hello";', "typescript");
-    expect(result).toContain("<span");
-    expect(result).toContain("hljs-keyword");
-  });
-
-  it("highlights bash code with span tags", () => {
-    const result = highlight('export FOO="bar"', "bash");
-    expect(result).toContain("<span");
-  });
-
   it("escapes HTML for unknown languages", () => {
     const result = highlight('<script>alert("xss")</script>', "unknown_lang_xyz");
     expect(result).not.toContain("<script>");
@@ -35,11 +24,6 @@ describe("highlight", () => {
     expect(result).toContain("http://localhost");
   });
 
-  it("returns string output", () => {
-    const result = highlight("echo hello", "bash");
-    expect(typeof result).toBe("string");
-  });
-
   it("handles empty code", () => {
     const result = highlight("", "python");
     expect(result).toBe("");
@@ -48,17 +32,6 @@ describe("highlight", () => {
   it("escapes ampersands for unknown languages", () => {
     const result = highlight("a & b", "nonexistent_lang");
     expect(result).toContain("&amp;");
-  });
-
-  it("escapes angle brackets for unknown languages", () => {
-    const result = highlight("a > b < c", "nonexistent_lang");
-    expect(result).toContain("&gt;");
-    expect(result).toContain("&lt;");
-  });
-
-  it("highlights JSON", () => {
-    const result = highlight('{"enabled": true}', "json");
-    expect(result).toContain("<span");
   });
 
   it("highlights JavaScript via the js alias", () => {

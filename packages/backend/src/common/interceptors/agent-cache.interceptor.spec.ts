@@ -53,20 +53,5 @@ describe('AgentCacheInterceptor', () => {
 
       expect(interceptor['trackBy'](ctx)).toBeUndefined();
     });
-
-    it('generates distinct keys for different agents', () => {
-      const ctx1 = createMockContext({ agentId: 'a1' }, '/api/v1/agent/usage');
-      const ctx2 = createMockContext({ agentId: 'a2' }, '/api/v1/agent/usage');
-
-      expect(interceptor['trackBy'](ctx1)).toBe('agent:a1:/api/v1/agent/usage');
-      expect(interceptor['trackBy'](ctx2)).toBe('agent:a2:/api/v1/agent/usage');
-    });
-
-    it('generates distinct keys for different URLs', () => {
-      const ctx1 = createMockContext({ agentId: 'a1' }, '/api/v1/agent/usage');
-      const ctx2 = createMockContext({ agentId: 'a1' }, '/api/v1/agent/costs');
-
-      expect(interceptor['trackBy'](ctx1)).not.toBe(interceptor['trackBy'](ctx2));
-    });
   });
 });

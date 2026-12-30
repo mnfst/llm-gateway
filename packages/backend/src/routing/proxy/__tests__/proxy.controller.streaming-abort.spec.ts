@@ -136,6 +136,7 @@ describe('ProxyController streaming abort', () => {
         lookupModel: jest.fn().mockReturnValue(null),
         lookupModelCapabilities: jest.fn().mockReturnValue(null),
       } as never,
+      { liveRoutes: jest.fn().mockResolvedValue([]) } as never,
     );
   });
 
@@ -203,6 +204,22 @@ describe('ProxyController streaming abort', () => {
 
     // Slot must still be released even though the request was aborted.
     expect(rateLimiter.releaseSlot).toHaveBeenCalledWith('tenant-1');
+  });
+
+  it('passes an aborted signal when the caller left before the controller ran', async () => {
+    const cancelledSpy = jest.spyOn(recorder, 'recordCancelledRequest');
+    proxyService.proxyRequest.mockImplementation(async ({ signal }: { signal: AbortSignal }) => {
+      signal.throwIfAborted();
+    });
+    const req = mockRequest({ messages: [{ role: 'user', content: 'hi' }], stream: true });
+    const { res } = mockResponse();
+    // The socket closed while the guards ran: `close` was already emitted.
+    res.closed = true;
+
+    await controller.chatCompletions(req as never, res as never);
+
+    expect(cancelledSpy).toHaveBeenCalledTimes(1);
+    expect(res.end).toHaveBeenCalledTimes(1);
   });
 
   it('does not call res.end again when writableEnded is true at abort time', async () => {

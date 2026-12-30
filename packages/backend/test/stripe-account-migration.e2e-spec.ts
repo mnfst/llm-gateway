@@ -1,10 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { DataSource, QueryRunner } from 'typeorm';
 import { createTestApp } from './helpers';
-import {
-  planStripeAccountMigration,
-  type SqlRunner,
-} from '../src/billing/stripe-account-migration';
 import { DetachFormerStripeAccount1803300000000 } from '../src/database/migrations/1803300000000-DetachFormerStripeAccount';
 
 /**
@@ -27,10 +23,6 @@ async function migrate(): Promise<void> {
 let app: INestApplication;
 let ds: DataSource;
 let qr: QueryRunner;
-
-function runner(): SqlRunner {
-  return { query: <T>(sql: string, params?: unknown[]) => qr.query(sql, params) as Promise<T> };
-}
 
 beforeAll(async () => {
   app = await createTestApp();
@@ -83,15 +75,6 @@ afterEach(async () => {
 });
 
 describe('Stripe account migration (PostgreSQL)', () => {
-  it('previews the paid row with its customer id, the other rows and the users to clear', async () => {
-    const plan = await planStripeAccountMigration(runner());
-    expect(plan.paidSubscriptions.map((row) => [row.id, row.email, row.stripeCustomerId])).toEqual([
-      ['mig-s1', 'paid@example.com', 'cus_old1'],
-    ]);
-    expect(plan.otherSubscriptionRows).toBe(2);
-    expect(plan.usersToClear).toBeGreaterThanOrEqual(1);
-  });
-
   it('keeps the paying customer id, detaches paid rows and clears every other Stripe id', async () => {
     await migrate();
 
@@ -126,12 +109,6 @@ describe('Stripe account migration (PostgreSQL)', () => {
       { id: 'mig-u1', stripeCustomerId: 'cus_old1' },
       { id: 'mig-u2', stripeCustomerId: null },
     ]);
-
-    expect(await planStripeAccountMigration(runner())).toEqual({
-      paidSubscriptions: [],
-      otherSubscriptionRows: 0,
-      usersToClear: 0,
-    });
   });
 
   it('keeps the same customer ids when it runs a second time', async () => {

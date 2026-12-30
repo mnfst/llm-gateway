@@ -3,11 +3,7 @@ import { KiroOauthService } from './kiro-oauth.service';
 import { ProviderService } from '../../routing-core/provider.service';
 import { mockSubscriptionCredentialLock } from '../__tests__/mock-subscription-lock';
 import { ModelDiscoveryService } from '../../../model-discovery/model-discovery.service';
-import {
-  KiroAuthorizationOptionsError,
-  parseKiroOAuthTokenBlob,
-  serializeKiroOAuthTokenBlob,
-} from './kiro-oidc';
+import { parseKiroOAuthTokenBlob, serializeKiroOAuthTokenBlob } from './kiro-oidc';
 
 const originalFetch = global.fetch;
 
@@ -34,9 +30,9 @@ function createConfig(overrides: Record<string, string> = {}): ConfigService {
 }
 
 function createProviderService() {
-  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' } });
+  const upsertProvider = jest.fn().mockResolvedValue({ provider: { id: 'p1' }, isNew: true });
   const recalculateTiers = jest.fn().mockResolvedValue(undefined);
-  const recalculateTiersForUser = jest.fn().mockResolvedValue(undefined);
+  const recalculateTiersForTenant = jest.fn().mockResolvedValue(undefined);
   const nextOAuthLabel = jest.fn().mockResolvedValue('Kiro 1');
   const getFreshSubscriptionCredential = jest.fn().mockResolvedValue(null);
   const withSubscriptionCredentialLock = mockSubscriptionCredentialLock({
@@ -47,14 +43,14 @@ function createProviderService() {
     svc: {
       upsertProvider,
       recalculateTiers,
-      recalculateTiersForUser,
+      recalculateTiersForTenant,
       nextOAuthLabel,
       getFreshSubscriptionCredential,
       withSubscriptionCredentialLock,
     } as unknown as ProviderService,
     upsertProvider,
     recalculateTiers,
-    recalculateTiersForUser,
+    recalculateTiersForTenant,
     nextOAuthLabel,
     getFreshSubscriptionCredential,
     withSubscriptionCredentialLock,
@@ -197,13 +193,6 @@ describe('KiroOauthService', () => {
         }),
       ).rejects.toThrow('region is invalid');
       expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('names IAM Identity Center option errors for diagnostics', () => {
-      const error = new KiroAuthorizationOptionsError('bad option');
-
-      expect(error.name).toBe('KiroAuthorizationOptionsError');
-      expect(error.message).toBe('bad option');
     });
 
     it('sweeps expired pending flows when a new flow starts', async () => {
@@ -383,22 +372,7 @@ describe('KiroOauthService', () => {
       });
       expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
       expect(provider.recalculateTiers).not.toHaveBeenCalled();
-      expect(provider.recalculateTiersForUser).not.toHaveBeenCalled();
-    });
-
-    it('does not route agents after discovery when the provider row is new', async () => {
-      provider.upsertProvider.mockResolvedValueOnce({ provider: { id: 'p1' }, isNew: true });
-      const service = makeService();
-      const flowId = await startAndGetFlowId(service);
-      fetchMock.mockResolvedValueOnce(
-        jsonResponse(200, { accessToken: 'a', refreshToken: 'r', expiresIn: 3600 }),
-      );
-
-      await service.pollAuthorization(flowId, 'user-1');
-
-      expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
-      expect(provider.recalculateTiersForUser).not.toHaveBeenCalled();
-      expect(provider.recalculateTiers).not.toHaveBeenCalled();
+      expect(provider.recalculateTiersForTenant).not.toHaveBeenCalled();
     });
 
     it('still succeeds when post-connect discovery throws', async () => {
@@ -491,6 +465,14 @@ describe('KiroOauthService', () => {
       );
       await service.unwrapToken(raw, 'a', 'u');
       expect(fetchMock.mock.calls[0][0]).toBe('https://oidc.eu-central-1.amazonaws.com/token');
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: 'error' });
+    });
+
+    it('never contacts a host named by a forged region', async () => {
+      const service = makeService(createConfig({ KIRO_OIDC_REGION: 'us-west-2' }));
+      const raw = blobString({ e: 1, region: 'attacker.test/x?' });
+      expect(await service.unwrapToken(raw, 'a', 'u')).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('falls back to the configured region when the blob omits one', async () => {

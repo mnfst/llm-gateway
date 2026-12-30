@@ -1,25 +1,27 @@
 # Manifest CLI
 
-`mnfst` manages a Manifest gateway from your terminal. Use it to create agents, connect AI providers, configure model routing, and inspect requests. The dashboard calls agents **Keys**; CLI commands use `agent`.
+`mnfst` manages Manifest from your terminal. Use it to create agents, connect AI providers, configure model routing, and inspect requests. The dashboard calls agents **Keys**; CLI commands use `agent`.
 
-The npm package is `mnfst-gateway-cli`. The command it installs is `mnfst`. Node.js 20 or later is required.
+The npm package is `manifest`. The command it installs is `mnfst`. Node.js 20 or later is required.
+
+The package was called `mnfst-gateway-cli` before. That name still gets every release, so an existing install keeps working and updating; new installs should use `manifest`.
 
 ## Install
 
 ```bash
-npm install -g mnfst-gateway-cli
+npm install -g manifest
 mnfst --help
 ```
 
 To run it without a global install:
 
 ```bash
-npx mnfst-gateway-cli --help
+npx manifest --help
 ```
 
 ## Quick start
 
-Sign in to the hosted Manifest gateway, then create an agent and connect a provider:
+Sign in to the hosted Manifest, then create an agent and connect a provider:
 
 ```bash
 mnfst login
@@ -33,13 +35,13 @@ mnfst agent setup my-app
 
 Set `OPENAI_API_KEY` in your environment before connecting the provider. Choose a model shown by `mnfst models` if `gpt-4o-mini` is unavailable to your account. `mnfst agent setup` returns wiring instructions with the agent key masked.
 
-For a self-hosted gateway, pass its URL when you sign in:
+For a self-hosted Manifest, pass its URL when you sign in:
 
 ```bash
 mnfst login --url https://gateway.example.com
 ```
 
-The CLI uses that gateway for later commands. You can select another gateway with `--url` or `MANIFEST_URL`.
+The CLI uses that server for later commands. You can select another server with `--url` or `MANIFEST_URL`.
 
 ## Useful commands
 
@@ -70,6 +72,36 @@ mnfst requests get --tag project=weflayr --tag project=acme   # either project
 
 `--tag` and `--unset-tag` repeat, once per tag; a name uses lowercase letters, digits, `-` and `_`. A value is stored in one spelling (Unicode NFC, spaces folded, trimmed); a value with an invisible character, or a value of `.` or `..`, is refused. One call removes at most 20 tags with `--unset-tag`. When `agent update` also changes `--name`, `--category` or `--platform`, the tags and the other fields apply in one write: a refused rename leaves the tags as they were. Every request of a key carries the key's tags, so the key alone decides which tag budgets its traffic counts against. On `requests get`, a name given twice matches either value and different names must all match.
 
+### Columns of the dashboard lists
+
+The Keys list and the Requests log show one column per tag name, and one for the key's platform, unless the workspace hid it. `mnfst view` reads and changes those columns, for the whole workspace:
+
+```bash
+mnfst view show keys                          # the columns shown, in order, and the hidden ones
+mnfst view hide keys workflow                 # a tag name, a column id (tag:workflow, cost) or a heading
+mnfst view unhide keys workflow
+mnfst view rename keys team Squad             # the heading only; no heading restores the default one
+mnfst view move requests team --after status  # or --before <column>, --first, --last
+mnfst view reset keys                         # back to every tag name shown
+```
+
+Hiding or renaming a column never changes a tag: the tag stays on its keys under its name. A tag name that appears later gets its column by itself, also in a list that was already arranged.
+
+### Layout of the Overview page
+
+The Overview page is a grid of 12 columns. Its blocks flow in reading order, each as wide as its span, and wrap to the next line when the line is full. `mnfst layout` reads and changes that layout, for the whole workspace:
+
+```bash
+mnfst layout show overview                        # the blocks shown, in order, with their width, and the hidden ones
+mnfst layout hide overview providers              # a block id (model_usage) or a block name ("Model usage")
+mnfst layout unhide overview providers
+mnfst layout resize overview chart 8              # the width in columns out of 12
+mnfst layout move overview keys --after stats     # or --before <block>, --first, --last
+mnfst layout reset overview                       # back to the default layout
+```
+
+The pages are `overview` (the global Overview) and `key_overview` (the Overview of a key: one layout for every key). A hidden block keeps its place and its width, and every block has a narrowest width: a refused resize says which.
+
 ## Provider connection names
 
 When a provider has several connections, `--connection <name>` picks one on `mnfst provider connect`, `disconnect` and `refresh`, on `mnfst agent provider enable` and `disable`, and on `mnfst agent configure`. The former flags `--label` and `--key-label` still work and print one line on stderr, such as `--label is now --connection.`
@@ -86,9 +118,9 @@ printf '%s' "$MY_KEY" | mnfst login --token-stdin
 mnfst login --token-env MY_KEY
 ```
 
-The CLI stores login credentials for each gateway host in `~/.config/manifest/config.json` with file mode `0600`. A stored credential is only sent to the host where it was saved. `MANIFEST_API_KEY` overrides the stored credential for the selected host.
+The CLI stores login credentials for each Manifest host in `~/.config/manifest/config.json` with file mode `0600`. A stored credential is only sent to the host where it was saved. `MANIFEST_API_KEY` overrides the stored credential for the selected host.
 
-An agent key is the `mnfst_` secret of an agent, shown as the Secret of a Key in the dashboard. Agent keys are separate from management credentials. The CLI stores a newly created agent key in its local keystore and does not print it in `mnfst agent setup` unless you pass `--reveal`. Use `mnfst agent env my-app` to get the key and URL for your application; its output contains the key, so handle it as a secret.
+An agent key is the `mnfst_` secret of an agent, shown as the Secret of a Key in the dashboard. Agent keys are separate from management credentials. The CLI stores a newly created agent key in its local keystore and does not print it in `mnfst agent setup` unless you pass `--reveal`. Commands that use an agent key check it with the gateway first, so a key rotated elsewhere is refreshed. If it cannot be checked (the gateway is down, or your login has expired), the stored copy is used, with a warning. Use `mnfst agent env my-app` to get the key and URL for your application; its output contains the key, so handle it as a secret.
 
 ## Usage telemetry
 
@@ -98,4 +130,4 @@ Set `MANIFEST_TELEMETRY_DISABLED=1` to opt out. Telemetry files are stored besid
 
 ## Documentation
 
-See the [CLI documentation](https://manifest.build/llm-gateway/docs/cli/) for more examples and the [GitHub repository](https://github.com/mnfst/llm-gateway) for source and issues.
+See the [CLI documentation](https://manifest.build/docs/cli/) for more examples and the [GitHub repository](https://github.com/mnfst/manifest) for source and issues.

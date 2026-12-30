@@ -1,72 +1,9 @@
-/* ── Summary Card — shadcn Card style ────────────── */
-.summary-card {
-  background: hsl(var(--card));
-  border: none;
-  border-radius: var(--radius);
-  padding: var(--gap-lg);
-  box-shadow: var(--card-shadow);
-}
-
-.summary-card__label {
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  display: flex;
-  align-items: center;
-  gap: var(--gap-sm);
-}
-
-.summary-card__value {
-  font-size: var(--font-size-3xl);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  margin-top: var(--gap-xs);
-  line-height: 1.1;
-  color: hsl(var(--foreground));
-}
-
-.summary-card__subtitle {
-  font-size: var(--font-size-xs);
-  color: hsl(var(--muted-foreground));
-  margin-top: var(--gap-sm);
-}
-
-/* ── Trend Badge ──────────────────────────────────── */
-.trend {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  padding: 2px 6px;
-  border-radius: calc(var(--radius) - 4px);
-  line-height: 1.4;
-}
-
-.trend--up,
-.trend--down {
-  color: hsl(var(--muted-foreground));
-  background: hsl(var(--muted));
-}
-
 /* ── Panel — shadcn Card ──────────────────────────── */
 .panel {
-  background: hsl(var(--card));
-  border: none;
-  border-radius: var(--radius);
-  padding: var(--gap-lg);
-  margin-bottom: var(--gap-lg);
-  box-shadow: var(--card-shadow);
   overflow-x: auto;
   overflow-y: hidden;
 }
 
-.panel__title {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: hsl(var(--foreground));
-  margin-bottom: var(--gap-lg);
-}
 .view-more-link {
   font-size: var(--font-size-xs);
   color: hsl(var(--muted-foreground));
@@ -78,29 +15,10 @@
 }
 
 /* ── Chart Card — stats header + chart body ────────── */
-.chart-card {
-  background: hsl(var(--card));
-  border: none;
-  border-radius: var(--radius);
-  margin-bottom: var(--gap-lg);
-  box-shadow: var(--card-shadow);
-  animation: fadeInUp 300ms ease-out both;
-}
-
-.chart-card__header {
-  display: flex;
-  align-items: stretch;
-  border-bottom: 1px solid hsl(var(--border));
-}
-
 .chart-card__stat {
-  display: flex;
-  flex-direction: column;
   justify-content: center;
   min-width: 200px;
-  gap: 2px;
   padding: var(--gap-lg) var(--gap-xl);
-  border-right: 1px solid hsl(var(--border));
 }
 
 .chart-card__stat:first-child {
@@ -141,35 +59,7 @@
   background: hsl(var(--border));
 }
 
-.chart-card__label {
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-}
-
-.chart-card__value {
-  font-size: var(--font-size-2xl);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
-  color: hsl(var(--foreground));
-}
-
-.chart-card__value-row {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-sm);
-}
-
-.chart-card__controls {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  padding: var(--gap-md) var(--gap-lg) var(--gap-md) var(--gap-xl);
-}
-
 .chart-card__body {
-  padding: var(--gap-md) var(--gap-lg) var(--gap-lg);
   overflow: hidden;
 }
 
@@ -178,72 +68,6 @@
 }
 
 /* ── Panel Header with Tabs ────────────────────────── */
-.panel__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--gap-lg);
-}
-
-.panel__tabs {
-  display: inline-flex;
-  height: 2.25rem;
-  align-items: center;
-  border-radius: var(--radius);
-  background: hsl(var(--muted));
-  padding: 3px;
-  gap: 1px;
-}
-
 .panel__tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-  padding: 0 14px;
-  height: 100%;
-  font-size: var(--font-size-sm);
-  font-family: var(--font-family);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  background: transparent;
-  border: none;
-  border-radius: calc(var(--radius) - 2px);
-  cursor: pointer;
   text-decoration: none;
-  transition: all var(--transition-fast);
-}
-
-.panel__tab:hover {
-  color: hsl(var(--foreground));
-}
-
-.panel__tab--active {
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.06);
-  font-weight: 600;
-}
-
-/* ── Info Card (Autofix Extension Prompt) ──────────── */
-.settings-card--info {
-  background: hsl(var(--muted));
-  border: 1px solid hsl(var(--primary) / 0.3);
-}
-
-.info-card__content {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-md);
-  padding: var(--gap-md);
-  flex-wrap: wrap;
-}
-
-.info-card__text {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  color: hsl(var(--foreground));
-  flex: 1 1 auto;
 }

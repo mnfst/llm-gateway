@@ -10,8 +10,6 @@ import { DataSource } from 'typeorm';
 import request from 'supertest';
 import { createTestApp, TEST_API_KEY } from './helpers';
 
-jest.setTimeout(30_000);
-
 let app: INestApplication;
 let ds: DataSource;
 
@@ -138,14 +136,12 @@ describe('a platform on a key full of tags', () => {
     const created = await asUser(api().post('/api/v1/agents'), userId)
       .send({ name: 'full-key', agent_platform: 'hermes', tags: fullTags })
       .expect(201);
-    expect(created.body).not.toHaveProperty('notice');
     expect(created.body.agent).toMatchObject({ agent_platform: 'hermes', tags: fullTags });
 
     const updated = await asUser(api().patch('/api/v1/agents/full-key'), userId)
       .send({ agent_platform: 'codex', agent_category: 'coding' })
       .expect(200);
     expect(updated.body).toMatchObject({ agent_platform: 'codex' });
-    expect(updated.body).not.toHaveProperty('notice');
     expect(updated.body).not.toHaveProperty('tags');
 
     const [agent] = await ds.query(

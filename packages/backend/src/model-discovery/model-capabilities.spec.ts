@@ -129,22 +129,6 @@ describe('resolveModelCapabilityMetadata', () => {
     expect(resolved.capabilities).toEqual(['stream']);
   });
 
-  it('keeps discovery-time modalities when models.dev has no entry', async () => {
-    const resolved = await resolveModelCapabilityMetadata(
-      makeModel({
-        id: 'mystery',
-        provider: 'kiro',
-        inputModalities: ['text'],
-        outputModalities: ['text'],
-      }),
-      paramSpecs,
-      modelsDevSync,
-    );
-
-    expect(resolved.inputModalities).toEqual(['text']);
-    expect(resolved.outputModalities).toEqual(['text']);
-  });
-
   it('falls back to curated known capability facts when discovery and models.dev are silent', async () => {
     const resolved = await resolveModelCapabilityMetadata(
       makeModel({ id: 'gpt-5.4-mini', provider: 'openai', authType: 'subscription' }),

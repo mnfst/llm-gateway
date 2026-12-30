@@ -25,12 +25,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+          # changesets/action pushes with this token. GitHub holds the checks of a
+          # pull request updated with the default token until someone starts them.
+          token: ${{ steps.app-token.outputs.token }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
       - name: Check for releasable changesets
         id: releasable
         run: |
@@ -51,7 +53,6 @@ jobs:
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
       - uses: changesets/action@e0145edc7d9d8679003495b11f87bd8ef63c0cba # v1.5.3
         if: steps.releasable.outputs.skip != 'true'
-        id: changesets
         with:
           createGithubReleases: false
           version: npm run version-packages
@@ -156,7 +157,8 @@ jobs:
       contents: read
       id-token: write
 
-  # Publishes the management CLI to npm as mnfst-gateway-cli. Gated on the same
+  # Publishes the management CLI to npm as `manifest`, and as mnfst-gateway-cli,
+  # its former name, so those installs keep getting updates. Gated on the same
   # `should_publish` output as the Docker image, so the CLI version always
   # matches the Manifest release it shipped with — that is why the package stays
   # in the `.changeset/config.json` ignore list and has no changeset target of
@@ -185,19 +187,31 @@ jobs:
       - run: npm ci
       - name: Stamp the CLI version from packages/manifest/package.json
         run: npm run set-version --workspace=packages/cli
-      - name: Check whether this version is already on npm
+      - name: Check whether this version is already on npm as manifest
         id: published
         run: bash .github/scripts/check-cli-npm-status.sh
+      - name: Check whether this version is already on npm under the former name
+        id: published_legacy
+        run: bash .github/scripts/check-cli-npm-status.sh
+        env:
+          NPM_PACKAGE_NAME: mnfst-gateway-cli
+          NPM_PACKAGE_MAINTAINER: guillaumegay
       - name: Build shared, then the CLI
-        if: steps.published.outputs.skip != 'true'
+        if: steps.published.outputs.skip != 'true' || steps.published_legacy.outputs.skip != 'true'
         # The CLI's `gen` step reads manifest-shared's build output to regenerate
         # its provider catalog, so shared must be built first.
         run: |
           npm run build --workspace=packages/shared
           npm run build --workspace=packages/cli
-      - name: Publish
-        if: steps.published.outputs.skip != 'true'
+      # The former name goes first: a failure on `manifest` must not leave the
+      # installs of the former name without the release.
+      - name: Publish under the former name
+        if: steps.published_legacy.outputs.skip != 'true'
         # access + provenance come from publishConfig in packages/cli/package.json.
-        run: npm publish --workspace=packages/cli
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # No token, here and below: npm trusts this workflow file of mnfst/manifest
+        # for both names (trusted publishing, OIDC through `id-token: write`). npm
+        # stops accepting tokens for direct publishing in January 2027.
+        run: bash .github/scripts/publish-cli-as.sh mnfst-gateway-cli
+      - name: Publish as manifest
+        if: steps.published.outputs.skip != 'true'
+        run: bash .github/scripts/publish-cli-as.sh manifest

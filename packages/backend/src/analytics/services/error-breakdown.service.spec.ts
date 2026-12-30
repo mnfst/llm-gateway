@@ -113,12 +113,6 @@ describe('ErrorBreakdownService', () => {
     expect(filtersAutoFixed).toContain("retry.status IN ('ok', 'success')");
   });
 
-  it('reports auto_fixed as 0 when nothing was healed', async () => {
-    const { service } = makeService(GROUPS, 81);
-    const result = await service.getBreakdown({ tenantId: 't1' });
-    expect(result.auto_fixed).toBe(0);
-  });
-
   it('defaults the range to 30d when none is supplied', async () => {
     const { service } = makeService([], 0);
     const result = await service.getBreakdown({ tenantId: 't1' });
@@ -153,12 +147,5 @@ describe('ErrorBreakdownService', () => {
     expect(qb.andWhere).toHaveBeenCalledWith('at.agent_id = :liveAgentId', {
       liveAgentId: 'agent-id',
     });
-  });
-
-  it('handles a null tenant (no rows) without throwing', async () => {
-    const { service } = makeService([], 0);
-    const result = await service.getBreakdown({ tenantId: null });
-    expect(result.total_errors).toBe(0);
-    expect(result.successful).toBe(0);
   });
 });

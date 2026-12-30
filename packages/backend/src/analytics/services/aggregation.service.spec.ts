@@ -1,13 +1,9 @@
 import { selectedAgent } from '../__tests__/scope.fixture';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Brackets } from 'typeorm';
 import { AggregationService } from './aggregation.service';
 import { AgentMessage } from '../../entities/agent-message.entity';
-import {
-  EXCLUDE_PLAYGROUND_AGENTS_PREDICATE,
-  EXCLUDE_DIRECT_ATTEMPTS_PREDICATE,
-} from './query-helpers';
+import { EXCLUDE_PLAYGROUND_AGENTS_PREDICATE } from './query-helpers';
 
 describe('AggregationService', () => {
   let service: AggregationService;
@@ -22,39 +18,12 @@ describe('AggregationService', () => {
       addSelect: jest.fn(),
       where: jest.fn(),
       andWhere: jest.fn(),
-      orWhere: jest.fn(),
-      groupBy: jest.fn(),
-      orderBy: jest.fn(),
-      addOrderBy: jest.fn(),
       limit: jest.fn(),
-      clone: jest.fn(),
       leftJoin: jest.fn(),
       getRawOne: mockGetRawOne,
-      getRawMany: jest.fn().mockResolvedValue([]),
-      getMany: jest.fn().mockResolvedValue([]),
-      getOne: jest.fn().mockResolvedValue(null),
     };
-    const chainableMethods = [
-      'select',
-      'addSelect',
-      'where',
-      'andWhere',
-      'orWhere',
-      'groupBy',
-      'orderBy',
-      'addOrderBy',
-      'limit',
-      'clone',
-      'leftJoin',
-    ];
-    for (const method of chainableMethods) {
-      mockQb[method].mockImplementation((...args: unknown[]) => {
-        const arg = args[0];
-        if (arg instanceof Brackets && typeof (arg as any).whereFactory === 'function') {
-          (arg as any).whereFactory(mockQb);
-        }
-        return mockQb;
-      });
+    for (const method of ['select', 'addSelect', 'where', 'andWhere', 'limit', 'leftJoin']) {
+      mockQb[method].mockReturnValue(mockQb);
     }
 
     const module: TestingModule = await Test.createTestingModule({
@@ -87,12 +56,6 @@ describe('AggregationService', () => {
       mockGetRawOne.mockResolvedValueOnce(undefined);
       const result = await service.hasAnyData('test-user');
       expect(result).toBe(false);
-    });
-
-    it('passes agentName to tenant filter when provided', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ '?column?': 1 });
-      const result = await service.hasAnyData('test-user', selectedAgent('test-user', 'my-agent'));
-      expect(result).toBe(true);
     });
 
     it('excludes Playground traffic when excludePlayground=true', async () => {
@@ -162,20 +125,6 @@ describe('AggregationService', () => {
       const clauses = mockQb.andWhere.mock.calls.map((c: unknown[]) => c[0]);
       expect(clauses).not.toContain(EXCLUDE_PLAYGROUND_AGENTS_PREDICATE);
     });
-
-    it('excludes client-pinned (direct) requests when excludeDirect=true', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ '?column?': 1 });
-      await service.hasAnyData('tenant-1', selectedAgent('tenant-1', 'bot-1'), true, true);
-      const clauses = mockQb.andWhere.mock.calls.map((c: unknown[]) => c[0]);
-      expect(clauses).toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-    });
-
-    it('keeps direct requests by default', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ '?column?': 1 });
-      await service.hasAnyData('tenant-1', selectedAgent('tenant-1', 'bot-1'), true);
-      const clauses = mockQb.andWhere.mock.calls.map((c: unknown[]) => c[0]);
-      expect(clauses).not.toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-    });
   });
 
   describe('getPreviousTokenTotal', () => {
@@ -190,16 +139,6 @@ describe('AggregationService', () => {
       const result = await service.getPreviousTokenTotal('24h', 'test-user');
       expect(result).toBe(0);
     });
-
-    it('passes agentName to tenant filter', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ total: 500 });
-      const result = await service.getPreviousTokenTotal(
-        '7d',
-        'test-user',
-        selectedAgent('test-user', 'my-agent'),
-      );
-      expect(result).toBe(500);
-    });
   });
 
   describe('getPreviousCostTotal', () => {
@@ -213,16 +152,6 @@ describe('AggregationService', () => {
       mockGetRawOne.mockResolvedValueOnce(null);
       const result = await service.getPreviousCostTotal('7d', 'test-user');
       expect(result).toBe(0);
-    });
-
-    it('passes agentName to tenant filter', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ total: 1.0 });
-      const result = await service.getPreviousCostTotal(
-        '30d',
-        'test-user',
-        selectedAgent('test-user', 'my-agent'),
-      );
-      expect(result).toBe(1.0);
     });
   });
 
@@ -266,6 +195,10 @@ describe('AggregationService', () => {
         selectedAgent('tenant-123', 'bot-1'),
       );
       expect(result.messages.value).toBe(10);
+      const agentFilters = mockQb.andWhere.mock.calls.filter(
+        ([clause]: [unknown]) => clause === 'at.agent_id = :liveAgentId',
+      );
+      expect(agentFilters).toHaveLength(2);
     });
 
     it('returns zero trends when no previous data', async () => {
@@ -369,13 +302,11 @@ describe('AggregationService', () => {
           'tenant-1',
           selectedAgent('tenant-1', 'bot-1'),
           true,
-          true,
         ),
       ).resolves.toEqual({ tokens: 180, cost: 2, messages: 6 });
       expect(daily.getRangeRows).toHaveBeenCalledWith('tenant-1', '365d', {
         agentScope: selectedAgent('tenant-1', 'bot-1'),
         previous: true,
-        excludeDirect: true,
       });
     });
 
@@ -389,7 +320,7 @@ describe('AggregationService', () => {
       mockGetRawOne.mockResolvedValueOnce({ msg_count: 2, tokens: 20, cost: 0.2 });
 
       await expect(
-        rollupAware.getPreviousWindowMetrics('365d', 'tenant-1', undefined, true, false, {
+        rollupAware.getPreviousWindowMetrics('365d', 'tenant-1', undefined, true, {
           team: 'growth',
         }),
       ).resolves.toEqual({ tokens: 20, cost: 0.2, messages: 2 });
@@ -452,31 +383,6 @@ describe('AggregationService', () => {
         clauses.some((c: unknown) => typeof c === 'string' && c.includes('is_playground')),
       ).toBe(true);
     });
-
-    it('excludes client-pinned (direct) requests when excludeDirect=true', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ msg_count: 8, tokens: 120, cost: 0.8 });
-      await service.getPreviousWindowMetrics(
-        '7d',
-        'tenant-123',
-        selectedAgent('tenant-123', 'bot-1'),
-        true,
-        true,
-      );
-      const clauses = mockQb.andWhere.mock.calls.map((c: unknown[]) => c[0]);
-      expect(clauses).toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-    });
-
-    it('keeps direct requests by default', async () => {
-      mockGetRawOne.mockResolvedValueOnce({ msg_count: 8, tokens: 120, cost: 0.8 });
-      await service.getPreviousWindowMetrics(
-        '7d',
-        'tenant-123',
-        selectedAgent('tenant-123', 'bot-1'),
-        true,
-      );
-      const clauses = mockQb.andWhere.mock.calls.map((c: unknown[]) => c[0]);
-      expect(clauses).not.toContain(EXCLUDE_DIRECT_ATTEMPTS_PREDICATE);
-    });
   });
 
   describe('getRequestReliability', () => {
@@ -484,7 +390,7 @@ describe('AggregationService', () => {
       const query = jest.fn().mockResolvedValue([]);
       const requestAware = new AggregationService({ query } as never, {} as never);
 
-      await requestAware.getRequestReliability('24h', 'tenant-1', undefined, true, false, {
+      await requestAware.getRequestReliability('24h', 'tenant-1', undefined, true, {
         team: 'growth',
       });
 
@@ -547,42 +453,6 @@ describe('AggregationService', () => {
         'agent-1',
       ]);
       expect(query.mock.calls[0][0]).toContain('is_playground = true');
-    });
-
-    it('excludes client-pinned (direct) traffic from both scoped_requests branches', async () => {
-      const query = jest.fn().mockResolvedValue([]);
-      const requestAware = new AggregationService({ query } as never, {} as never);
-
-      await requestAware.getRequestReliability(
-        '24h',
-        'tenant-1',
-        selectedAgent('tenant-1', 'agent-1'),
-        true,
-        true,
-      );
-
-      const sql = query.mock.calls[0][0] as string;
-      // Linked requests are dropped via NOT EXISTS over their attempts...
-      expect(sql).toContain('direct_attempt.request_id = r.id');
-      // ...and unlinked legacy attempts, which are their own synthetic request,
-      // are tested on the attempt row itself.
-      expect(sql).toContain("pa.routing_reason IS DISTINCT FROM 'direct'");
-    });
-
-    it('keeps direct traffic by default', async () => {
-      const query = jest.fn().mockResolvedValue([]);
-      const requestAware = new AggregationService({ query } as never, {} as never);
-
-      await requestAware.getRequestReliability(
-        '24h',
-        'tenant-1',
-        selectedAgent('tenant-1', 'agent-1'),
-        true,
-      );
-
-      const sql = query.mock.calls[0][0] as string;
-      expect(sql).not.toContain('direct_attempt');
-      expect(sql).not.toContain('routing_reason');
     });
 
     it('avoids division by zero when no scoped rows exist', async () => {

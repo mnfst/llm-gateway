@@ -49,6 +49,7 @@ import {
   MINIMAX_API_KEY_REGION_VALIDATION_MESSAGE,
   isMinimaxRegion,
 } from '../oauth/minimax/minimax-oauth-helpers';
+import { isUniqueViolationOn } from '../../common/utils/unique-violation.util';
 import { filterProvidersForDeployment } from '../../common/utils/provider-availability';
 import { getManagedFreeProviderConfig } from '../../common/constants/managed-free-providers';
 
@@ -63,7 +64,6 @@ const SUBSCRIPTION_LOCK_TIMEOUT = '5s';
 const SUBSCRIPTION_REFRESH_IDLE_TIMEOUT = '20s';
 
 interface ProviderRouteReference {
-  agentId: string;
   agentName: string;
   surface: 'tier' | 'specificity' | 'header';
   name: string;
@@ -192,6 +192,7 @@ export class ProviderService {
     manager?: EntityManager,
   ): Promise<void> {
     for (const provider of await this.getProviders(tenantId)) {
+      if (!provider.is_active) continue;
       await this.enableProviderForAgent(agentId, provider.id, manager);
     }
     this.routingCache.invalidateAgent(agentId);
@@ -281,35 +282,6 @@ export class ProviderService {
     const enabledRepo = this.agentEnabledProviderRepo(manager);
     if (!enabledRepo || userProviderIds.length === 0) return;
     await enabledRepo.delete({ tenant_provider_id: In(userProviderIds) });
-  }
-
-  /**
-   * Read the freshest persisted subscription credential straight from the DB,
-   * decrypted, bypassing the routing cache. Prefer
-   * {@link withSubscriptionCredentialLock} for OAuth refresh — that path
-   * holds a row lock so multi-replica refreshes cannot collide.
-   */
-  async getFreshSubscriptionCredential(
-    tenantId: string,
-    provider: string,
-    label?: string,
-  ): Promise<string | null> {
-    // Match the label case-insensitively, consistent with the rest of the
-    // label handling and the unique index on (tenant_id, provider, auth_type,
-    // LOWER(label)). A pinned route may carry a different casing than the
-    // stored row; a case-sensitive lookup would miss it and refresh from the
-    // stale caller blob instead of the freshest DB row.
-    const wantedLabel = (label ?? DEFAULT_LABEL).toLowerCase();
-    const rows = await this.providerRepo.find({
-      where: { tenant_id: tenantId, provider, auth_type: 'subscription' },
-    });
-    const row = rows.find((r) => r.label.toLowerCase() === wantedLabel);
-    if (!row?.api_key_encrypted) return null;
-    try {
-      return decryptWithAny(row.api_key_encrypted, getDecryptionSecrets()).plaintext;
-    } catch {
-      return null;
-    }
   }
 
   /**
@@ -473,6 +445,8 @@ export class ProviderService {
       existing.region = resolvedRegion;
       existing.is_active = true;
       existing.updated_at = new Date().toISOString();
+      // Access rows written while it was disconnected must not come back with it.
+      if (wasInactive) await this.deleteProviderAccess([existing.id], manager);
       await repo.save(existing);
       await this.grantIfReactivated(wasInactive, agentId, tenantId, existing.id, access, manager);
       await this.afterProviderChange(agentId, tenantId, existing.id, manager);
@@ -495,9 +469,40 @@ export class ProviderService {
       updated_at: new Date().toISOString(),
     });
 
-    await repo.insert(record);
+    if (!(await this.insertConnection(record, manager))) {
+      return this.upsertProvider(
+        agentId,
+        tenantId,
+        provider,
+        apiKey,
+        authType,
+        region,
+        label,
+        createdByUserId,
+        manager,
+        access,
+      );
+    }
     await this.grantNewConnection(agentId, tenantId, record.id, access, manager);
     return { provider: record, isNew: true };
+  }
+
+  /**
+   * False when a simultaneous request connected the same provider first: the
+   * caller starts over and finds that row. Inside a caller's transaction the
+   * failure has already aborted it, so it is thrown.
+   */
+  private async insertConnection(
+    record: TenantProvider,
+    manager: EntityManager | undefined,
+  ): Promise<boolean> {
+    try {
+      await this.tenantProviderRepo(manager).insert(record);
+      return true;
+    } catch (error) {
+      if (manager || !isUniqueViolationOn('tenant_providers', error)) throw error;
+      return false;
+    }
   }
 
   private async upsertProviderWithLabel(
@@ -538,6 +543,8 @@ export class ProviderService {
       existing.region = resolvedRegion;
       existing.is_active = true;
       existing.updated_at = new Date().toISOString();
+      // Access rows written while it was disconnected must not come back with it.
+      if (wasInactive) await this.deleteProviderAccess([existing.id], manager);
       await repo.save(existing);
       await this.grantIfReactivated(wasInactive, agentId, tenantId, existing.id, access, manager);
       await this.afterProviderChange(agentId, tenantId, existing.id, manager);
@@ -568,6 +575,7 @@ export class ProviderService {
         sameKey.region = resolvedRegion;
         sameKey.is_active = true;
         sameKey.updated_at = new Date().toISOString();
+        if (wasInactive) await this.deleteProviderAccess([sameKey.id], manager);
         await repo.save(sameKey);
         await this.grantIfReactivated(wasInactive, agentId, tenantId, sameKey.id, access, manager);
         await this.afterProviderChange(agentId, tenantId, sameKey.id, manager);
@@ -591,7 +599,20 @@ export class ProviderService {
       updated_at: new Date().toISOString(),
     });
 
-    await repo.insert(record);
+    if (!(await this.insertConnection(record, manager))) {
+      return this.upsertProvider(
+        agentId,
+        tenantId,
+        provider,
+        apiKey,
+        authType,
+        region,
+        label,
+        createdByUserId,
+        manager,
+        access,
+      );
+    }
     await this.grantNewConnection(agentId, tenantId, record.id, access, manager);
     return { provider: record, isNew: true };
   }
@@ -779,6 +800,29 @@ export class ProviderService {
     );
   }
 
+  /**
+   * Whether an agent key may store the subscription token it reports
+   * (`POST /routing/subscription-providers`). It may when the tenant has no
+   * such connection yet, or to refresh one that is active and enabled for it.
+   * Otherwise the key would replace a credential other keys route through, or
+   * grant itself a connection the user withheld (GHSA-v8hc-7jq9-w323).
+   */
+  async agentMayReportSubscriptionToken(
+    agentId: string,
+    tenantId: string,
+    provider: string,
+  ): Promise<boolean> {
+    const existing = await this.providerRepo.findOne({
+      where: { tenant_id: tenantId, provider, auth_type: 'subscription', label: DEFAULT_LABEL },
+    });
+    if (!existing) return true;
+    if (!existing.is_active || !this.enabledProviderRepo) return false;
+    const grants = await this.enabledProviderRepo.count({
+      where: { agent_id: agentId, tenant_provider_id: existing.id },
+    });
+    return grants > 0;
+  }
+
   async registerSubscriptionProvider(
     agentId: string,
     tenantId: string,
@@ -794,17 +838,11 @@ export class ProviderService {
       where: { tenant_id: tenantId, provider, auth_type: 'subscription' },
     });
 
-    if (existing) {
-      // Deliberately do NOT reactivate an inactive row here. Unlike the
-      // user-driven upsert paths (an explicit reconnect via the providers UI),
-      // this entry point is the agent's automatic capability re-registration.
-      // A subscription the user explicitly removed (is_active = false) must stay
-      // removed until the user re-adds it — otherwise a background agent report
-      // would silently resurrect it. We still re-grant the calling agent access
-      // so an active row stays usable; for an inactive row that grant is inert.
-      await this.afterProviderChange(agentId, tenantId, existing.id);
-      return { isNew: false };
-    }
+    // The report only creates a connection the tenant does not have yet. An
+    // existing one is left exactly as it is: an agent key must not bring back
+    // a subscription the user removed, nor enable for itself one the user kept
+    // away from it. Access to it is granted from the dashboard (GHSA-v8hc-7jq9-w323).
+    if (existing) return { isNew: false };
     const hasApiKey = await this.providerRepo.findOne({
       where: { tenant_id: tenantId, provider, auth_type: 'api_key', is_active: true },
     });
@@ -1011,7 +1049,6 @@ export class ProviderService {
     const tiers = await this.tierRepo.find({ where: { agent_id: In(agentIds) } });
     for (const tier of tiers) {
       const match = this.findProviderRouteReferenceInRoutes(
-        tier.agent_id,
         agentName(tier.agent_id),
         'tier',
         tier.tier,
@@ -1026,9 +1063,7 @@ export class ProviderService {
       where: { agent_id: In(agentIds), is_active: true },
     });
     for (const row of specificityRows) {
-      if (row.is_active === false) continue;
       const match = this.findProviderRouteReferenceInRoutes(
-        row.agent_id,
         agentName(row.agent_id),
         'specificity',
         row.category,
@@ -1043,9 +1078,7 @@ export class ProviderService {
       where: { agent_id: In(agentIds), enabled: true },
     });
     for (const tier of headerTiers) {
-      if (tier.enabled === false) continue;
       const match = this.findProviderRouteReferenceInRoutes(
-        tier.agent_id,
         agentName(tier.agent_id),
         'header',
         tier.name,
@@ -1074,7 +1107,6 @@ export class ProviderService {
   }
 
   private findProviderRouteReferenceInRoutes(
-    agentId: string,
     agentName: string,
     surface: ProviderRouteReference['surface'],
     name: string,
@@ -1085,7 +1117,6 @@ export class ProviderService {
     if (providerRows.length === 0) return null;
     if (this.routeBelongsToProviderRows(overrideRoute, providerRows)) {
       return {
-        agentId,
         agentName,
         surface,
         name,
@@ -1097,7 +1128,6 @@ export class ProviderService {
     for (const [i, fallback] of (fallbackRoutes ?? []).entries()) {
       if (!this.routeBelongsToProviderRows(fallback, providerRows)) continue;
       return {
-        agentId,
         agentName,
         surface,
         name,
@@ -1237,33 +1267,6 @@ export class ProviderService {
     }
     await this.providerRepo.save(unsupported);
 
-    const unsupportedIds = new Set(unsupported.map((record) => record.id));
-    const remainingActive = activeProviders.filter((record) => !unsupportedIds.has(record.id));
-    const usableProviders = remainingActive.filter(isManifestUsableProvider);
-
-    const removedProviders = Array.from(
-      new Set(
-        unsupported
-          .map((record) => record.provider)
-          .filter(
-            (provider) =>
-              !usableProviders.some(
-                (record) => record.provider.toLowerCase() === provider.toLowerCase(),
-              ),
-          ),
-      ),
-    );
-
-    if (removedProviders.length > 0) {
-      // TODO: tier cleanup for removed subscription providers is per-agent.
-      // With tenant-level providers, we need to clean up tiers across ALL agents
-      // that reference these providers. For now, the provider is deactivated
-      // and tier references will be cleaned up lazily on the next routing
-      // resolution attempt.
-      this.logger.debug(
-        `Deactivated unsupported subscription providers for tenant=${tenantId}: ${removedProviders.join(', ')}`,
-      );
-    }
     this.routingCache.invalidateTenant(tenantId);
   }
 
