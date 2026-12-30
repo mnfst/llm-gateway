@@ -34,7 +34,7 @@ export interface DuplicateAgentSummary {
   specificityAssignments: number;
   headerTiers: number;
   modelParams: number;
-  /** 1 when the key has a saved workflow: the copy gets its steps, on or off alike. */
+  /** 1 when the key has a saved workflow: the copy gets its steps, and runs them too. */
   workflow: number;
   /** The key's tags: the copy's requests count against the same tag limits. */
   tags: number;
@@ -167,7 +167,7 @@ export class AgentDuplicationService {
       const specificityAssignments = await copySpecificity(manager, source.id, newAgentId, now);
       const headerTierIds = await copyHeaderTiers(manager, source.id, newAgentId, now);
       const modelParams = await copyModelParams(manager, source.id, newAgentId, now, headerTierIds);
-      const workflow = await copyWorkflow(manager, source.id, newAgentId);
+      const workflow = await copyWorkflow(manager, source.id, newAgentId, headerTierIds);
       return {
         providers,
         tierAssignments,

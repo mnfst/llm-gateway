@@ -37,7 +37,8 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
       instructions:
         'This is the Manifest control plane. Use these tools to manage keys ' +
         '(agents), provider connections, routing, model catalogs, the workflow of a key ' +
-        '(steps around the model call) and the guardrails and decision models it calls, ' +
+        '(the steps of its Routing tab, around the model call: once saved it always runs) ' +
+        'and the guardrails and decision models it calls, ' +
         'and to read the request ledger. An answer a workflow step holds for a person can be ' +
         'listed, never read, released or kept back from here: a person decides it. ' +
         (canWrite

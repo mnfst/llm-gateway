@@ -1,8 +1,8 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
- * Request workflows (proof of concept): the graph of steps of each key, and
- * the path each request took through it.
+ * Request workflows: the graph of steps of each key, and the path each request
+ * took through it. A key with a row runs it; there is no switch.
  */
 export class CreateAgentWorkflows1804200000000 implements MigrationInterface {
   name = 'CreateAgentWorkflows1804200000000';
@@ -12,7 +12,6 @@ export class CreateAgentWorkflows1804200000000 implements MigrationInterface {
       CREATE TABLE IF NOT EXISTS "agent_workflows" (
         "agent_id" character varying NOT NULL,
         "tenant_id" character varying NOT NULL,
-        "enabled" boolean NOT NULL DEFAULT false,
         "definition" jsonb NOT NULL,
         "created_at" TIMESTAMP NOT NULL DEFAULT now(),
         "updated_at" TIMESTAMP NOT NULL DEFAULT now(),

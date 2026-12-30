@@ -1,6 +1,6 @@
 import { HttpException } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/server';
-import { createDefaultWorkflow } from 'manifest-shared';
+import { createDefaultWorkflow, createTierWorkflow } from 'manifest-shared';
 import type { McpOperator } from '../mcp-auth';
 import type { McpToolDeps } from '../tool-deps';
 import { registerWorkflowTools } from './workflow.tools';
@@ -11,13 +11,11 @@ const TENANT = 'tenant-1';
 const AGENT = { id: 'agent-1', tenant_id: TENANT, name: 'demo', tags: { team: 'growth' } };
 const DEFINITION = createDefaultWorkflow();
 const SAVED_AT = '2026-12-30T10:00:00.000Z';
-const STATE = {
-  enabled: false,
-  saved: true,
-  definition: DEFINITION,
-  issues: [],
-  updated_at: SAVED_AT,
-};
+const STATE = { saved: true, definition: DEFINITION, issues: [], updated_at: SAVED_AT };
+// The workflow of a key that never saved one: worked out from its custom tiers.
+const WORKED_OUT_DEFINITION = createTierWorkflow([
+  { id: 'tier-id-1', name: 'Deep', header_key: 'x-manifest-tier', header_value: 'deep' },
+]);
 const RUN = { id: 'run-1', created_at: SAVED_AT, request_id: 'req-1', result: { steps: [] } };
 const TEST_RESULT = { outcome: 'model', steps: [], preview: { sent: 'hello', restored: null } };
 
@@ -32,9 +30,8 @@ function makeDeps() {
     resolveAgent: { resolve: jest.fn().mockResolvedValue(AGENT) },
     workflow: {
       getState: jest.fn().mockResolvedValue(STATE),
-      save: jest.fn().mockResolvedValue({ ...STATE, enabled: true }),
+      save: jest.fn().mockResolvedValue(STATE),
       prepare: jest.fn().mockImplementation(async (_a, _t, draft) => draft),
-      getStored: jest.fn().mockResolvedValue(DEFINITION),
     },
     workflowRuns: {
       list: jest.fn().mockResolvedValue([RUN]),
@@ -84,7 +81,8 @@ describe('workflow tools: test', () => {
       expect(deps.serviceGate.assertAllowed.mock.invocationCallOrder[0]).toBeLessThan(
         deps.workflowRuntime.test.mock.invocationCallOrder[0],
       );
-      expect(deps.workflow.getStored).toHaveBeenCalledWith('agent-1', TENANT);
+      expect(deps.workflow.getState).toHaveBeenCalledWith('agent-1', TENANT);
+      expect(deps.workflow.prepare).not.toHaveBeenCalled();
       expect(deps.workflowRuntime.test).toHaveBeenCalledWith(
         DEFINITION,
         { agentId: 'agent-1', tenantId: TENANT, tags: { team: 'growth' } },
@@ -103,7 +101,7 @@ describe('workflow tools: test', () => {
         definition: draft,
       });
       expect(deps.workflow.prepare).toHaveBeenCalledWith('agent-1', TENANT, draft);
-      expect(deps.workflow.getStored).not.toHaveBeenCalled();
+      expect(deps.workflow.getState).not.toHaveBeenCalled();
       expect(deps.workflowRuntime.test).toHaveBeenCalledWith(
         draft,
         { agentId: 'agent-1', tenantId: TENANT, tags: {} },
@@ -112,18 +110,61 @@ describe('workflow tools: test', () => {
       );
     });
 
-    it('refuses a key that has no saved workflow and no draft', async () => {
+    it('tests the workflow worked out from the routing when the key saved none', async () => {
       const deps = makeDeps();
-      deps.workflow.getStored.mockResolvedValueOnce(null);
+      deps.workflow.getState.mockResolvedValueOnce({
+        saved: false,
+        definition: WORKED_OUT_DEFINITION,
+        issues: [],
+        updated_at: null,
+      });
+      const res = await register(deps).call('manifest_workflow_test', {
+        agent: 'demo',
+        message: 'hello',
+        headers: { 'x-manifest-tier': 'deep' },
+      });
+      expect(res.error).toBe(false);
+      expect(deps.workflow.getState).toHaveBeenCalledWith('agent-1', TENANT);
+      expect(deps.workflow.prepare).not.toHaveBeenCalled();
+      expect(deps.workflowRuntime.test).toHaveBeenCalledWith(
+        WORKED_OUT_DEFINITION,
+        { agentId: 'agent-1', tenantId: TENANT, tags: { team: 'growth' } },
+        'hello',
+        { metadata: {}, headers: { 'x-manifest-tier': 'deep' } },
+      );
+    });
+
+    it('refuses to test a saved workflow that can no longer be read', async () => {
+      const deps = makeDeps();
+      deps.workflow.getState.mockResolvedValueOnce({
+        ...STATE,
+        problem: 'The saved steps of this workflow can no longer be read.',
+      });
       const res = await register(deps).call('manifest_workflow_test', {
         agent: 'demo',
         message: 'hello',
       });
       expect(res).toMatchObject({
         error: true,
-        text: 'Save the workflow, or send a definition with the test',
+        text: 'The saved steps of this workflow can no longer be read.',
       });
       expect(deps.workflowRuntime.test).not.toHaveBeenCalled();
+    });
+
+    it('answers the branch an If step took and the tier of the model step reached', async () => {
+      const deps = makeDeps();
+      const run = {
+        ...TEST_RESULT,
+        tier: 'tier-id-1',
+        steps: [{ nodeId: 'route-1', type: 'condition', output: 'b1', detail: { branch: 'b1' } }],
+      };
+      deps.workflowRuntime.test.mockResolvedValueOnce(run);
+      const { call, configs } = register(deps);
+      const res = await call('manifest_workflow_test', { agent: 'demo', message: 'hello' });
+      expect(res.data).toEqual(run);
+      const description = configs.get('manifest_workflow_test')!.description;
+      expect(description).toContain('detail.branch');
+      expect(description).toContain('null for the default route');
     });
 
     it('refuses a blank message before anything is called', async () => {

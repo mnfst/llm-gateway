@@ -23,7 +23,6 @@ export function executionOf(...after: WorkflowNode[]): WorkflowExecution {
     walk: { ...walk, after },
     body: {},
     routingBody: {},
-    resolved: null,
     tenantId: 't',
     agentId: 'a',
     finished: false,

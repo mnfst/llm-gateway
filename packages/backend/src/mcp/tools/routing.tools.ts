@@ -28,8 +28,10 @@ async function setOrClear<T>(
 /**
  * Routing tools: readiness, default-tier fallbacks, per-agent Autofix/recording
  * switches, and the custom (header) tier lifecycle. "Custom tier" is the CLI's
- * name for a header tier — a rule that overrides the route when a request
- * carries a matching header.
+ * name for a header tier: a route of its own (a model, its fallbacks) with the
+ * header that sends a request to it. It is one branch of the key's routing
+ * workflow (`workflow.tools.ts`): a key without a saved workflow matches the
+ * header as it always did, a saved workflow decides with its If steps.
  */
 export function registerRoutingTools(
   server: McpServer,
@@ -153,8 +155,8 @@ export function registerRoutingTools(
         title: 'Set model params',
         description:
           'Set or unset params on a routed model. Saved params override the values the caller sends ' +
-          'on routed requests (model "auto" or a matching custom-tier header); a request naming a ' +
-          'concrete model skips them. ' +
+          'on routed requests (model "auto", or a request that reaches a custom tier); a request ' +
+          'naming a concrete model skips them. ' +
           'set maps a param path to its value ({"reasoning.effort": "high"}); unset lists paths to ' +
           'remove. Other saved params are kept. Read manifest_routing_params_get first for valid paths.',
         inputSchema: z.object({
@@ -253,7 +255,12 @@ export function registerRoutingTools(
     'manifest_routing_custom_list',
     {
       title: 'List custom tiers',
-      description: 'List a key’s header-triggered custom tiers.',
+      description:
+        'List the custom tiers of a key: routes of their own (a model, its fallbacks), each with ' +
+        'the header that selects it. A custom tier is a branch of the key’s routing workflow: ' +
+        'without a saved workflow a request reaches a tier by carrying its header; with one, ' +
+        'the If steps of the workflow decide (manifest_workflow_get). id is what a Model step ' +
+        'of a workflow names, and enabled says whether a request can reach the tier.',
       inputSchema: z.object({ agent: z.string().min(1) }),
       annotations: { readOnlyHint: true },
     },
@@ -319,7 +326,10 @@ export function registerRoutingTools(
             .string()
             .min(1)
             .optional()
-            .describe('Upsert this custom header tier instead of the default route.'),
+            .describe(
+              'Upsert this custom tier (a branch of the key’s routing workflow, selected by the ' +
+                'header x-manifest-tier: <tier>) instead of the default route.',
+            ),
           autofix: z.boolean().optional(),
           recording: z.boolean().optional(),
           force: z.boolean().optional().describe('Skip the discovered-model check.'),
@@ -504,7 +514,12 @@ export function registerRoutingTools(
       {
         title: 'Create a custom tier',
         description:
-          'Create a header-triggered custom tier, optionally with a route override and fallbacks.',
+          'Create a custom tier: a route of its own (model, provider, fallbacks) with the header ' +
+          'that selects it. It is a branch of the key’s routing workflow. On a key without a ' +
+          'saved workflow, a request that carries the header reaches the tier. On a key with ' +
+          'one, the branch (an If rule on the header, then a Model step that uses the tier) is ' +
+          'added to the workflow, and the create is refused when it cannot be placed. The ' +
+          'answered tier.id is what a Model step names in manifest_workflow_update.',
         inputSchema: z.object({
           agent: z.string().min(1),
           name: z.string().min(1),
@@ -577,7 +592,9 @@ export function registerRoutingTools(
       'manifest_routing_custom_delete',
       {
         title: 'Delete a custom tier',
-        description: 'Delete a header-triggered custom tier by id.',
+        description:
+          'Delete a custom tier by id (manifest_routing_custom_list). On a key with a saved ' +
+          'workflow, the branch that leads to it is removed from the workflow too.',
         inputSchema: z.object({ agent: z.string().min(1), id: z.string().min(1) }),
       },
       async ({ agent: agentName, id }) =>

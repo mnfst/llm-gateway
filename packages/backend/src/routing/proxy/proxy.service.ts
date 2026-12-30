@@ -93,6 +93,16 @@ type ResolvedRouting = Awaited<ReturnType<ResolveService['resolve']>> & {
 };
 
 /**
+ * What the saved workflow of a key decided about the route of a request. Its
+ * If steps took the place of the header match of the custom tiers, so routing
+ * is not shown the headers of such a request.
+ */
+interface WorkflowRouting {
+  /** The route of the custom tier a model step named; null for the key's routing. */
+  tier: ResolvedRouting | null;
+}
+
+/**
  * Roles excluded from scoring. AI agents (OpenClaw, Hermes, and
  * similar tools) inject a large, keyword-rich system prompt with every
  * request. Scoring it inflates every request to the most expensive tier.
@@ -225,6 +235,8 @@ interface HealedReforwardContext {
   stream: boolean;
   specificityOverride?: ProxyRequestOptions['specificityOverride'];
   headers?: ProxyRequestOptions['headers'];
+  /** The headers routing may read: none when the key's workflow decided the route. */
+  routingHeaders?: ProxyRequestOptions['headers'];
   signatureLookup: SignatureLookup;
   thinkingLookup: ThinkingBlockLookup;
   startProviderAttempt?: StartProviderAttempt;
@@ -287,8 +299,8 @@ export class ProxyService {
   ) {}
 
   /**
-   * Serves one request. A key with a workflow switched on runs its steps
-   * first: they can change the body, pick the model or refuse the request.
+   * Serves one request. A key with a saved workflow runs its steps first: they
+   * can change the body, pick the route or refuse the request.
    */
   async proxyRequest(opts: ProxyRequestOptions): Promise<ProxyResult> {
     const { body, tenantId, agentName, tags } = opts;
@@ -334,7 +346,7 @@ export class ProxyService {
 
     const proxied = await this.routeAndForward(
       { ...opts, body: execution.body, routingBody: execution.routingBody },
-      execution.resolved ?? undefined,
+      { tier: await this.workflowTierRoute(opts, result.tier) },
     );
     proxied.meta.workflow = workflow;
     // A message of Manifest itself (no provider key, a limit) is not an answer to check.
@@ -360,9 +372,23 @@ export class ProxyService {
     });
   }
 
+  /**
+   * The route of the custom tier a model step of the workflow named. Null for
+   * a step that uses the key's routing, and for a tier that has no model, no
+   * available route or no longer exists: the request then goes to the key's
+   * routing, as it does when a matched tier falls through.
+   */
+  private async workflowTierRoute(
+    opts: ProxyRequestOptions,
+    tierId: string | null,
+  ): Promise<ResolvedRouting | null> {
+    if (!tierId) return null;
+    return this.resolveService.resolveHeaderTierById(opts.agentId, opts.tenantId, tierId);
+  }
+
   private async routeAndForward(
     opts: ProxyRequestOptions,
-    decided?: ResolvedRouting,
+    workflow?: WorkflowRouting,
   ): Promise<ProxyResult> {
     const {
       agentId,
@@ -386,8 +412,12 @@ export class ProxyService {
         ? resolveChatBody
         : this.createChatBodyResolver(apiMode, routingSource);
 
+    // A key without a saved workflow gets the header match of its custom tiers
+    // here. With one, its If steps already decided: routing is not shown the
+    // headers, so a tier is never matched on its own.
+    const routingHeaders = workflow ? undefined : headers;
     const resolved =
-      decided ??
+      workflow?.tier ??
       (await this.resolveRouting(
         agentId,
         tenantId,
@@ -395,7 +425,7 @@ export class ProxyService {
         resolveRoutingChatBody,
         sessionMomentumKey,
         specificityOverride,
-        headers,
+        routingHeaders,
         apiMode,
       ));
     const responseMode = resolved.response_mode ?? DEFAULT_RESPONSE_MODE;
@@ -613,6 +643,7 @@ export class ProxyService {
                 stream,
                 specificityOverride,
                 headers,
+                routingHeaders,
                 provider: route.provider,
                 apiKey: credentials.apiKey,
                 rawApiKey: credentials.rawApiKey,
@@ -926,7 +957,7 @@ export class ProxyService {
       resolveRoutingChatBody,
       ctx.sessionMomentumKey,
       ctx.specificityOverride,
-      ctx.headers,
+      ctx.routingHeaders,
       ctx.apiMode,
     );
     const route = resolved.route;

@@ -51,7 +51,7 @@ const BRANCHING: ReadonlySet<string> = new Set(['condition', 'decision']);
 
 /**
  * The path a run took, for the `X-Manifest-Workflow-Path` response header:
- * `request>mask>already-private:false>risk:no>model`. Only the steps before the
+ * `request>mask>already-private:else>risk:no>model`. Only the steps before the
  * answer: the header leaves before the steps after the model have run.
  */
 export function workflowPathHeader(result: Pick<WorkflowRunResult, 'steps'>): string {

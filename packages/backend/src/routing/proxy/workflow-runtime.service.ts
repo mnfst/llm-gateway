@@ -1,14 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { IncomingHttpHeaders } from 'http';
-import {
-  DEFAULT_RESPONSE_MODE,
-  restoreText,
-  type ModelRoute,
-  type WorkflowDefinition,
-  type WorkflowTestResult,
-} from 'manifest-shared';
+import { restoreText, type WorkflowDefinition, type WorkflowTestResult } from 'manifest-shared';
 import { trackPendingWork } from '../../common/utils/pending-work';
-import type { ResolveResponse } from '../dto/resolve-response';
 import { WorkflowService } from '../workflow/workflow.service';
 import { WorkflowRunService } from '../workflow/workflow-run.service';
 import { WorkflowReviewService, type HeldAnswer } from '../workflow/workflow-review.service';
@@ -36,20 +29,12 @@ export interface WorkflowRequestArgs {
   signal?: AbortSignal;
 }
 
-/** Routing decided by a workflow, in the shape the proxy already forwards. */
-export type WorkflowResolvedRouting = ResolveResponse & {
-  route: ModelRoute;
-  explicit_model_override: true;
-};
-
 /** One request going through a key's workflow: decided before the model, finished after it. */
 export interface WorkflowExecution {
   walk: WorkflowWalk;
   /** What to send on: the caller's bodies, or copies the steps changed. */
   body: Record<string, unknown>;
   routingBody: Record<string, unknown>;
-  /** The model a step chose; null when the model step follows the key's routing. */
-  resolved: WorkflowResolvedRouting | null;
   tenantId: string;
   agentId: string;
   requestId?: string;
@@ -78,14 +63,14 @@ export class WorkflowRuntimeService {
 
   /**
    * The steps before the model, for one proxy request. Null when the key has
-   * no workflow switched on: the request is served as it always was.
+   * no saved workflow: the request is served as it always was. Which route the
+   * model step uses is in the walk's result (`tier`); the proxy resolves it.
    */
   async begin(args: WorkflowRequestArgs): Promise<WorkflowExecution | null> {
     const active = await this.workflows.getActive(args.agentId);
     if (!active) return null;
     if ('problem' in active) return this.stopped(args, active.problem);
     const { walk, texts } = await this.walk(active.definition, args);
-    const route = walk.result.route;
     const body = texts.body();
     if (texts.changed() && walk.vault.byPlaceholder.size > 0) {
       addMaskNotice(body, args.apiMode, walk.after.length > 0);
@@ -94,7 +79,6 @@ export class WorkflowRuntimeService {
       walk,
       body,
       routingBody: texts.routingBody(),
-      resolved: route ? this.toResolved(route) : null,
       tenantId: args.tenantId,
       agentId: args.agentId,
       requestId: args.requestId,
@@ -148,14 +132,13 @@ export class WorkflowRuntimeService {
     };
   }
 
-  /** The run of a workflow that is switched on but cannot run: nothing is sent. */
+  /** The run of a saved workflow that cannot run: nothing is sent. */
   private stopped(args: WorkflowRequestArgs, problem: string): WorkflowExecution {
     this.logger.warn(`Workflow of agent=${args.agentId} cannot run: ${problem}`);
     return {
       walk: failedWorkflow(problem),
       body: args.body,
       routingBody: args.routingBody ?? args.body,
-      resolved: null,
       tenantId: args.tenantId,
       agentId: args.agentId,
       requestId: args.requestId,
@@ -217,20 +200,5 @@ export class WorkflowRuntimeService {
       this.logger.warn(`Workflow of agent=${args.agentId} failed: ${walk.result.error}`);
     }
     return { walk, texts };
-  }
-
-  private toResolved(route: ModelRoute): WorkflowResolvedRouting {
-    return {
-      tier: 'default',
-      route,
-      fallback_routes: null,
-      response_mode: DEFAULT_RESPONSE_MODE,
-      confidence: 1,
-      score: 0,
-      reason: 'default',
-      // Same handling as a model named in the request: no fallback chain and
-      // no saved parameter overrides, so the canvas is the whole configuration.
-      explicit_model_override: true,
-    };
   }
 }

@@ -281,7 +281,37 @@ export class ResolveService {
 
     const match = tiers.find((t) => matchesHeaderRule(headers, t));
     if (!match) return null;
+    return this.resolveForHeaderTier(agentId, tenantId, match);
+  }
 
+  /**
+   * The route of one custom tier, for a key whose saved workflow sent the
+   * request to it: its If steps matched, not the tier's own header rule. The
+   * answer is the one a header match gives.
+   *
+   * Returns null when the key has no such tier, and when the tier has no
+   * available route — both mean "use the key's routing instead".
+   */
+  async resolveHeaderTierById(
+    agentId: string,
+    tenantId: string,
+    tierId: string,
+  ): Promise<ResolveResponse | null> {
+    const tiers = await this.headerTierService.list(agentId);
+    const tier = tiers.find((t) => t.id === tierId);
+    if (!tier) {
+      this.logger.warn(`Custom tier ${tierId} of agent=${agentId} is gone: using its routing`);
+      return null;
+    }
+    return this.resolveForHeaderTier(agentId, tenantId, tier);
+  }
+
+  /** The route, fallbacks and response mode of a custom tier that was chosen for a request. */
+  private async resolveForHeaderTier(
+    agentId: string,
+    tenantId: string,
+    match: HeaderTier,
+  ): Promise<ResolveResponse | null> {
     const overrideRoute = readOverrideRoute(match);
     if (!overrideRoute) {
       this.logger.debug(

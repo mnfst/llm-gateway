@@ -44,6 +44,7 @@ describe('buildMcpServer', () => {
       'manifest_workflow_get',
       'manifest_workflow_runs',
       'manifest_workflow_update',
+      'manifest_workflow_reset',
       'manifest_workflow_test',
       'manifest_workflow_review_list',
       'manifest_guardrail_list',
@@ -57,6 +58,7 @@ describe('buildMcpServer', () => {
     }
     expect(JSON.stringify(server.opts)).toContain('create, update, and delete');
     expect(JSON.stringify(server.opts)).toContain('guardrails and decision models');
+    expect(JSON.stringify(server.opts)).toContain('once saved it always runs');
     expect(JSON.stringify(server.opts)).toContain('never read, released or kept back from here');
     // An answer held for a person is listed, and that is all: no tool reads or decides one.
     expect(server.tools.filter((tool) => tool.includes('review'))).toEqual([
@@ -88,7 +90,9 @@ describe('buildMcpServer', () => {
     expect(server.tools).toContain('manifest_guardrail_catalog');
     expect(server.tools).toContain('manifest_workflow_review_list');
     for (const tool of server.tools) {
-      expect(tool).not.toMatch(/^manifest_(workflow|guardrail)_(update|test|connect|remove)$/);
+      expect(tool).not.toMatch(
+        /^manifest_(workflow|guardrail)_(update|reset|test|connect|remove)$/,
+      );
     }
     expect(JSON.stringify(server.opts)).toContain('read-only');
   });

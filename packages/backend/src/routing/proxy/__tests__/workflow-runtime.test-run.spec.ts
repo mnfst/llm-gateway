@@ -4,7 +4,6 @@ import {
   createInferenceNode,
   createMaskingWorkflow,
   createPrivacyWorkflow,
-  type ModelRoute,
   type WorkflowDefinition,
   type WorkflowGuardNode,
   type WorkflowGuardrailRef,
@@ -16,8 +15,9 @@ import type { WorkflowReviewService } from '../../workflow/workflow-review.servi
 import type { WorkflowService } from '../../workflow/workflow.service';
 import { WorkflowRuntimeService } from '../workflow-runtime.service';
 
-const route = (model: string): ModelRoute => ({ provider: 'openai', authType: 'api_key', model });
-const routes = { standard: route('std'), private: route('priv') };
+/** Two custom tiers of the key. */
+const PRIVATE_TIER = 'tier-private';
+const STANDARD_TIER = 'tier-standard';
 const context = { agentId: 'agent-1', tenantId: 'tenant-1' };
 const noExtra = { metadata: {}, headers: {} };
 const presidio: WorkflowGuardrailRef = {
@@ -151,31 +151,33 @@ describe('WorkflowRuntimeService.test', () => {
     ['metadata', { metadata: { private: 'true' }, headers: {} }],
     ['headers', { metadata: {}, headers: { 'x-manifest-metadata-private': 'true' } }],
   ])('runs the steps with the %s sent with the test', async (_, extra) => {
-    const result = await runtime.test(createPrivacyWorkflow(routes), context, 'hi', extra);
+    const result = await runtime.test(createPrivacyWorkflow(PRIVATE_TIER), context, 'hi', extra);
     expect(result).toMatchObject({
       outcome: 'model',
       inferenceNodeId: 'private',
-      route: routes.private,
+      tier: PRIVATE_TIER,
     });
     expect(decide).not.toHaveBeenCalled();
   });
 
-  it('names the model a step chose', async () => {
+  it('names the custom tier a model step uses, and none for the default route', async () => {
     const base = createDefaultWorkflow();
     const nodes = base.nodes.map((node) =>
-      node.type === 'inference' ? createInferenceNode('model', routes.standard) : node,
+      node.type === 'inference' ? createInferenceNode('model', STANDARD_TIER) : node,
     );
     const result = await runtime.test({ ...base, nodes }, context, 'hi', noExtra);
-    expect(result.route).toEqual(routes.standard);
+    expect(result.tier).toBe(STANDARD_TIER);
+    expect((await runtime.test(base, context, 'hi', noExtra)).tier).toBeNull();
   });
 
   describe('a condition on a tag of the key', () => {
     /** The privacy template, its first step reading the tag `team` of the key. */
     const byTag = (): WorkflowDefinition => {
-      const template = createPrivacyWorkflow(routes);
+      const template = createPrivacyWorkflow(PRIVATE_TIER);
+      const tagRule = { source: 'tag' as const, key: 'team', value: 'legal' };
       const nodes = template.nodes.map((node) =>
         node.type === 'condition'
-          ? { ...node, source: 'tag' as const, key: 'team', value: 'legal' }
+          ? { ...node, rules: node.rules.map((rule) => ({ ...rule, ...tagRule })) }
           : node,
       );
       return { ...template, nodes };

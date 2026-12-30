@@ -5,9 +5,9 @@ import { timestampDefault, timestampType } from '../common/utils/postgres-sql';
 import { Agent } from './agent.entity';
 
 /**
- * Request workflow of one agent (proof of concept): the graph that picks the
- * model for each request when `enabled` is true. One row per agent; an agent
- * without a row, or with `enabled` false, keeps the regular routing.
+ * Request workflow of one agent: the graph of steps its requests go through.
+ * One row per agent, and a row always runs; an agent without a row is served
+ * by its routing as it always was.
  */
 @Entity('agent_workflows')
 export class AgentWorkflow {
@@ -16,9 +16,6 @@ export class AgentWorkflow {
 
   @Column('varchar')
   tenant_id!: string;
-
-  @Column('boolean', { default: false })
-  enabled!: boolean;
 
   @Column('jsonb')
   definition!: WorkflowDefinition;

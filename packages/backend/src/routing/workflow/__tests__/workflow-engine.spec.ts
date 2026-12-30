@@ -83,7 +83,7 @@ describe('workflow engine', () => {
     expect(result).toMatchObject({
       outcome: 'model',
       inferenceNodeId: 'model',
-      route: null,
+      tier: null,
       blocked: null,
       error: null,
       masked: 0,
@@ -92,7 +92,7 @@ describe('workflow engine', () => {
       nodeId: 'model',
       type: 'inference',
       phase: 'request',
-      detail: { source: 'routing', provider: null, model: null },
+      detail: { source: 'routing', tier: null },
     });
     expect(after).toEqual([]);
   });
@@ -175,7 +175,7 @@ describe('workflow engine', () => {
       outcome: 'error',
       error: '"Mask personal data" failed (no_guardrail).',
       inferenceNodeId: null,
-      route: null,
+      tier: null,
       masked: 0,
     });
     expect(path(result.steps)).toEqual(['request:next']);

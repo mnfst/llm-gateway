@@ -4,7 +4,6 @@ import {
   createGuardNode,
   createMaskingWorkflow,
   createPrivacyWorkflow,
-  type ModelRoute,
   type WorkflowDefinition,
   type WorkflowGuardNode,
   type WorkflowGuardrailRef,
@@ -17,8 +16,8 @@ import type { WorkflowReviewService } from '../../workflow/workflow-review.servi
 import type { WorkflowService } from '../../workflow/workflow.service';
 import { WorkflowRuntimeService, type WorkflowRequestArgs } from '../workflow-runtime.service';
 
-const route = (model: string): ModelRoute => ({ provider: 'openai', authType: 'api_key', model });
-const routes = { standard: route('std'), private: route('priv') };
+/** The custom tier that holds the private model. */
+const PRIVATE_TIER = 'tier-private';
 const user = (content: string) => ({ messages: [{ role: 'user', content }] });
 const context = { agentId: 'agent-1', tenantId: 'tenant-1' };
 const presidio: WorkflowGuardrailRef = {
@@ -88,7 +87,7 @@ describe('WorkflowRuntimeService', () => {
   afterEach(() => jest.restoreAllMocks());
 
   describe('begin', () => {
-    it('answers null for a key without a workflow switched on', async () => {
+    it('answers null for a key without a saved workflow', async () => {
       getActive.mockResolvedValue(null);
       const args = { ...context, body: user('hi'), apiMode: 'chat_completions' as const };
       expect(await runtime.begin(args)).toBeNull();
@@ -99,19 +98,18 @@ describe('WorkflowRuntimeService', () => {
       const body = user('mail jane@acme.com');
       const execution = await begin(createDefaultWorkflow(), { body, requestId: 'req-1' });
       expect(execution).toMatchObject({
-        resolved: null,
         tenantId: 'tenant-1',
         agentId: 'agent-1',
         requestId: 'req-1',
         finished: false,
       });
-      expect(execution.walk.result).toMatchObject({ outcome: 'model', route: null, masked: 0 });
+      expect(execution.walk.result).toMatchObject({ outcome: 'model', tier: null, masked: 0 });
       expect(execution.body).toBe(body);
       expect(execution.routingBody).toBe(body);
       expect(warn).not.toHaveBeenCalled();
     });
 
-    it('stops the request of a workflow that is on but cannot run, and sends nothing on', async () => {
+    it('stops the request of a saved workflow that cannot run, and sends nothing on', async () => {
       getActive.mockResolvedValue({ problem: 'Guardrail: choose a guardrail' });
       const body = user('mail jane@acme.com');
       const execution = (await runtime.begin({
@@ -127,7 +125,6 @@ describe('WorkflowRuntimeService', () => {
         blocked: null,
       });
       expect(execution).toMatchObject({
-        resolved: null,
         tenantId: 'tenant-1',
         agentId: 'agent-1',
         requestId: 'req-1',
@@ -225,7 +222,6 @@ describe('WorkflowRuntimeService', () => {
         outcome: 'blocked',
         blocked: { nodeId: 'guard', message },
       });
-      expect(execution.resolved).toBeNull();
       expect(execution.body).toEqual(user('mail jane@acme.com'));
     });
 
@@ -238,7 +234,6 @@ describe('WorkflowRuntimeService', () => {
         error: '"Mask personal data" failed (no_guardrail).',
         masked: 0,
       });
-      expect(execution.resolved).toBeNull();
       expect(execution.body).toBe(body);
       expect(check).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(
@@ -246,18 +241,14 @@ describe('WorkflowRuntimeService', () => {
       );
     });
 
-    it('routes to the model a step names, as a model named in the request', async () => {
+    // The runtime only says which route the model step uses: the proxy resolves it.
+    it('names the custom tier of the model step the request ended on', async () => {
       const header = { 'X-Manifest-Metadata-Private': 'true' };
-      const execution = await begin(createPrivacyWorkflow(routes), { headers: header });
-      expect(execution.resolved).toEqual({
-        tier: 'default',
-        route: routes.private,
-        fallback_routes: null,
-        response_mode: 'buffered',
-        confidence: 1,
-        score: 0,
-        reason: 'default',
-        explicit_model_override: true,
+      const execution = await begin(createPrivacyWorkflow(PRIVATE_TIER), { headers: header });
+      expect(execution.walk.result).toMatchObject({
+        outcome: 'model',
+        inferenceNodeId: 'private',
+        tier: PRIVATE_TIER,
       });
       expect(execution.walk.result.metadata).toEqual({ private: 'true' });
       expect(decide).not.toHaveBeenCalled();
@@ -270,8 +261,8 @@ describe('WorkflowRuntimeService', () => {
         { body: user('hi'), routingBody: { ...user('hi'), metadata: { private: 'true' } } },
       ],
     ])('reads the metadata of %s', async (_, args) => {
-      const execution = await begin(createPrivacyWorkflow(routes), args);
-      expect(execution.resolved?.route).toEqual(routes.private);
+      const execution = await begin(createPrivacyWorkflow(PRIVATE_TIER), args);
+      expect(execution.walk.result.tier).toBe(PRIVATE_TIER);
     });
 
     it('logs a workflow that cannot finish, and reports it on the run', async () => {

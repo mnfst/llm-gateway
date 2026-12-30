@@ -10,8 +10,8 @@ import {
 } from 'manifest-shared';
 
 /**
- * What the report says about the workflows that are switched on, worked out
- * from their definitions. Every key comes from a fixed list: a trait below, a
+ * What the report says about the saved workflows (a saved workflow runs),
+ * worked out from their definitions. Every key comes from a fixed list: a trait below, a
  * service of the catalogue or a decision model the catalogue names. Nothing a
  * person typed (a question, a policy, a label, a message, an endpoint, a
  * header name) is read into the result.
@@ -134,6 +134,7 @@ function readWorkflow(definition: WorkflowDefinition, models: ReadonlyMap<string
   const seen: Seen = { traits: new Set(), services: new Set(), models: new Set() };
   const reach = workflowReach(definition);
   let modelSteps = 0;
+  let tierSteps = 0;
   for (const node of definition.nodes) {
     if (!reach.before.has(node.id) && !reach.after.has(node.id)) continue;
     const after = workflowPhaseOf(reach, node.id) === 'response';
@@ -141,14 +142,19 @@ function readWorkflow(definition: WorkflowDefinition, models: ReadonlyMap<string
     else if (node.type === 'decision') readDecision(node, after, models, seen);
     else if (node.type === 'inference') {
       modelSteps += 1;
-      if (node.source === 'model') seen.traits.add('own_model');
+      if (node.source === 'tier') tierSteps += 1;
     } else if (node.type === 'condition' || node.type === 'restore' || node.type === 'block') {
       seen.traits.add(node.type);
-      // A tag of the key: only the source is read, never the tag's name or its value.
-      if (node.type === 'condition' && node.source === 'tag') seen.traits.add('condition_tag');
+      // A tag of the key: only the source of a rule is read, never the tag's name or its value.
+      if (node.type === 'condition' && node.rules.some((rule) => rule.source === 'tag')) {
+        seen.traits.add('condition_tag');
+      }
     }
   }
-  if (modelSteps > 1) seen.traits.add('several_models');
+  // `own_model`: a model step names a route of its own (a custom tier) instead of the
+  // key's default one. A custom tier is another model, so it also counts as several.
+  if (tierSteps > 0) seen.traits.add('own_model');
+  if (modelSteps > 1 || tierSteps > 0) seen.traits.add('several_models');
   return seen;
 }
 
@@ -162,7 +168,7 @@ const bump = (counts: Record<string, number>, keys: Iterable<string>): void => {
 };
 
 /**
- * How many of the switched-on workflows have each trait, call each service
+ * How many of the saved workflows have each trait, call each service
  * and ask each decision model. A definition that cannot be read is skipped.
  */
 export function shapeWorkflows(

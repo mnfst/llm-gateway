@@ -3,12 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import type { AuthType, ModelRoute, ResponseMode } from 'manifest-shared';
-import {
-  DEFAULT_RESPONSE_MODE,
-  DEFAULT_OUTPUT_MODALITY,
-  TIER_COLORS,
-  type TierColor,
-} from 'manifest-shared';
+import { DEFAULT_RESPONSE_MODE, DEFAULT_OUTPUT_MODALITY, type TierColor } from 'manifest-shared';
 import { HeaderTier } from '../../entities/header-tier.entity';
 import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
 import { RoutingCacheService } from '../routing-core/routing-cache.service';
@@ -20,24 +15,30 @@ import {
   resolveModelRoute,
 } from '../routing-core/resolve-model-route';
 import { assertStreamableResponseMode } from '../routing-core/response-mode-guard';
+import { WorkflowTierService, type TierWorkflowChange } from '../workflow/workflow-tier.service';
+import { tierRef } from '../workflow/workflow-tier-sync';
+import {
+  assertNameAvailable,
+  assertRuleAvailable,
+  validateColor,
+  validateEnabled,
+  validateHeaderKey,
+  validateHeaderValue,
+  validateName,
+} from './header-tier-validation';
 
-export const RESERVED_HEADER_KEYS = new Set<string>([
-  'authorization',
-  'cookie',
-  'set-cookie',
-  'proxy-authorization',
-  'x-api-key',
-]);
-
-const HEADER_KEY_RE = /^[a-z0-9-]+$/;
-const MAX_NAME_LEN = 32;
-const MAX_HEADER_VALUE_LEN = 128;
+export { RESERVED_HEADER_KEYS } from './reserved-header-keys';
 
 export interface CreateHeaderTierInput {
   name: string;
   header_key: string;
   header_value: string;
   badge_color: TierColor;
+  /**
+   * Whether the tier routes requests from its creation (the default). False
+   * creates the route only: the canvas does it for a route it places itself.
+   */
+  enabled?: boolean;
 }
 
 export interface UpdateHeaderTierInput {
@@ -54,6 +55,7 @@ export class HeaderTierService {
     private readonly repo: Repository<HeaderTier>,
     private readonly routingCache: RoutingCacheService,
     private readonly discoveryService: ModelDiscoveryService,
+    private readonly workflowTiers: WorkflowTierService,
   ) {}
 
   async list(agentId: string): Promise<HeaderTier[]> {
@@ -72,14 +74,15 @@ export class HeaderTierService {
     tenantId: string,
     input: CreateHeaderTierInput,
   ): Promise<HeaderTier> {
-    const name = this.validateName(input.name);
-    const headerKey = this.validateHeaderKey(input.header_key);
-    const headerValue = this.validateHeaderValue(input.header_value);
-    const badgeColor = this.validateColor(input.badge_color);
+    const name = validateName(input.name);
+    const headerKey = validateHeaderKey(input.header_key);
+    const headerValue = validateHeaderValue(input.header_value);
+    const badgeColor = validateColor(input.badge_color);
+    const enabled = validateEnabled(input.enabled);
 
     const existing = await this.repo.find({ where: { agent_id: agentId } });
-    this.assertNameAvailable(existing, name);
-    this.assertRuleAvailable(existing, headerKey, headerValue);
+    assertNameAvailable(existing, name);
+    assertRuleAvailable(existing, headerKey, headerValue);
 
     const nextOrder =
       existing.reduce((max, t) => (t.sort_order > max ? t.sort_order : max), -1) + 1;
@@ -94,7 +97,7 @@ export class HeaderTierService {
       header_value: headerValue,
       badge_color: badgeColor,
       sort_order: nextOrder,
-      enabled: true,
+      enabled,
       override_route: null,
       fallback_routes: null,
       output_modality: DEFAULT_OUTPUT_MODALITY,
@@ -102,33 +105,62 @@ export class HeaderTierService {
       created_at: now,
       updated_at: now,
     });
-    await this.repo.insert(record);
+    // A tier that routes requests needs its branch in a saved workflow, whose
+    // If steps decide: when it cannot be placed, nothing is created.
+    const change: TierWorkflowChange | null = enabled
+      ? { kind: 'add', tier: tierRef(record) }
+      : null;
+    await this.write(agentId, change, (repo) => repo.insert(record));
     this.routingCache.invalidateAgent(agentId);
     return record;
   }
 
+  /**
+   * Writes a tier row. When the change means something for the saved workflow
+   * of the key, both are written in one transaction.
+   */
+  private async write(
+    agentId: string,
+    change: TierWorkflowChange | null,
+    run: (repo: Repository<HeaderTier>) => Promise<unknown>,
+  ): Promise<void> {
+    if (!change) {
+      await run(this.repo);
+      return;
+    }
+    await this.workflowTiers.apply(agentId, change, (manager) =>
+      run(manager.getRepository(HeaderTier)),
+    );
+  }
+
   async update(agentId: string, id: string, patch: UpdateHeaderTierInput): Promise<HeaderTier> {
     const row = await this.findOrThrow(agentId, id);
+    const trigger = `${row.header_key}=${row.header_value}`;
     const siblings = (await this.repo.find({ where: { agent_id: agentId } })).filter(
       (t) => t.id !== id,
     );
     if (patch.name !== undefined) {
-      const next = this.validateName(patch.name);
-      this.assertNameAvailable(siblings, next);
+      const next = validateName(patch.name);
+      assertNameAvailable(siblings, next);
       row.name = next;
     }
     if (patch.header_key !== undefined) {
-      row.header_key = this.validateHeaderKey(patch.header_key);
+      row.header_key = validateHeaderKey(patch.header_key);
     }
     if (patch.header_value !== undefined) {
-      row.header_value = this.validateHeaderValue(patch.header_value);
+      row.header_value = validateHeaderValue(patch.header_value);
     }
     if (patch.badge_color !== undefined) {
-      row.badge_color = this.validateColor(patch.badge_color);
+      row.badge_color = validateColor(patch.badge_color);
     }
-    this.assertRuleAvailable(siblings, row.header_key, row.header_value);
+    assertRuleAvailable(siblings, row.header_key, row.header_value);
     row.updated_at = new Date().toISOString();
-    await this.repo.save(row);
+    // A new header moves the branch of a saved workflow that checks the old one.
+    const moved = trigger !== `${row.header_key}=${row.header_value}`;
+    const change: TierWorkflowChange | null = moved
+      ? { kind: 'trigger', tier: tierRef(row) }
+      : null;
+    await this.write(agentId, change, (repo) => repo.save(row));
     this.routingCache.invalidateAgent(agentId);
     return row;
   }
@@ -137,7 +169,11 @@ export class HeaderTierService {
     const row = await this.findOrThrow(agentId, id);
     row.enabled = enabled;
     row.updated_at = new Date().toISOString();
-    await this.repo.save(row);
+    // In a saved workflow, a tier that routes requests has a branch and one that does not has none.
+    const change: TierWorkflowChange = enabled
+      ? { kind: 'add', tier: tierRef(row) }
+      : { kind: 'remove', tierId: row.id };
+    await this.write(agentId, change, (repo) => repo.save(row));
     this.routingCache.invalidateAgent(agentId);
     return row;
   }
@@ -163,7 +199,8 @@ export class HeaderTierService {
 
   async delete(agentId: string, id: string): Promise<void> {
     const row = await this.findOrThrow(agentId, id);
-    await this.repo.delete({ id: row.id });
+    const change: TierWorkflowChange = { kind: 'remove', tierId: row.id };
+    await this.write(agentId, change, (repo) => repo.delete({ id: row.id }));
     this.routingCache.invalidateAgent(agentId);
   }
 
@@ -310,63 +347,5 @@ export class HeaderTierService {
     const row = await this.repo.findOne({ where: { id, agent_id: agentId } });
     if (!row) throw new NotFoundException('Header tier not found');
     return row;
-  }
-
-  private validateName(raw: string): string {
-    const name = (raw ?? '').trim();
-    if (!name) throw new BadRequestException('Name is required');
-    if (name.length > MAX_NAME_LEN) {
-      throw new BadRequestException(`Name must be ${MAX_NAME_LEN} characters or fewer`);
-    }
-    return name;
-  }
-
-  private validateHeaderKey(raw: string): string {
-    const key = (raw ?? '').trim().toLowerCase();
-    if (!key) throw new BadRequestException('Header key is required');
-    if (!HEADER_KEY_RE.test(key)) {
-      throw new BadRequestException(
-        `Header keys can only contain lowercase letters, digits, and hyphens`,
-      );
-    }
-    if (RESERVED_HEADER_KEYS.has(key)) {
-      throw new BadRequestException(
-        `This header is stripped for security and can't be used as a match rule`,
-      );
-    }
-    return key;
-  }
-
-  private validateHeaderValue(raw: string): string {
-    const val = (raw ?? '').trim();
-    if (!val) throw new BadRequestException('Header value is required');
-    if (val.length > MAX_HEADER_VALUE_LEN) {
-      throw new BadRequestException(
-        `Header value must be ${MAX_HEADER_VALUE_LEN} characters or fewer`,
-      );
-    }
-    return val;
-  }
-
-  private validateColor(raw: TierColor): TierColor {
-    if (!TIER_COLORS.includes(raw)) {
-      throw new BadRequestException(`Invalid badge color — pick one of ${TIER_COLORS.join(', ')}`);
-    }
-    return raw;
-  }
-
-  private assertNameAvailable(existing: HeaderTier[], name: string): void {
-    const lower = name.toLowerCase();
-    if (existing.some((t) => t.name.toLowerCase() === lower)) {
-      throw new BadRequestException('A tier with this name already exists');
-    }
-  }
-
-  private assertRuleAvailable(existing: HeaderTier[], key: string, value: string): void {
-    if (existing.some((t) => t.header_key === key && t.header_value === value)) {
-      throw new BadRequestException(
-        'Another tier already matches this header key and value combination',
-      );
-    }
   }
 }

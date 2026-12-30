@@ -63,7 +63,7 @@ const step = (service: string | null, failed: string | null, count: number, tota
 describe('WorkflowAggregatesService', () => {
   it('builds the whole group from the eight queries', async () => {
     const { service, query } = makeService({
-      counts: [{ saved: '3', enabled: '2', requests: '940' }],
+      counts: [{ saved: '3', requests: '940' }],
       definitions: [{ definition: maskingWithPresidio() }],
       connections: [{ id: 'c1', provider: 'presidio', model: null }],
       runs: [
@@ -111,7 +111,8 @@ describe('WorkflowAggregatesService', () => {
 
     await expect(service.build()).resolves.toEqual({
       workflows_saved: 3,
-      workflows_enabled: 2,
+      // A saved workflow runs: the two fields say the same since a workflow has no switch.
+      workflows_enabled: 3,
       workflows_by_trait: { guard_before: 1, guard_mask: 1, restore: 1 },
       workflows_by_service: { presidio: 1 },
       workflows_by_decision_model: {},
@@ -236,7 +237,7 @@ describe('WorkflowAggregatesService', () => {
   it('stops at the query that fails, and still leaves the whole group out', async () => {
     const query = jest
       .fn()
-      .mockResolvedValueOnce([{ saved: '3', enabled: '2', requests: '940' }])
+      .mockResolvedValueOnce([{ saved: '3', requests: '940' }])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockRejectedValueOnce(new Error('canceling statement due to statement timeout'));

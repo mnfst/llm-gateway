@@ -493,52 +493,113 @@ describe('AgentDuplicationService', () => {
       expect(insertedRows['AgentEnabledProvider']).toBeUndefined();
     });
 
-    it.each([[true], [false]])(
-      'gives the copy the workflow of the source, switched on=%s like it, in the same transaction',
-      async (enabled) => {
-        mockAgentGetOne
-          .mockResolvedValueOnce({ id: 'src-1', tenant_id: 't1', name: 'source' })
-          .mockResolvedValueOnce(null);
-        const definition = {
-          version: 1,
-          start: 'start',
-          nodes: [{ id: 'guard', guardrail: 'g1' }],
-        };
-        repoRows = {
-          AgentWorkflow: [
-            {
-              agent_id: 'src-1',
-              tenant_id: 't1',
-              enabled,
-              definition,
-              created_at: '2026-01-01 00:00:00.000',
-              updated_at: '2026-01-02 00:00:00.000',
-            },
-          ],
-        };
-
-        const result = await service.duplicate('tenant-1', 'source', {
-          name: 'source-copy',
-          displayName: 'source-copy',
-        });
-
-        expect(result.copied.workflow).toBe(1);
-        expect(mockTransaction).toHaveBeenCalledTimes(1);
-        // The steps keep the ids of the connections they name: those belong to the tenant.
-        expect(insertedRows['AgentWorkflow']).toEqual([
+    it('gives the copy the workflow of the source, in the same transaction', async () => {
+      mockAgentGetOne
+        .mockResolvedValueOnce({ id: 'src-1', tenant_id: 't1', name: 'source' })
+        .mockResolvedValueOnce(null);
+      const definition = {
+        version: 1,
+        start: 'start',
+        nodes: [{ id: 'guard', guardrail: 'g1' }],
+      };
+      repoRows = {
+        AgentWorkflow: [
           {
-            agent_id: result.agentId,
+            agent_id: 'src-1',
             tenant_id: 't1',
-            enabled,
             definition,
-            created_at: utcNow,
-            updated_at: utcNow,
+            created_at: '2026-01-01 00:00:00.000',
+            updated_at: '2026-01-02 00:00:00.000',
           },
-        ]);
-        // The proxy of every replica reads the workflow of the new key from the database.
-        expect(mockInvalidateAgent).toHaveBeenCalledWith(result.agentId);
-      },
-    );
+        ],
+      };
+
+      const result = await service.duplicate('tenant-1', 'source', {
+        name: 'source-copy',
+        displayName: 'source-copy',
+      });
+
+      expect(result.copied.workflow).toBe(1);
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+      // The steps keep the ids of the connections they name: those belong to the tenant.
+      expect(insertedRows['AgentWorkflow']).toEqual([
+        {
+          agent_id: result.agentId,
+          tenant_id: 't1',
+          definition,
+          created_at: utcNow,
+          updated_at: utcNow,
+        },
+      ]);
+      // The proxy of every replica reads the workflow of the new key from the database.
+      expect(mockInvalidateAgent).toHaveBeenCalledWith(result.agentId);
+    });
+
+    // A custom tier belongs to its key and is copied under a new id. A model step that kept
+    // the id of the source's tier would name a route the copy does not have.
+    it('points the model steps of the copied workflow at the copies of the custom tiers', async () => {
+      mockAgentGetOne
+        .mockResolvedValueOnce({ id: 'src-1', tenant_id: 't1', name: 'source' })
+        .mockResolvedValueOnce(null);
+      const step = (id: string, source: string, tier: string | null) => ({
+        id,
+        type: 'inference',
+        source,
+        tier,
+        outputs: { next: null },
+      });
+      repoRows = {
+        HeaderTier: [{ id: 'ht-1', agent_id: 'src-1', tenant_id: 't1', name: 'Premium' }],
+        AgentWorkflow: [
+          {
+            agent_id: 'src-1',
+            tenant_id: 't1',
+            definition: {
+              version: 1,
+              start: 'start',
+              nodes: [
+                { id: 'start', type: 'start', outputs: { next: 'premium' } },
+                step('premium', 'tier', 'ht-1'),
+                step('gone', 'tier', 'deleted-tier'),
+                step('unset', 'tier', null),
+                step('default', 'routing', null),
+              ],
+            },
+          },
+        ],
+      };
+
+      await service.duplicate('tenant-1', 'source', { name: 'copy', displayName: 'copy' });
+
+      const [tier] = insertedRows['HeaderTier'] as Array<Record<string, unknown>>;
+      const [workflow] = insertedRows['AgentWorkflow'] as Array<{
+        definition: { nodes: Array<{ id: string; tier?: string | null }> };
+      }>;
+      const tiers = Object.fromEntries(workflow.definition.nodes.map((n) => [n.id, n.tier]));
+      expect(tier['id']).not.toBe('ht-1');
+      expect(tiers).toEqual({
+        start: undefined,
+        premium: tier['id'],
+        // A tier deleted from under the workflow has no copy: the step keeps its id.
+        gone: 'deleted-tier',
+        unset: null,
+        default: null,
+      });
+    });
+
+    it('copies as it is a workflow whose stored steps can no longer be read', async () => {
+      mockAgentGetOne
+        .mockResolvedValueOnce({ id: 'src-1', tenant_id: 't1', name: 'source' })
+        .mockResolvedValueOnce(null);
+      const definition = { version: 99 };
+      repoRows = { AgentWorkflow: [{ agent_id: 'src-1', tenant_id: 't1', definition }] };
+
+      await service.duplicate('tenant-1', 'source', { name: 'copy', displayName: 'copy' });
+
+      expect(insertedRows['AgentWorkflow']).toEqual([
+        expect.objectContaining({ definition: { version: 99 } }),
+      ]);
+    });
 
     it('passes is_playground = false filter in every findOwnedAgent query builder call', async () => {
       // Ensures the new andWhere('a.is_playground = false') clause is present so the

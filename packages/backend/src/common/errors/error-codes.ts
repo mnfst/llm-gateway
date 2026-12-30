@@ -56,7 +56,7 @@ export const MANIFEST_ERRORS = {
   },
   M206: {
     template:
-      "This key's workflow could not run, so the request was stopped. Open the Workflow tab of the key to see why.",
+      "This key's workflow could not run, so the request was stopped. Open the Routing tab of the key to see why.",
   },
   M300: {
     template: '`messages` array is required.',

@@ -1,6 +1,7 @@
 import {
   createBlockNode,
   createConditionNode,
+  createConditionRule,
   createDecisionNode,
   createGuardNode,
   createInferenceNode,
@@ -8,6 +9,7 @@ import {
   createRestoreNode,
   startNode,
   workflow,
+  type WorkflowConditionNode,
   type WorkflowDecisionNode,
   type WorkflowDefinition,
   type WorkflowGuardNode,
@@ -25,7 +27,12 @@ const SECRET_TEXT = 'Is the customer asking about their divorce?';
 
 /** A workflow that uses about everything: services on both sides, a choice, two models. */
 function richWorkflow(): WorkflowDefinition {
-  const cond = { ...createConditionNode('vip'), key: 'x-secret-header', value: 'gold' };
+  const cond: WorkflowConditionNode = {
+    ...createConditionNode('vip'),
+    rules: [
+      { ...createConditionRule('gold', 'secret branch'), key: 'x-secret-header', value: 'gold' },
+    ],
+  };
   const before: WorkflowGuardNode = {
     ...createGuardNode('pii'),
     guardrail: { id: 'c-presidio', provider: 'presidio', timeoutMs: 2000, onError: 'continue' },
@@ -61,15 +68,12 @@ function richWorkflow(): WorkflowDefinition {
   };
   return workflow([
     startNode('vip'),
-    { ...cond, outputs: { true: 'private', false: 'pii' } },
+    { ...cond, outputs: { gold: 'private', else: 'pii' } },
     before,
     route,
     { ...createBlockNode('stop'), message: 'secret message' },
-    {
-      ...createInferenceNode('private', { provider: 'ollama', model: 'm' } as never),
-      outputs: { next: 'check' },
-    },
-    { ...createInferenceNode('standard', null), outputs: { next: 'answer' } },
+    { ...createInferenceNode('private', 'secret-tier-id'), outputs: { next: 'check' } },
+    { ...createInferenceNode('standard'), outputs: { next: 'answer' } },
     after,
     createRestoreNode('restore'),
     answerGuard,
@@ -129,6 +133,7 @@ describe('shapeWorkflows', () => {
       'secret',
       'x-secret-header',
       'gold',
+      'secret-tier-id',
       'my-company',
       'made_up',
     ]) {
@@ -144,7 +149,7 @@ describe('shapeWorkflows', () => {
     });
     const ref = { id: 'c-1', provider: 'lakera_guard' as const, timeoutMs: 2000 };
     const flow = (node: WorkflowGuardNode) =>
-      workflow([startNode('names'), node, createInferenceNode('model', null)]);
+      workflow([startNode('names'), node, createInferenceNode('model')]);
     // An older draft, saved when the gateway had patterns and a detection model of its own.
     const older = {
       ...guard({ action: 'redact' }),
@@ -179,12 +184,19 @@ describe('shapeWorkflows', () => {
       timeoutMs: 2000,
       onError: 'block' as const,
     };
-    const tagged = {
+    const tagged: WorkflowConditionNode = {
       ...createConditionNode('tier'),
-      source: 'tag' as const,
-      key: 'secret-tag-name',
-      value: 'secret-tag-value',
-      outputs: { true: 'guard', false: 'ask' },
+      rules: [
+        // Only one rule of the step reads a tag: that is enough for the trait.
+        { ...createConditionRule('h'), key: 'x-plan', value: 'pro' },
+        {
+          ...createConditionRule('t'),
+          source: 'tag',
+          key: 'secret-tag-name',
+          value: 'secret-tag-value',
+        },
+      ],
+      outputs: { h: 'ask', t: 'guard', else: 'ask' },
     };
     const guard: WorkflowGuardNode = {
       ...createGuardNode('guard'),
@@ -206,7 +218,7 @@ describe('shapeWorkflows', () => {
       reads: 'conversation',
     };
     const flow = (nodes: WorkflowDefinition['nodes']) => ({ definition: workflow(nodes) });
-    const model = createInferenceNode('model', null);
+    const model = createInferenceNode('model');
 
     const shape = shapeWorkflows(
       [
@@ -215,7 +227,7 @@ describe('shapeWorkflows', () => {
         // The defaults: a header or the metadata, the whole conversation, files let through.
         flow([
           startNode('if'),
-          { ...createConditionNode('if'), outputs: { true: 'guard', false: 'ask' } },
+          { ...createConditionNode('if'), outputs: { b1: 'guard', else: 'ask' } },
           { ...guard, reads: 'conversation', files: 'pass' },
           { ...ask, reads: 'latest' },
           model,
@@ -244,6 +256,31 @@ describe('shapeWorkflows', () => {
     expect(JSON.stringify(shape)).not.toContain('secret');
   });
 
+  // `own_model` and `several_models` say whether a workflow sends requests anywhere but the
+  // key's default route. A custom tier is another model, so one tier step is enough.
+  it('tells a workflow that uses a custom tier from one that follows the routing', () => {
+    const flow = (...models: WorkflowDefinition['nodes']) => ({
+      definition: workflow([
+        startNode('if'),
+        { ...createConditionNode('if'), outputs: { b1: models[0].id, else: models.at(-1)!.id } },
+        ...models,
+      ]),
+    });
+
+    const shape = shapeWorkflows(
+      [
+        flow(createInferenceNode('default')),
+        flow(createInferenceNode('a'), createInferenceNode('b')),
+        flow(createInferenceNode('tier', 'secret-tier-id'), createInferenceNode('default')),
+        flow(createInferenceNode('only', 'secret-tier-id')),
+      ],
+      [],
+    );
+
+    expect(shape.workflows_by_trait).toEqual({ condition: 4, own_model: 2, several_models: 3 });
+    expect(JSON.stringify(shape)).not.toContain('secret');
+  });
+
   it('no longer has a trait for the checks the gateway did by itself', () => {
     for (const trait of ['guard_service', 'guard_patterns', 'guard_ai']) {
       expect(WORKFLOW_TRAITS).not.toContain(trait);
@@ -254,7 +291,7 @@ describe('shapeWorkflows', () => {
     const flow = workflow([
       startNode('ask'),
       { ...createDecisionNode('ask'), outputs: { yes: null, unsure: null, no: 'model' } },
-      createInferenceNode('model', null),
+      createInferenceNode('model'),
     ]);
 
     const shape = shapeWorkflows([{ definition: flow }], []);

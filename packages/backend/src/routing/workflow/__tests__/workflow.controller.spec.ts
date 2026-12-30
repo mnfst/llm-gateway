@@ -12,21 +12,23 @@ const agent = { id: 'agent-1', tenant_id: 'tenant-1', name: 'demo' };
 const draft = createMaskingWorkflow();
 const prepared = { ...createMaskingWorkflow(), start: 'prepared' };
 const stored = createDefaultWorkflow();
-const state = { enabled: true, saved: true, definition: stored, issues: [], updated_at: null };
+const state = { saved: true, definition: stored, issues: [], updated_at: null };
+/** What a key that never saved a workflow has: the one worked out from its routing. */
+const workedOut = { saved: false, definition: stored, issues: [], updated_at: null };
 const testResult = { outcome: 'model', preview: { sent: 'hi', restored: null } };
 
 describe('WorkflowController', () => {
   const getState = jest.fn();
   const save = jest.fn();
+  const reset = jest.fn();
   const prepare = jest.fn();
-  const getStored = jest.fn();
   const list = jest.fn();
   const findByRequest = jest.fn();
   const runTest = jest.fn();
   const resolve = jest.fn();
   const assertAllowed = jest.fn();
   const controller = new WorkflowController(
-    { getState, save, prepare, getStored } as unknown as WorkflowService,
+    { getState, save, reset, prepare } as unknown as WorkflowService,
     { list, findByRequest } as unknown as WorkflowRunService,
     { test: runTest } as unknown as WorkflowRuntimeService,
     { resolve } as unknown as ResolveAgentService,
@@ -39,8 +41,8 @@ describe('WorkflowController', () => {
     resolve.mockResolvedValue(agent);
     getState.mockResolvedValue(state);
     save.mockResolvedValue(state);
+    reset.mockResolvedValue(workedOut);
     prepare.mockResolvedValue(prepared);
-    getStored.mockResolvedValue(stored);
     runTest.mockResolvedValue(testResult);
   });
 
@@ -59,17 +61,19 @@ describe('WorkflowController', () => {
   });
 
   describe('PUT workflow', () => {
-    it.each([[true], [false], [undefined]])('saves the draft with enabled=%s', async (enabled) => {
-      expect(await controller.save(ctx, 'demo', { definition: draft, enabled })).toBe(state);
+    it('saves the draft: there is no switch, a saved workflow runs', async () => {
+      // An `enabled` a former client still sends is not read.
+      const body = { definition: draft, enabled: false };
+      expect(await controller.save(ctx, 'demo', body)).toBe(state);
       expect(resolve).toHaveBeenCalledWith('tenant-1', 'demo');
-      expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', draft, enabled, undefined);
+      expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', draft, undefined);
     });
 
     it.each([['2026-01-02T03:04:05.006Z'], [null]])(
       'passes the updated_at the caller loaded (%p), so a later save is not overwritten',
       async (loaded) => {
         await controller.save(ctx, 'demo', { definition: draft, updated_at: loaded });
-        expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', draft, undefined, loaded);
+        expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', draft, loaded);
       },
     );
 
@@ -81,18 +85,6 @@ describe('WorkflowController', () => {
         await expect(failure).rejects.toThrow(
           'updated_at must be the date the workflow was loaded with',
         );
-        expect(resolve).not.toHaveBeenCalled();
-        expect(save).not.toHaveBeenCalled();
-      },
-    );
-
-    it.each([['true'], [1], [null]])(
-      'refuses enabled=%p before it looks for the key',
-      async (enabled) => {
-        const body = { definition: draft, enabled };
-        const failure = controller.save(ctx, 'demo', body);
-        await expect(failure).rejects.toBeInstanceOf(BadRequestException);
-        await expect(failure).rejects.toThrow('enabled must be true or false');
         expect(resolve).not.toHaveBeenCalled();
         expect(save).not.toHaveBeenCalled();
       },
@@ -117,7 +109,7 @@ describe('WorkflowController', () => {
       await expect(controller.save(ctx, 'demo', {})).rejects.toThrow(
         'A workflow must be an object',
       );
-      expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', undefined, undefined, undefined);
+      expect(save).toHaveBeenCalledWith('agent-1', 'tenant-1', undefined, undefined);
     });
 
     it('saves nothing for a key the tenant does not have', async () => {
@@ -129,12 +121,26 @@ describe('WorkflowController', () => {
     });
   });
 
+  describe('DELETE workflow', () => {
+    it('resets the workflow of the key, and answers the one worked out from its routing', async () => {
+      expect(await controller.reset(ctx, 'demo')).toBe(workedOut);
+      expect(resolve).toHaveBeenCalledWith('tenant-1', 'demo');
+      expect(reset).toHaveBeenCalledWith('agent-1', 'tenant-1');
+    });
+
+    it('resets nothing for a key the tenant does not have', async () => {
+      resolve.mockRejectedValue(new NotFoundException('Key "other" not found'));
+      await expect(controller.reset(ctx, 'other')).rejects.toThrow(NotFoundException);
+      expect(reset).not.toHaveBeenCalled();
+    });
+  });
+
   describe('POST workflow/test', () => {
     it('runs the draft sent with the test, once it is prepared for this key', async () => {
       const body = { definition: draft, message: '  mail jane@acme.com \n' };
       expect(await test(body)).toBe(testResult);
       expect(prepare).toHaveBeenCalledWith('agent-1', 'tenant-1', draft);
-      expect(getStored).not.toHaveBeenCalled();
+      expect(getState).not.toHaveBeenCalled();
       expect(runTest).toHaveBeenCalledWith(
         prepared,
         { agentId: 'agent-1', tenantId: 'tenant-1', tags: {} },
@@ -170,17 +176,26 @@ describe('WorkflowController', () => {
       'runs the saved workflow when the draft is %s',
       async (definition) => {
         await test({ definition, message: 'hi' });
-        expect(getStored).toHaveBeenCalledWith('agent-1', 'tenant-1');
+        expect(getState).toHaveBeenCalledWith('agent-1', 'tenant-1');
         expect(prepare).not.toHaveBeenCalled();
         expect(runTest.mock.calls[0][0]).toBe(stored);
       },
     );
 
-    it('refuses a test without a draft on a key that never saved a workflow', async () => {
-      getStored.mockResolvedValue(null);
+    it('runs the workflow worked out from the routing of a key that never saved one', async () => {
+      const definition = { ...createDefaultWorkflow(), start: 'worked-out' };
+      getState.mockResolvedValue({ ...workedOut, definition });
+      await test({ message: 'hi' });
+      expect(runTest.mock.calls[0][0]).toBe(definition);
+    });
+
+    // Good test: the proxy stops every request of a key whose saved steps cannot be read.
+    // A test must say so, not run the default workflow the state carries in their place.
+    it('refuses a test without a draft on a key whose saved workflow cannot be read', async () => {
+      getState.mockResolvedValue({ ...state, problem: 'Its saved steps can no longer be read.' });
       const failure = test({ message: 'hi' });
       await expect(failure).rejects.toBeInstanceOf(BadRequestException);
-      await expect(failure).rejects.toThrow('Save the workflow, or send one with the test');
+      await expect(failure).rejects.toThrow('Its saved steps can no longer be read.');
       expect(runTest).not.toHaveBeenCalled();
     });
 
@@ -247,49 +262,6 @@ describe('WorkflowController', () => {
       await expect(failure).rejects.toThrow('A test message holds at most 8000 characters');
       expect(runTest).toHaveBeenCalledTimes(1);
       expect(resolve).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('GET workflow/runs', () => {
-    it.each([
-      ['no limit', undefined, undefined],
-      ['a limit', '5', 5],
-    ])('lists the runs of the key with %s', async (_, limit, expected) => {
-      list.mockResolvedValue([{ id: 'run-1' }]);
-      expect(await controller.runs(ctx, 'demo', limit)).toEqual([{ id: 'run-1' }]);
-      expect(resolve).toHaveBeenCalledWith('tenant-1', 'demo');
-      expect(list).toHaveBeenCalledWith('agent-1', expected);
-    });
-
-    it('leaves a limit that is not a number to the service, which uses its default', async () => {
-      await controller.runs(ctx, 'demo', 'many');
-      expect(list.mock.calls[0][1]).toBeNaN();
-    });
-
-    it('lists nothing for a key the tenant does not have', async () => {
-      resolve.mockRejectedValue(new NotFoundException('Key "other" not found'));
-      await expect(controller.runs(ctx, 'other')).rejects.toThrow(NotFoundException);
-      expect(list).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('GET workflow-runs/by-request', () => {
-    it('reads the run of a request inside the tenant of the caller', async () => {
-      const run = { id: 'run-1', request_id: 'req-1' };
-      findByRequest.mockResolvedValue(run);
-      expect(await controller.runOfRequest(ctx, 'req-1')).toEqual({ run });
-      expect(findByRequest).toHaveBeenCalledWith('tenant-1', 'req-1');
-    });
-
-    it('answers no run when no workflow ran for the request', async () => {
-      findByRequest.mockResolvedValue(null);
-      expect(await controller.runOfRequest(ctx, 'req-2')).toEqual({ run: null });
-    });
-
-    it('answers no run, without a query, for an account that has no tenant yet', async () => {
-      const noTenant = { tenantId: null, userId: 'user-1' };
-      expect(await controller.runOfRequest(noTenant, 'req-1')).toEqual({ run: null });
-      expect(findByRequest).not.toHaveBeenCalled();
     });
   });
 });

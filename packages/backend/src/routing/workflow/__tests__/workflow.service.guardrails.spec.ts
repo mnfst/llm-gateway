@@ -7,8 +7,8 @@ import {
 } from 'manifest-shared';
 import type { Repository } from 'typeorm';
 import type { AgentWorkflow } from '../../../entities/agent-workflow.entity';
+import type { HeaderTier } from '../../../entities/header-tier.entity';
 import type { GuardrailsService } from '../../../guardrails/guardrails.service';
-import type { ModelDiscoveryService } from '../../../model-discovery/model-discovery.service';
 import type { RoutingCacheService } from '../../routing-core/routing-cache.service';
 import { WorkflowService } from '../workflow.service';
 
@@ -29,11 +29,10 @@ const ref = {
 
 describe('WorkflowService.prepare with connected guardrails', () => {
   const list = jest.fn();
-  const getModelsForAgent = jest.fn();
   const service = new WorkflowService(
     {} as Repository<AgentWorkflow>,
+    {} as Repository<HeaderTier>,
     { addInvalidationListener: jest.fn() } as unknown as RoutingCacheService,
-    { getModelsForAgent } as unknown as ModelDiscoveryService,
     { list } as unknown as GuardrailsService,
   );
   const prepare = (raw: unknown) => service.prepare('agent-1', 'tenant-1', raw);
@@ -57,7 +56,6 @@ describe('WorkflowService.prepare with connected guardrails', () => {
       label: 'Mask personal data',
       guardrail: { ...ref, provider: 'presidio' },
     });
-    expect(getModelsForAgent).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -78,12 +76,12 @@ describe('WorkflowService.getState with connected guardrails', () => {
   const findOne = jest.fn();
   const service = new WorkflowService(
     { findOne } as unknown as Repository<AgentWorkflow>,
+    {} as Repository<HeaderTier>,
     { addInvalidationListener: jest.fn() } as unknown as RoutingCacheService,
-    {} as ModelDiscoveryService,
     { list } as unknown as GuardrailsService,
   );
   const stored = (definition: WorkflowDefinition) =>
-    findOne.mockResolvedValue({ enabled: true, definition, updated_at: '2026-12-30 10:00:00' });
+    findOne.mockResolvedValue({ definition, updated_at: '2026-12-30 10:00:00' });
 
   const gone = (issue: { message: string }) => issue.message.includes('no longer connected');
 

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -32,7 +33,6 @@ import { WorkflowRunService } from './workflow-run.service';
  */
 interface SaveWorkflowBody {
   definition?: unknown;
-  enabled?: boolean;
   /** The `updated_at` the caller loaded; null when it saw no saved workflow. */
   updated_at?: string | null;
 }
@@ -56,7 +56,7 @@ function textEntries(value: unknown): Record<string, string> {
   return Object.fromEntries(entries);
 }
 
-/** Request workflow of a key: the canvas the dashboard edits. */
+/** Request workflow of a key: the canvas of its Routing tab. */
 @Controller('api/v1')
 export class WorkflowController {
   constructor(
@@ -82,15 +82,22 @@ export class WorkflowController {
     @Param('agentName') agentName: string,
     @Body() body: unknown,
   ): Promise<WorkflowState> {
-    const { definition, enabled, updated_at: loadedAt } = jsonObject<SaveWorkflowBody>(body);
-    if (enabled !== undefined && typeof enabled !== 'boolean') {
-      throw new BadRequestException('enabled must be true or false');
-    }
+    const { definition, updated_at: loadedAt } = jsonObject<SaveWorkflowBody>(body);
     if (loadedAt !== undefined && loadedAt !== null && typeof loadedAt !== 'string') {
       throw new BadRequestException('updated_at must be the date the workflow was loaded with');
     }
     const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName);
-    return this.workflowService.save(agent.id, agent.tenant_id, definition, enabled, loadedAt);
+    return this.workflowService.save(agent.id, agent.tenant_id, definition, loadedAt);
+  }
+
+  /** Deletes the saved workflow: the key is served by its routing again. */
+  @Delete('routing/:agentName/workflow')
+  async reset(
+    @TenantCtx() ctx: TenantContext,
+    @Param('agentName') agentName: string,
+  ): Promise<WorkflowState> {
+    const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName);
+    return this.workflowService.reset(agent.id, agent.tenant_id);
   }
 
   /**
@@ -144,13 +151,17 @@ export class WorkflowController {
     return { run: await this.runService.findByRequest(ctx.tenantId, requestId) };
   }
 
-  /** A draft sent with the test, else the stored workflow. */
+  /**
+   * A draft sent with the test, else what the key has: its saved workflow, or
+   * the one worked out from its routing when it never saved one.
+   */
   private async testDefinition(agent: Agent, draft: unknown): Promise<WorkflowDefinition> {
     if (draft !== undefined && draft !== null) {
       return this.workflowService.prepare(agent.id, agent.tenant_id, draft);
     }
-    const stored = await this.workflowService.getStored(agent.id, agent.tenant_id);
-    if (!stored) throw new BadRequestException('Save the workflow, or send one with the test');
-    return stored;
+    const state = await this.workflowService.getState(agent.id, agent.tenant_id);
+    // An unreadable saved workflow stops every request: a test must not run the default instead.
+    if (state.problem) throw new BadRequestException(state.problem);
+    return state.definition;
   }
 }

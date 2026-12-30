@@ -29,7 +29,7 @@ describe('WorkflowService.getActive', () => {
       const read = heldRead();
       const requests = [1, 2, 3].map(() => m.service.getActive('agent-1'));
       const other = m.service.getActive('agent-2');
-      read.answer(rowOf({ enabled: true }));
+      read.answer(rowOf({}));
 
       const answers = await Promise.all(requests);
       expect(answers[0]).toEqual({ definition: masking() });
@@ -42,15 +42,15 @@ describe('WorkflowService.getActive', () => {
       expect(m.findOne).toHaveBeenCalledTimes(2);
     });
 
-    it('does not cache what a read found before the workflow was saved', async () => {
+    it('does not cache what a read found before the workflow was reset', async () => {
       const stale = heldRead();
       const early = m.service.getActive('agent-1');
-      // The key is saved, switched off, while the read is on its way.
+      // The workflow of the key is reset while the read is on its way.
       m.dropCached('agent-1');
-      m.findOne.mockResolvedValue(rowOf({ enabled: false }));
+      m.findOne.mockResolvedValue(null);
       // A request that arrives after the save reads the row itself.
       const late = m.service.getActive('agent-1');
-      stale.answer(rowOf({ enabled: true }));
+      stale.answer(rowOf({}));
 
       expect(await early).toEqual({ definition: masking() });
       expect(await late).toBeNull();
@@ -64,7 +64,7 @@ describe('WorkflowService.getActive', () => {
       const stale = heldRead();
       const early = m.service.getActive('agent-1');
       m.dropCached('agent-1');
-      stale.answer(rowOf({ enabled: true }));
+      stale.answer(rowOf({}));
       await early;
 
       m.findOne.mockResolvedValue(null);
@@ -80,7 +80,7 @@ describe('WorkflowService.getActive', () => {
       for (const request of requests) await expect(request).rejects.toThrow('connection lost');
       expect(m.findOne).toHaveBeenCalledTimes(1);
 
-      m.findOne.mockResolvedValue(rowOf({ enabled: true }));
+      m.findOne.mockResolvedValue(rowOf({}));
       expect(await m.service.getActive('agent-1')).toEqual({
         definition: masking(),
       });
@@ -98,7 +98,7 @@ describe('WorkflowService.getActive', () => {
 
       // The later read is still the one requests share.
       const joined = m.service.getActive('agent-1');
-      fresh.answer(rowOf({ enabled: true }));
+      fresh.answer(rowOf({}));
       expect(await late).toEqual({ definition: masking() });
       expect(await joined).toBe(await late);
       expect(m.findOne).toHaveBeenCalledTimes(2);

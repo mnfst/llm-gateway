@@ -12,7 +12,7 @@ import {
   attemptRows,
   owner,
   runResults,
-  settledRequests,
+  withheldRequests,
   streamedText,
   waitFor,
 } from './workflow-helpers';
@@ -62,7 +62,7 @@ describe('An answer held for a person', () => {
     expect(judged.provider).toHaveLength(1);
 
     // The request failed for the caller; the provider did its work.
-    const [row] = await settledRequests(ds, 1);
+    const [row] = await withheldRequests(ds, 1);
     expect(row).toMatchObject({ status: 'failed', error_code: 'M205', error_message: HELD });
     expect(await attemptRows(ds, 1)).toEqual([
       { status: 'success', provider: 'openai', error_code: null },
@@ -161,7 +161,7 @@ describe('An answer held for a person', () => {
     // and `GET /v1/reviews/:id` says whether the answer was held.
     expect(res.headers['x-manifest-workflow-outcome']).toBeUndefined();
     expect(res.headers['x-manifest-workflow-blocked-by']).toBeUndefined();
-    const [row] = await settledRequests(ds, 1);
+    const [row] = await withheldRequests(ds, 1);
     expect(row).toMatchObject({ status: 'failed', error_code: 'M205', error_message: HELD });
 
     expect((await asCaller(id).expect(200)).body.events).toBeUndefined();

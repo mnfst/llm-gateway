@@ -132,14 +132,18 @@ describe('Testing a workflow on a message', () => {
     expect((await owner(app, 'get', ROUTE).expect(200)).body).toEqual(before);
   });
 
-  it('asks for a message, and for a workflow when the key has none saved', async () => {
+  it('asks for a message', async () => {
     const empty = await owner(app, 'post', `${ROUTE}/test`).send({ message: '  ' }).expect(400);
     expect(empty.body.message).toBe('Enter a message to test the workflow with');
+  });
 
+  it('tests the workflow worked out from the routing when the key has none saved', async () => {
     const none = await owner(app, 'post', '/api/v1/routing/other-key/workflow/test', OTHER_USER)
       .send({ message: 'Hello' })
-      .expect(400);
-    expect(none.body.message).toBe('Save the workflow, or send one with the test');
+      .expect(200);
+
+    // Such a key goes straight to its default route.
+    expect(none.body).toMatchObject({ outcome: 'model', inferenceNodeId: 'model', tier: null });
   });
 
   it('does not test the workflow of another account', async () => {

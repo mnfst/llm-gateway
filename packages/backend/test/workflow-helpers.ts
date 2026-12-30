@@ -128,15 +128,18 @@ export function streamedText(raw: string): string {
     .join('');
 }
 
+/** Saves the workflow of a key: from then on it runs on every request of the key. */
 export async function saveWorkflow(
   app: INestApplication,
   definition: WorkflowDefinition,
-  enabled = true,
   agentName = AGENT_NAME,
 ): Promise<void> {
-  await owner(app, 'put', `/api/v1/routing/${agentName}/workflow`)
-    .send({ definition, enabled })
-    .expect(200);
+  await owner(app, 'put', `/api/v1/routing/${agentName}/workflow`).send({ definition }).expect(200);
+}
+
+/** Deletes the saved workflow of a key: it is served by its routing again. */
+export async function deleteWorkflow(app: INestApplication, agentName = AGENT_NAME): Promise<void> {
+  await owner(app, 'delete', `/api/v1/routing/${agentName}/workflow`).expect(200);
 }
 
 export const workflow = (...nodes: WorkflowNode[]): WorkflowDefinition => ({
@@ -150,12 +153,17 @@ export const start = (next: string | null): WorkflowNode => ({
   label: 'Request',
   outputs: { next },
 });
-export const model = (next: string | null = null): WorkflowNode => ({
-  id: 'model',
+/** A Model step: the default route of the key, or the custom tier `tier`. */
+export const model = (
+  next: string | null = null,
+  id = 'model',
+  tier: string | null = null,
+): WorkflowNode => ({
+  id,
   type: 'inference',
-  label: 'Model',
-  source: 'routing',
-  route: null,
+  label: id === 'model' ? 'Model' : id,
+  source: tier ? 'tier' : 'routing',
+  tier,
   metadata: {},
   outputs: { next },
 });
@@ -230,6 +238,18 @@ export function settledRequests(ds: DataSource, count: number): Promise<RequestR
   return waitFor(
     () => requestRows(ds),
     (rows) => rows.length >= count && rows.every((row) => row.status !== 'pending'),
+  );
+}
+
+/**
+ * The Requests whose answer a step stopped or held back. Such a Request is
+ * written twice: as the success its Attempt is, then as failed with what the
+ * caller got. Reading between the two would find it a success.
+ */
+export function withheldRequests(ds: DataSource, count: number): Promise<RequestRow[]> {
+  return waitFor(
+    () => requestRows(ds),
+    (rows) => rows.length >= count && rows.every((row) => row.status === 'failed'),
   );
 }
 

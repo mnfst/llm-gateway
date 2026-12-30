@@ -39,7 +39,11 @@ function makeDeps() {
     resolveAgent: {
       resolve: jest.fn().mockResolvedValue({ id: 'agent-1', tenant_id: 'tenant-1' }),
     },
-    workflow: { getState: jest.fn().mockResolvedValue({}), save: jest.fn().mockResolvedValue({}) },
+    workflow: {
+      getState: jest.fn().mockResolvedValue({}),
+      save: jest.fn().mockResolvedValue({}),
+      reset: jest.fn().mockResolvedValue({}),
+    },
     workflowRuns: { list: jest.fn().mockResolvedValue([]) },
     workflowReviews: { list: jest.fn().mockResolvedValue({ reviews: [], pending: 0 }) },
     workflowRuntime: { test: jest.fn().mockResolvedValue({}) },
@@ -123,9 +127,10 @@ describe('MCP tools refuse unknown arguments', () => {
     [
       READ_WRITE,
       'manifest_workflow_update',
-      { agent: 'demo', enabled: true, enable: true },
-      'enable',
+      { agent: 'demo', definition: {}, enabled: true },
+      'enabled',
     ],
+    [READ_WRITE, 'manifest_workflow_reset', { agent: 'demo', yes: true }, 'yes'],
     [READ_WRITE, 'manifest_workflow_test', { agent: 'demo', message: 'hi', text: 'hi' }, 'text'],
     [READ_WRITE, 'manifest_guardrail_list', { type: 'decision' }, 'type'],
     [READ_WRITE, 'manifest_guardrail_catalog', { category: 'decision' }, 'category'],
@@ -176,7 +181,8 @@ describe('MCP tools refuse unknown arguments', () => {
 
   it.each([
     ['manifest_workflow_update', { agent: 'demo', definition: 'not an object' }],
-    ['manifest_workflow_update', { agent: 'demo', enabled: 'yes' }],
+    ['manifest_workflow_update', { agent: 'demo' }],
+    ['manifest_workflow_reset', {}],
     ['manifest_workflow_test', { agent: 'demo', message: 'x'.repeat(8001) }],
     ['manifest_workflow_runs', { agent: 'demo', limit: 51 }],
     ['manifest_workflow_review_list', { status: 'held' }],
@@ -190,6 +196,7 @@ describe('MCP tools refuse unknown arguments', () => {
     const res = await mcp.callTool(tool, args);
     expect(res.error).toBe(true);
     expect(deps.workflow.save).not.toHaveBeenCalled();
+    expect(deps.workflow.reset).not.toHaveBeenCalled();
     expect(deps.workflowRuntime.test).not.toHaveBeenCalled();
     expect(deps.workflowReviews.list).not.toHaveBeenCalled();
     expect(deps.guardrails.create).not.toHaveBeenCalled();
@@ -205,11 +212,13 @@ describe('MCP tools refuse unknown arguments', () => {
     const saved = await mcp.callTool('manifest_workflow_update', {
       agent: 'demo',
       definition,
-      enabled: false,
       updated_at: null,
     });
     expect(saved.error).toBe(false);
-    expect(deps.workflow.save).toHaveBeenCalledWith('agent-1', 'tenant-1', definition, false, null);
+    expect(deps.workflow.save).toHaveBeenCalledWith('agent-1', 'tenant-1', definition, null);
+    const reset = await mcp.callTool('manifest_workflow_reset', { agent: 'demo' });
+    expect(reset.error).toBe(false);
+    expect(deps.workflow.reset).toHaveBeenCalledWith('agent-1', 'tenant-1');
     const connected = await mcp.callTool('manifest_guardrail_connect', {
       service: 'presidio',
       name: 'PII',

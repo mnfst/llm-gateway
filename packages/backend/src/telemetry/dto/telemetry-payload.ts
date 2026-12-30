@@ -144,17 +144,17 @@ export interface TelemetryDepthFields {
 export interface TelemetryWorkflowFields {
   /** Keys with a saved workflow (live keys, the Playground left out). */
   workflows_saved: number;
-  /** Of those, switched on. */
+  /** The same number: a saved workflow runs. Kept for the receiver. */
   workflows_enabled: number;
-  /** Switched-on workflows that have each trait (`WORKFLOW_TRAITS`). */
+  /** Saved workflows that have each trait (`WORKFLOW_TRAITS`). */
   workflows_by_trait: Record<string, number>;
-  /** Switched-on workflows with a step that calls each service. */
+  /** Saved workflows with a step that calls each service. */
   workflows_by_service: Record<string, number>;
-  /** Switched-on workflows that ask each decision model. */
+  /** Saved workflows that ask each decision model. */
   workflows_by_decision_model: Record<string, number>;
   /** Connected guardrails and decision models, by service. */
   guardrail_connections_by_service: Record<string, number>;
-  /** Requests of the window from keys whose workflow is on. */
+  /** Requests of the window from keys that have a saved workflow. */
   workflow_requests_24h: number;
   /** Runs of the window: all of them, runs are kept 30 days. */
   workflow_runs_24h: number;

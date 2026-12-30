@@ -1,7 +1,7 @@
 /**
  * A key's workflow on real requests: a step that stops a request before the
  * model, the branch that lets it through, a key without a workflow, and a
- * workflow that is switched on but can no longer run.
+ * saved workflow that can no longer run.
  */
 import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -17,6 +17,7 @@ import {
   caller,
   clearTraffic,
   closeApp,
+  deleteWorkflow,
   forgetRouting,
   model,
   owner,
@@ -35,7 +36,7 @@ const TAG_MESSAGE = 'Keys of the sandbox cannot call a model.';
 const METADATA_MESSAGE = 'This plan does not include the assistant.';
 const M206 =
   "[🦚 Manifest M206] This key's workflow could not run, so the request was stopped. " +
-  'Open the Workflow tab of the key to see why. See https://manifest.build/docs/errors/M206/';
+  'Open the Routing tab of the key to see why. See https://manifest.build/docs/errors/M206/';
 /** The row a refusal of Manifest leaves in `agent_messages`: no provider was called. */
 const refusalRow = (code: string) => [{ status: 'failed', provider: null, error_code: code }];
 
@@ -55,11 +56,8 @@ const condition = (
   id,
   type: 'condition',
   label: id,
-  source,
-  key,
-  operator: 'equals',
-  value,
-  outputs: { true: whenTrue, false: whenFalse },
+  rules: [{ id: 'yes', label: '', source, key, operator: 'equals', value }],
+  outputs: { yes: whenTrue, else: whenFalse },
 });
 
 /** The tag of the key first (the caller cannot change it), then what the caller says of itself. */
@@ -110,8 +108,12 @@ describe('A key without a workflow', () => {
     expect(await runResults(ds)).toEqual([]);
   });
 
-  it('is served as before when its workflow is saved but switched off', async () => {
-    await saveWorkflow(app, workflow(start('stop'), block('stop', 'No.')), false);
+  it('is served as before once its saved workflow is deleted', async () => {
+    await saveWorkflow(app, workflow(start('stop'), block('stop', 'No.')));
+    const stopped = await caller(app, says('hello')).expect(200);
+    expect(stopped.body.choices[0].message.content).toBe('No.');
+    await clearTraffic(ds);
+    await deleteWorkflow(app);
 
     const res = await caller(app, says('hello')).expect(200);
 
@@ -136,9 +138,7 @@ describe('A step that stops the request before the model', () => {
 
     expect(res.body.object).toBe('chat.completion');
     expect(res.body.choices[0].message).toEqual({ role: 'assistant', content: METADATA_MESSAGE });
-    expect(res.headers['x-manifest-workflow-path']).toBe(
-      'start>by-tag:false>by-plan:true>stop-plan',
-    );
+    expect(res.headers['x-manifest-workflow-path']).toBe('start>by-tag:else>by-plan:yes>stop-plan');
     expect(res.headers['x-manifest-workflow-blocked-by']).toBe('stop-plan');
     expect(res.headers['x-manifest-workflow-outcome']).toBeUndefined();
     expect(provider.calls).toHaveLength(0);
@@ -161,8 +161,8 @@ describe('A step that stops the request before the model', () => {
     });
     expect(run.result.steps.map((step) => `${step.nodeId}:${step.output}`)).toEqual([
       'start:next',
-      'by-tag:false',
-      'by-plan:true',
+      'by-tag:else',
+      'by-plan:yes',
       'stop-plan:null',
     ]);
   });
@@ -194,7 +194,7 @@ describe('A step that stops the request before the model', () => {
       role: 'assistant',
       content: [{ type: 'text', text: TAG_MESSAGE }],
     });
-    expect(res.headers['x-manifest-workflow-path']).toBe('start>by-tag:true>stop-tag');
+    expect(res.headers['x-manifest-workflow-path']).toBe('start>by-tag:yes>stop-tag');
     expect(res.headers['x-manifest-workflow-blocked-by']).toBe('stop-tag');
     expect(provider.calls).toHaveLength(0);
     const [row] = await settledRequests(ds, 1);
@@ -208,7 +208,7 @@ describe('A step that stops the request before the model', () => {
       headers: { 'x-manifest-metadata-env': 'sandbox', env: 'sandbox' },
     }).expect(200);
 
-    expect(res.headers['x-manifest-workflow-path']).toBe('start>by-tag:false>by-plan:false>model');
+    expect(res.headers['x-manifest-workflow-path']).toBe('start>by-tag:else>by-plan:else>model');
     expect(provider.calls).toHaveLength(1);
   });
 
@@ -216,7 +216,7 @@ describe('A step that stops the request before the model', () => {
     const res = await caller(app, says('hello', { metadata: { plan: 'pro' } })).expect(200);
 
     expect(res.body.choices[0].message.content).toBe('ok');
-    expect(res.headers['x-manifest-workflow-path']).toBe('start>by-tag:false>by-plan:false>model');
+    expect(res.headers['x-manifest-workflow-path']).toBe('start>by-tag:else>by-plan:else>model');
     expect(res.headers['x-manifest-workflow-blocked-by']).toBeUndefined();
     expect(provider.calls).toHaveLength(1);
     const [row] = await settledRequests(ds, 1);
@@ -229,8 +229,8 @@ describe('A step that stops the request before the model', () => {
   });
 });
 
-describe('A workflow that is switched on but cannot run', () => {
-  /** What another version, or a hand in the database, could leave in the row of a workflow that is on. */
+describe('A saved workflow that cannot run', () => {
+  /** What another version, or a hand in the database, could leave in the row of a workflow. */
   async function corrupt(definition: unknown): Promise<void> {
     await saveWorkflow(app, workflow(start('model'), model()));
     await ds.query(`UPDATE agent_workflows SET definition = $1::jsonb WHERE agent_id = $2`, [

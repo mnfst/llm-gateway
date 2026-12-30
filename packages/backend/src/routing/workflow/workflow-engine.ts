@@ -1,10 +1,12 @@
 import {
+  WORKFLOW_CONDITION_ELSE,
   WORKFLOW_DECISION_UNSURE,
   createMaskVault,
-  evaluateWorkflowCondition,
   findWorkflowNode,
+  matchWorkflowCondition,
   type MaskVault,
   type WorkflowConditionNode,
+  type WorkflowConditionSource,
   type WorkflowDefinition,
   type WorkflowInferenceNode,
   type WorkflowNode,
@@ -35,23 +37,35 @@ export interface WorkflowWalk {
   answerSteps?: Map<string, WorkflowTraceStep>;
 }
 
-const CONDITION_VALUES: Record<
-  WorkflowConditionNode['source'],
-  (input: WorkflowInput) => Record<string, string>
-> = {
-  metadata: (input) => input.metadata,
-  header: (input) => input.headers,
-  tag: (input) => input.tags,
-};
+/** What a rule compares: the metadata and headers the caller sent, or a tag of the key. */
+function conditionValues(
+  source: WorkflowConditionSource,
+  input: WorkflowInput,
+): Record<string, string> {
+  switch (source) {
+    case 'metadata':
+      return input.metadata;
+    case 'header':
+      return input.headers;
+    case 'tag':
+      return input.tags;
+  }
+}
 
+/** The rules of an If step are checked in order: the first that holds gives the branch. */
 function runCondition(node: WorkflowConditionNode, input: WorkflowInput): StepOutcome {
-  const values = CONDITION_VALUES[node.source](input);
-  // Own entries only: a key named `constructor` must not find the one every object has.
-  const actual = Object.hasOwn(values, node.key) ? values[node.key] : undefined;
-  const matched = evaluateWorkflowCondition(node, actual);
+  const rule = matchWorkflowCondition(node, (source, key) => {
+    const values = conditionValues(source, input);
+    // Own entries only: a key named `constructor` must not find the one every object has.
+    return Object.hasOwn(values, key) ? values[key] : undefined;
+  });
+  if (!rule) {
+    const detail = { matched: false, branch: WORKFLOW_CONDITION_ELSE };
+    return { output: WORKFLOW_CONDITION_ELSE, detail };
+  }
   return {
-    output: matched ? 'true' : 'false',
-    detail: { source: node.source, key: node.key, matched },
+    output: rule.id,
+    detail: { matched: true, branch: rule.id, source: rule.source, key: rule.key },
   };
 }
 
@@ -100,7 +114,7 @@ function emptyResult(): WorkflowRunResult {
     steps: [],
     outcome: 'error',
     inferenceNodeId: null,
-    route: null,
+    tier: null,
     blocked: null,
     metadata: {},
     masked: 0,
@@ -147,17 +161,14 @@ class Walk {
   async step(node: WorkflowNode): Promise<WorkflowWalk | WorkflowNode> {
     const startedAt = Date.now();
     if (node.type === 'inference') {
-      const route = node.source === 'model' ? node.route : null;
-      const detail = {
-        source: node.source,
-        provider: route?.provider ?? null,
-        model: route?.model ?? null,
-      };
+      // The route itself (model, fallbacks, parameters) is stored with the key's routing.
+      const tier = node.source === 'tier' ? node.tier : null;
+      const detail = { source: node.source, tier };
       this.result.steps.push(traceStep(node, 'request', { output: 'next', detail }, startedAt));
       this.after = stepsAfter(this.definition, node);
       this.userText = answerContext(this.input);
       const metadata = { ...node.metadata };
-      return this.finish({ outcome: 'model', inferenceNodeId: node.id, route, metadata });
+      return this.finish({ outcome: 'model', inferenceNodeId: node.id, tier, metadata });
     }
     if (node.type === 'restore') {
       return this.finish({ error: `"${node.label || node.id}" can only run after a model.` });
@@ -189,8 +200,8 @@ class Walk {
 }
 
 /**
- * The walk of a workflow that is switched on but cannot run (its saved steps
- * are unreadable or incomplete). The request stops there: a key whose owner
+ * The walk of a saved workflow that cannot run (its steps are unreadable or
+ * incomplete). The request stops there: a key whose owner
  * asked for a guardrail must not be served without it.
  */
 export function failedWorkflow(error: string): WorkflowWalk {

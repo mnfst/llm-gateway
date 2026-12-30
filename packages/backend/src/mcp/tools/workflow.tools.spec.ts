@@ -11,13 +11,8 @@ const TENANT = 'tenant-1';
 const AGENT = { id: 'agent-1', tenant_id: TENANT, name: 'demo', tags: { team: 'growth' } };
 const DEFINITION = createDefaultWorkflow();
 const SAVED_AT = '2026-12-30T10:00:00.000Z';
-const STATE = {
-  enabled: false,
-  saved: true,
-  definition: DEFINITION,
-  issues: [],
-  updated_at: SAVED_AT,
-};
+const STATE = { saved: true, definition: DEFINITION, issues: [], updated_at: SAVED_AT };
+const WORKED_OUT = { saved: false, definition: DEFINITION, issues: [], updated_at: null };
 const RUN = { id: 'run-1', created_at: SAVED_AT, request_id: 'req-1', result: { steps: [] } };
 const TEST_RESULT = { outcome: 'model', steps: [], preview: { sent: 'hello', restored: null } };
 
@@ -33,9 +28,9 @@ function makeDeps() {
     resolveAgent: { resolve: jest.fn().mockResolvedValue(AGENT) },
     workflow: {
       getState: jest.fn().mockResolvedValue(STATE),
-      save: jest.fn().mockResolvedValue({ ...STATE, enabled: true }),
+      save: jest.fn().mockResolvedValue(STATE),
+      reset: jest.fn().mockResolvedValue(WORKED_OUT),
       prepare: jest.fn().mockImplementation(async (_a, _t, draft) => draft),
-      getStored: jest.fn().mockResolvedValue(DEFINITION),
     },
     workflowRuns: {
       list: jest.fn().mockResolvedValue([RUN]),
@@ -77,6 +72,7 @@ describe('workflow tools', () => {
       'manifest_workflow_get',
       'manifest_workflow_runs',
       'manifest_workflow_update',
+      'manifest_workflow_reset',
       'manifest_workflow_test',
     ]);
   });
@@ -85,6 +81,26 @@ describe('workflow tools', () => {
     const { configs } = register(makeDeps());
     expect(configs.get('manifest_workflow_test')!.description).toContain('called for real');
     expect(configs.get('manifest_workflow_runs')!.description).toContain('kept 30 days');
+  });
+
+  it('describes the steps an AI client writes: the rules of an If, the route of a Model', () => {
+    const { configs } = register(makeDeps());
+    const get = configs.get('manifest_workflow_get')!.description;
+    expect(get).toContain('source: metadata | header | tag');
+    expect(get).toContain('operator: equals | contains | exists');
+    expect(get).toContain('one branch per rule id, then "else"');
+    expect(get).toContain('source "routing"');
+    expect(get).toContain('source "tier" with tier, the id of one of the custom tiers');
+    expect(get).toContain('manifest_routing_custom_create');
+    const update = configs.get('manifest_workflow_update')!;
+    const shape = (update as unknown as { inputSchema: { shape: Record<string, unknown> } })
+      .inputSchema.shape;
+    expect(Object.keys(shape)).toEqual(['agent', 'definition', 'updated_at']);
+    for (const config of configs.values()) {
+      expect(config.description).not.toMatch(/switch(ed)? (it |the workflow )?on|Workflow tab/);
+      expect(config.description).not.toContain('enabled');
+    }
+    expect(update.description).toContain('There is no switch');
   });
 
   describe('manifest_workflow_get', () => {
@@ -144,38 +160,26 @@ describe('workflow tools', () => {
   });
 
   describe('manifest_workflow_update', () => {
-    it('saves a definition with the switch and the date it was loaded with', async () => {
+    it('saves a definition with the date it was loaded with', async () => {
       const deps = makeDeps();
       const res = await register(deps).call('manifest_workflow_update', {
         agent: 'demo',
         definition: DEFINITION,
-        enabled: true,
         updated_at: SAVED_AT,
       });
-      expect(res.data).toMatchObject({ enabled: true, saved: true });
-      expect(deps.workflow.save).toHaveBeenCalledWith(
-        'agent-1',
-        TENANT,
-        DEFINITION,
-        true,
-        SAVED_AT,
-      );
+      expect(res.data).toEqual(STATE);
+      expect(deps.resolveAgent.resolve).toHaveBeenCalledWith(TENANT, 'demo');
+      expect(deps.workflow.save).toHaveBeenCalledWith('agent-1', TENANT, DEFINITION, SAVED_AT);
       expect(deps.workflow.getState).not.toHaveBeenCalled();
     });
 
-    it('saves a definition alone: the switch and the precondition are left out', async () => {
+    it('saves a definition alone: the precondition is left out and the last save wins', async () => {
       const deps = makeDeps();
       await register(deps).call('manifest_workflow_update', {
         agent: 'demo',
         definition: DEFINITION,
       });
-      expect(deps.workflow.save).toHaveBeenCalledWith(
-        'agent-1',
-        TENANT,
-        DEFINITION,
-        undefined,
-        undefined,
-      );
+      expect(deps.workflow.save).toHaveBeenCalledWith('agent-1', TENANT, DEFINITION, undefined);
     });
 
     it('passes a null updated_at through: the caller saw no saved workflow', async () => {
@@ -185,61 +189,18 @@ describe('workflow tools', () => {
         definition: DEFINITION,
         updated_at: null,
       });
-      expect(deps.workflow.save).toHaveBeenCalledWith(
-        'agent-1',
-        TENANT,
-        DEFINITION,
-        undefined,
-        null,
-      );
+      expect(deps.workflow.save).toHaveBeenCalledWith('agent-1', TENANT, DEFINITION, null);
     });
 
-    it('switches the saved workflow on, guarded by the date it was just read with', async () => {
+    it('answers what to fix when the definition has issues: nothing is saved', async () => {
       const deps = makeDeps();
-      await register(deps).call('manifest_workflow_update', { agent: 'demo', enabled: true });
-      expect(deps.workflow.getState).toHaveBeenCalledWith('agent-1', TENANT);
-      expect(deps.workflow.save).toHaveBeenCalledWith(
-        'agent-1',
-        TENANT,
-        DEFINITION,
-        true,
-        SAVED_AT,
-      );
-    });
-
-    it('switches with the date the caller loaded when it sends one', async () => {
-      const deps = makeDeps();
-      await register(deps).call('manifest_workflow_update', {
-        agent: 'demo',
-        enabled: false,
-        updated_at: '2026-12-01T00:00:00.000Z',
-      });
-      expect(deps.workflow.save).toHaveBeenCalledWith(
-        'agent-1',
-        TENANT,
-        DEFINITION,
-        false,
-        '2026-12-01T00:00:00.000Z',
-      );
-    });
-
-    it('refuses to switch a workflow whose saved steps cannot be read', async () => {
-      const deps = makeDeps();
-      deps.workflow.getState.mockResolvedValueOnce({ ...STATE, problem: 'unreadable' });
+      const message = 'Fix this before saving: Model: choose the custom tier (and 1 more).';
+      deps.workflow.save.mockRejectedValueOnce(new BadRequestException(message));
       const res = await register(deps).call('manifest_workflow_update', {
         agent: 'demo',
-        enabled: false,
+        definition: DEFINITION,
       });
-      expect(res.error).toBe(true);
-      expect(res.text).toContain('send a definition');
-      expect(deps.workflow.save).not.toHaveBeenCalled();
-    });
-
-    it('refuses a call with neither a definition nor the switch', async () => {
-      const deps = makeDeps();
-      const res = await register(deps).call('manifest_workflow_update', { agent: 'demo' });
-      expect(res.error).toBe(true);
-      expect(deps.resolveAgent.resolve).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ error: true, text: message });
     });
 
     it('answers the validation message of an invalid definition', async () => {
@@ -263,6 +224,31 @@ describe('workflow tools', () => {
         updated_at: SAVED_AT,
       });
       expect(res).toMatchObject({ error: true, text: 'This workflow was changed' });
+    });
+  });
+
+  describe('manifest_workflow_reset', () => {
+    it('removes the saved workflow of the key and answers the worked-out state', async () => {
+      const deps = makeDeps();
+      const res = await register(deps).call('manifest_workflow_reset', { agent: 'demo' });
+      expect(res.data).toEqual(WORKED_OUT);
+      expect(deps.resolveAgent.resolve).toHaveBeenCalledWith(TENANT, 'demo');
+      expect(deps.workflow.reset).toHaveBeenCalledWith('agent-1', TENANT);
+      expect(deps.workflow.save).not.toHaveBeenCalled();
+    });
+
+    it('answers an unknown key as an error, and deletes nothing', async () => {
+      const deps = makeDeps();
+      deps.resolveAgent.resolve.mockRejectedValueOnce(new Error('Agent "x" not found'));
+      const res = await register(deps).call('manifest_workflow_reset', { agent: 'x' });
+      expect(res).toMatchObject({ error: true, text: 'Agent "x" not found' });
+      expect(deps.workflow.reset).not.toHaveBeenCalled();
+    });
+
+    it('says what stays: the custom tiers and their routes', () => {
+      const config = register(makeDeps()).configs.get('manifest_workflow_reset')!;
+      expect(config.description).toContain('saved: false');
+      expect(config.description).toContain('custom tiers and their routes are kept');
     });
   });
 });

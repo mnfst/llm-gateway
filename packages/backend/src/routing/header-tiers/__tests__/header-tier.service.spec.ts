@@ -6,6 +6,7 @@ import { HeaderTier } from '../../../entities/header-tier.entity';
 import type { DiscoveredModel } from '../../../model-discovery/model-fetcher';
 import type { RoutingCacheService } from '../../routing-core/routing-cache.service';
 import type { ModelDiscoveryService } from '../../../model-discovery/model-discovery.service';
+import type { WorkflowTierService } from '../../workflow/workflow-tier.service';
 
 const route = (provider: string, authType: ModelRoute['authType'], model: string): ModelRoute => ({
   provider,
@@ -56,10 +57,18 @@ describe('HeaderTierService', () => {
     invalidateAgent: jest.Mock;
   };
   let discoveryService: jest.Mocked<Pick<ModelDiscoveryService, 'getModelsForAgent'>>;
+  /** The saved workflow of the key: it follows the tiers, in the transaction of their write. */
+  let workflowTiers: { apply: jest.Mock };
+  /** The table of the tiers as the transaction reaches it. */
+  let inTransaction: ReturnType<typeof makeRepo>;
   let svc: HeaderTierService;
 
   beforeEach(() => {
     repo = makeRepo();
+    inTransaction = makeRepo();
+    workflowTiers = {
+      apply: jest.fn((_agentId, _change, write) => write({ getRepository: () => inTransaction })),
+    };
     routingCache = {
       getHeaderTiers: jest.fn().mockReturnValue(null),
       setHeaderTiers: jest.fn(),
@@ -70,6 +79,7 @@ describe('HeaderTierService', () => {
       repo as unknown as Repository<HeaderTier>,
       routingCache as unknown as RoutingCacheService,
       discoveryService as unknown as ModelDiscoveryService,
+      workflowTiers as unknown as WorkflowTierService,
     );
   });
 
@@ -98,7 +108,8 @@ describe('HeaderTierService', () => {
     it('creates a header tier with sort_order 0 when no siblings exist', async () => {
       repo.find.mockResolvedValue([]);
       const result = await svc.create('agent-1', 'tenant-1', validInput());
-      expect(repo.insert).toHaveBeenCalledTimes(1);
+      expect(inTransaction.insert).toHaveBeenCalledTimes(1);
+      expect(result.enabled).toBe(true);
       expect(result.sort_order).toBe(0);
       expect(result.name).toBe('Premium');
       expect(result.header_key).toBe('x-tier');
@@ -133,6 +144,15 @@ describe('HeaderTierService', () => {
       await expect(
         svc.create('agent-1', 'tenant-1', validInput({ header_key: 'X-Bad_Key' })),
       ).rejects.toThrow(/lowercase letters/);
+    });
+
+    it('rejects a header key longer than a workflow branch can check', async () => {
+      await expect(
+        svc.create('agent-1', 'tenant-1', validInput({ header_key: 'x'.repeat(65) })),
+      ).rejects.toThrow(/Header key must be 64 characters or fewer/);
+      await expect(
+        svc.create('agent-1', 'tenant-1', validInput({ header_key: 'x'.repeat(64) })),
+      ).resolves.toBeDefined();
     });
 
     it('rejects empty header keys', async () => {
@@ -309,7 +329,7 @@ describe('HeaderTierService', () => {
       repo.findOne.mockResolvedValue(row);
       const result = await svc.setEnabled('agent-1', 'h1', true);
       expect(result.enabled).toBe(true);
-      expect(repo.save).toHaveBeenCalledWith(row);
+      expect(inTransaction.save).toHaveBeenCalledWith(row);
       expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-1');
     });
 
@@ -324,7 +344,7 @@ describe('HeaderTierService', () => {
       const row = { id: 'h1', agent_id: 'agent-1' } as HeaderTier;
       repo.findOne.mockResolvedValue(row);
       await svc.delete('agent-1', 'h1');
-      expect(repo.delete).toHaveBeenCalledWith({ id: 'h1' });
+      expect(inTransaction.delete).toHaveBeenCalledWith({ id: 'h1' });
       expect(routingCache.invalidateAgent).toHaveBeenCalledWith('agent-1');
     });
 

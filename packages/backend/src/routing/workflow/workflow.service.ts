@@ -1,79 +1,53 @@
 import { GuardrailsService } from '../../guardrails/guardrails.service';
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
   createDefaultWorkflow,
+  createTierWorkflow,
   parseWorkflowDefinition,
   workflowIssues,
+  workflowTierIds,
   type WorkflowDefinition,
   type WorkflowIssue,
   type WorkflowState,
 } from 'manifest-shared';
 import { AgentWorkflow } from '../../entities/agent-workflow.entity';
+import { HeaderTier } from '../../entities/header-tier.entity';
 import { TtlCache } from '../../common/utils/ttl-cache';
-import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
 import { RoutingCacheService } from '../routing-core/routing-cache.service';
 import { connectionIssues, withConnections, workflowUsesConnections } from './workflow-connections';
-import { canonicalizeWorkflowRoutes, workflowHasRoutes } from './workflow-routes';
+import { assertNotChanged, storedTimestampToIso, upsertWorkflow } from './workflow-store';
+import {
+  assertKnownTiers,
+  findTiers,
+  lockWorkflow,
+  syncTiers,
+  tierIssues,
+  tierRef,
+} from './workflow-tier-sync';
 
 const ACTIVE_CACHE_TTL_MS = 120_000;
 const ACTIVE_CACHE_MAX_AGENTS = 5_000;
 
-/**
- * Timestamps are stored as UTC wall-clock in `timestamp without time zone`
- * columns, and the pg driver reads them back as local time. Undo that shift so
- * the API always returns the real instant, whatever the server's timezone.
- */
-export function storedTimestampToIso(value: string | Date | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  if (value instanceof Date) {
-    return new Date(value.getTime() - value.getTimezoneOffset() * 60_000).toISOString();
-  }
-  const normalized = value.replace(' ', 'T');
-  const date = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(normalized) ? normalized : `${normalized}Z`);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
+export { WORKFLOW_CHANGED, storedTimestampToIso } from './workflow-store';
 
-function activationMessage(issues: WorkflowIssue[]): string {
+function saveMessage(issues: WorkflowIssue[]): string {
   const more = issues.length > 1 ? ` (and ${issues.length - 1} more)` : '';
-  return `Fix this before switching the workflow on: ${issues[0].message}${more}.`;
+  return `Fix this before saving: ${issues[0].message}${more}.`;
 }
 
-/** A workflow that is switched on: the steps to run, or why they cannot run. */
+/** A saved workflow: the steps to run, or why they cannot run. */
 export type ActiveWorkflow = { definition: WorkflowDefinition } | { problem: string };
 
 const UNREADABLE_WORKFLOW =
-  'Its saved steps can no longer be read. Open the Workflow tab of this key and save it again.';
-
-export const WORKFLOW_CHANGED =
-  'This workflow was changed since you opened it. Reload it and apply your changes again.';
-
-/**
- * One statement, so two first saves of a key never meet on its primary key.
- * $6 says whether the caller sent the `updated_at` it loaded ($7): the row is
- * then written only if it still carries it. A row someone else saved in
- * between, and a row of another tenant, are left alone and nothing comes back.
- */
-const UPSERT_SQL = `
-  INSERT INTO "agent_workflows"
-    ("agent_id", "tenant_id", "enabled", "definition", "created_at", "updated_at")
-  VALUES ($1, $2, $3, $4::jsonb, $5::timestamp, $5::timestamp)
-  ON CONFLICT ("agent_id") DO UPDATE SET
-    "enabled" = EXCLUDED."enabled",
-    "definition" = EXCLUDED."definition",
-    "updated_at" = EXCLUDED."updated_at"
-  WHERE "agent_workflows"."tenant_id" = EXCLUDED."tenant_id"
-    AND (NOT $6::boolean
-      OR date_trunc('milliseconds', "agent_workflows"."updated_at") = $7::timestamp)
-  RETURNING "agent_id"
-`;
+  'Its saved steps can no longer be read. Open the Routing tab of this key and save it again.';
 
 /** Storage of the workflow of each key, and the one the proxy runs. */
 @Injectable()
 export class WorkflowService {
   private readonly logger = new Logger(WorkflowService.name);
-  /** Per agent: the workflow its requests go through, or null when it has none. */
+  /** Per agent: the saved workflow its requests go through, or null when it has none. */
   private readonly active = new TtlCache<string, { workflow: ActiveWorkflow | null }>({
     maxSize: ACTIVE_CACHE_MAX_AGENTS,
     ttlMs: ACTIVE_CACHE_TTL_MS,
@@ -88,8 +62,9 @@ export class WorkflowService {
   constructor(
     @InjectRepository(AgentWorkflow)
     private readonly repo: Repository<AgentWorkflow>,
+    @InjectRepository(HeaderTier)
+    private readonly tiers: Repository<HeaderTier>,
     private readonly routingCache: RoutingCacheService,
-    private readonly discoveryService: ModelDiscoveryService,
     private readonly guardrails: GuardrailsService,
   ) {
     // Every routing write funnels through invalidateAgent(), on this instance
@@ -103,31 +78,54 @@ export class WorkflowService {
   async getState(agentId: string, tenantId: string): Promise<WorkflowState> {
     const row = await this.repo.findOne({ where: { agent_id: agentId, tenant_id: tenantId } });
     if (!row) {
-      // A key that never saved a workflow has the plainest one: request, model, response.
-      const definition = createDefaultWorkflow();
-      return { enabled: false, saved: false, definition, issues: [], updated_at: null };
+      const definition = await this.workedOut(agentId);
+      return { saved: false, definition, issues: [], updated_at: null };
     }
     const stored = this.storedDefinition(row);
     const updated_at = storedTimestampToIso(row.updated_at);
     if (!stored) {
-      // The proxy stops every request of a key whose workflow is on and unreadable:
-      // say so, with the switch where it is, and give the default to start again from.
-      return {
-        enabled: row.enabled,
-        saved: true,
-        definition: createDefaultWorkflow(),
-        issues: [],
-        updated_at,
-        problem: UNREADABLE_WORKFLOW,
-      };
+      // The proxy stops every request of a key whose workflow is unreadable:
+      // say so, and give the default to start again from.
+      const definition = createDefaultWorkflow();
+      return { saved: true, definition, issues: [], updated_at, problem: UNREADABLE_WORKFLOW };
     }
-    return {
-      enabled: row.enabled,
-      saved: true,
-      definition: stored,
-      issues: [...workflowIssues(stored), ...(await this.goneConnections(tenantId, stored))],
-      updated_at,
-    };
+    const issues = [
+      ...workflowIssues(stored),
+      ...(await this.goneConnections(tenantId, stored)),
+      ...(await this.goneTiers(agentId, stored)),
+    ];
+    return { saved: true, definition: stored, issues, updated_at };
+  }
+
+  /**
+   * The workflow of a key that never saved one, worked out from its routing:
+   * its default route, behind one branch per custom tier that is switched on,
+   * in the order the tiers are checked. Nothing runs it: such a key is served
+   * by its routing, which does the same.
+   */
+  private async workedOut(agentId: string): Promise<WorkflowDefinition> {
+    const tiers = await this.tiers.find({
+      where: { agent_id: agentId },
+      order: { sort_order: 'ASC' },
+    });
+    const enabled = tiers.filter((tier) => tier.enabled);
+    const definition = createTierWorkflow(enabled.map(tierRef));
+    const placed = new Set(workflowTierIds(definition));
+    const left = enabled.filter((tier) => !placed.has(tier.id)).length;
+    if (left > 0) {
+      // A workflow holds a limited number of steps. The key is still served by
+      // its routing, which checks every tier; only this picture is short.
+      this.logger.warn(
+        `Worked-out workflow of agent=${agentId} leaves out ${left} of ${enabled.length} custom tiers`,
+      );
+    }
+    return definition;
+  }
+
+  /** The model steps whose custom tier was removed from under the saved workflow. */
+  private async goneTiers(agentId: string, definition: WorkflowDefinition) {
+    if (workflowTierIds(definition).length === 0) return [];
+    return tierIssues(definition, await this.tiers.find({ where: { agent_id: agentId } }));
   }
 
   /** The steps whose guardrail or decision model was removed from under the saved workflow. */
@@ -139,14 +137,11 @@ export class WorkflowService {
     return connectionIssues(definition, await this.guardrails.list(tenantId));
   }
 
-  /** Parses a draft and gives its steps the routes a saved workflow would carry. */
-  async prepare(agentId: string, tenantId: string, raw: unknown): Promise<WorkflowDefinition> {
+  /** Parses a draft and checks the services its steps name, as a saved workflow would be. */
+  async prepare(_agentId: string, tenantId: string, raw: unknown): Promise<WorkflowDefinition> {
     const parsed = parseWorkflowDefinition(raw);
     if (!parsed.ok) throw new BadRequestException(parsed.error);
-    const definition = await this.withGuardrails(tenantId, parsed.definition);
-    if (!workflowHasRoutes(definition)) return definition;
-    const models = await this.discoveryService.getModelsForAgent(tenantId, agentId);
-    return canonicalizeWorkflowRoutes(definition, models);
+    return this.withGuardrails(tenantId, parsed.definition);
   }
 
   /** Checks the guardrails and decision models the steps name against the account's. */
@@ -159,6 +154,8 @@ export class WorkflowService {
   }
 
   /**
+   * Saves the workflow of a key: from then on its requests go through it.
+   *
    * `loadedAt` is the `updated_at` the caller loaded (null: it saw no saved
    * workflow). When it is sent, a workflow someone else saved since is not
    * overwritten: the save is refused. Left out, the last save wins.
@@ -167,36 +164,39 @@ export class WorkflowService {
     agentId: string,
     tenantId: string,
     raw: unknown,
-    enabled?: boolean,
     loadedAt?: string | null,
   ): Promise<WorkflowState> {
     const definition = await this.prepare(agentId, tenantId, raw);
-    const existing = await this.repo.findOne({ where: { agent_id: agentId, tenant_id: tenantId } });
-    const guarded = loadedAt !== undefined;
-    if (guarded && storedTimestampToIso(existing?.updated_at) !== loadedAt) {
-      throw new ConflictException(WORKFLOW_CHANGED);
-    }
-    const nextEnabled = enabled ?? existing?.enabled ?? false;
     const issues = workflowIssues(definition);
-    if (nextEnabled && issues.length > 0) throw new BadRequestException(activationMessage(issues));
-
     const now = new Date().toISOString();
-    const written = await this.repo.query<unknown[]>(UPSERT_SQL, [
-      agentId,
-      tenantId,
-      nextEnabled,
-      JSON.stringify(definition),
-      now,
-      guarded,
-      loadedAt ?? null,
-    ]);
-    // Someone saved between the read above and this write.
-    if (written.length === 0) throw new ConflictException(WORKFLOW_CHANGED);
+    const write = { agentId, tenantId, definition, now, loadedAt };
+    await this.repo.manager.transaction(async (manager) => {
+      await lockWorkflow(manager, agentId);
+      // A stale draft is told so first: what is left to fix in it no longer matters.
+      await assertNotChanged(manager, write);
+      // A saved workflow runs: one with something to fix would stop every request.
+      if (issues.length > 0) throw new BadRequestException(saveMessage(issues));
+      const tiers = await findTiers(manager, agentId);
+      assertKnownTiers(definition, tiers);
+      await upsertWorkflow(manager, write);
+      // The If steps decide from now on: the tier rows say the same.
+      await syncTiers(manager, tiers, definition);
+    });
     this.routingCache.invalidateAgent(agentId);
-    return { enabled: nextEnabled, saved: true, definition, issues, updated_at: now };
+    return { saved: true, definition, issues: [], updated_at: now };
   }
 
-  /** The stored workflow of an agent, whether or not it is switched on. */
+  /**
+   * Deletes the saved workflow: the key is served by its routing again, and
+   * its custom tiers are matched by their header as before.
+   */
+  async reset(agentId: string, tenantId: string): Promise<WorkflowState> {
+    await this.repo.delete({ agent_id: agentId, tenant_id: tenantId });
+    this.routingCache.invalidateAgent(agentId);
+    return this.getState(agentId, tenantId);
+  }
+
+  /** The saved workflow of an agent, or null when it has none or it cannot be read. */
   async getStored(agentId: string, tenantId: string): Promise<WorkflowDefinition | null> {
     const row = await this.repo.findOne({ where: { agent_id: agentId, tenant_id: tenantId } });
     return row ? this.storedDefinition(row) : null;
@@ -204,8 +204,8 @@ export class WorkflowService {
 
   /**
    * The workflow this agent's requests go through right now, or null when it
-   * has none switched on. One that is switched on but cannot run comes back
-   * as a `problem`, so the proxy stops the request instead of skipping it.
+   * has none saved. One that is saved but cannot run comes back as a
+   * `problem`, so the proxy stops the request instead of skipping it.
    */
   async getActive(agentId: string): Promise<ActiveWorkflow | null> {
     const cached = this.active.get(agentId);
@@ -228,7 +228,7 @@ export class WorkflowService {
 
   private async readActive(agentId: string): Promise<ActiveWorkflow | null> {
     const row = await this.repo.findOne({ where: { agent_id: agentId } });
-    return row?.enabled ? this.runnableWorkflow(row) : null;
+    return row ? this.runnableWorkflow(row) : null;
   }
 
   private storedDefinition(row: AgentWorkflow): WorkflowDefinition | null {
@@ -244,7 +244,7 @@ export class WorkflowService {
     const issues = workflowIssues(definition);
     if (issues.length === 0) return { definition };
     this.logger.warn(
-      `Workflow of agent=${row.agent_id} is switched on but incomplete (${issues[0].message}); ` +
+      `Workflow of agent=${row.agent_id} is incomplete (${issues[0].message}); ` +
         `its requests are stopped`,
     );
     return { problem: issues[0].message };

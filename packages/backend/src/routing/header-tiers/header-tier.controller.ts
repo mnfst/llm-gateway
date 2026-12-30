@@ -36,6 +36,8 @@ interface CreateHeaderTierBody {
   header_key: string;
   header_value: string;
   badge_color: TierColor;
+  /** False creates the route without routing requests to it yet. Default: true. */
+  enabled?: boolean;
 }
 
 interface UpdateHeaderTierBody {

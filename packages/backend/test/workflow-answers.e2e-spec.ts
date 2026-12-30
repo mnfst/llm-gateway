@@ -15,6 +15,7 @@ import {
   saveWorkflow,
   says,
   settledRequests,
+  withheldRequests,
   start,
   streamedText,
   waitFor,
@@ -99,7 +100,7 @@ describe('A decision model placed after the model', () => {
     expect(res.headers['x-manifest-workflow-blocked-by']).toBe('judge');
     expect(res.headers['x-manifest-workflow-outcome']).toBeUndefined();
     expect(res.headers['x-manifest-workflow-review']).toBeUndefined();
-    const [row] = await settledRequests(judged.ds, 1);
+    const [row] = await withheldRequests(judged.ds, 1);
     expect(row).toMatchObject({ status: 'failed', error_code: 'M205', error_message: STOPPED });
     expect(await pending()).toBe(0);
     expect(await lastRun()).toMatchObject({ outcome: 'blocked', blocked: { nodeId: 'judge' } });
@@ -178,7 +179,7 @@ describe('A streamed answer checked after the model', () => {
     expect(streamedText(res.text)).toBe(STOPPED);
     expect(res.text).not.toContain('sue');
     expect(res.text.trimEnd().endsWith('data: [DONE]')).toBe(true);
-    const [row] = await settledRequests(judged.ds, 1);
+    const [row] = await withheldRequests(judged.ds, 1);
     expect(row).toMatchObject({ status: 'failed', error_code: 'M205', error_message: STOPPED });
     await reviewOf(res.headers['x-manifest-workflow-review']).expect(404);
   });
@@ -248,7 +249,7 @@ describe('A decision model placed before the model', () => {
     expect(res.headers['x-manifest-workflow-blocked-by']).toBe('wait');
     expect(res.headers['x-manifest-workflow-review']).toBeUndefined();
     expect(judged.provider).toHaveLength(0);
-    const [row] = await settledRequests(judged.ds, 1);
+    const [row] = await withheldRequests(judged.ds, 1);
     expect(row).toMatchObject({ status: 'failed', error_code: 'M205', error_message: HELD });
     expect(await lastRun()).toMatchObject({ outcome: 'review', blocked: { nodeId: 'wait' } });
     expect(await pending()).toBe(0);

@@ -13,11 +13,8 @@ import { ProxyService } from '../proxy.service';
 import type { SessionMomentumService } from '../session-momentum.service';
 import type { ThinkingBlockCache } from '../thinking-block-cache';
 import type { ThoughtSignatureCache } from '../thought-signature-cache';
-import type {
-  WorkflowExecution,
-  WorkflowResolvedRouting,
-  WorkflowRuntimeService,
-} from '../workflow-runtime.service';
+import type { ResolveResponse } from '../../dto/resolve-response';
+import type { WorkflowExecution, WorkflowRuntimeService } from '../workflow-runtime.service';
 
 export const openai: ModelRoute = { provider: 'openai', authType: 'api_key', model: 'gpt-4o' };
 export const chosen: ModelRoute = {
@@ -41,7 +38,6 @@ export function executionOf(
     walk,
     body: masked,
     routingBody: masked,
-    resolved: null,
     tenantId: 'tenant-1',
     agentId: 'agent-1',
     requestId: 'req-1',
@@ -49,15 +45,20 @@ export function executionOf(
     ...over,
   };
 }
-export const resolvedTo = (route: ModelRoute): WorkflowResolvedRouting => ({
-  tier: 'default',
+/** The id of the custom tier a model step of the workflow names. */
+export const TIER_ID = 'tier-private';
+/** What routing answers for a custom tier that was chosen: the shape of a header match. */
+export const tierRouting = (route: ModelRoute, fallbacks: ModelRoute[] = []): ResolveResponse => ({
+  tier: 'standard',
   route,
-  fallback_routes: null,
+  fallback_routes: fallbacks.length > 0 ? fallbacks : null,
   response_mode: 'buffered',
   confidence: 1,
   score: 0,
-  reason: 'default',
-  explicit_model_override: true,
+  reason: 'header-match',
+  header_tier_id: TIER_ID,
+  header_tier_name: 'Private',
+  header_tier_color: 'violet',
 });
 
 /** A ProxyService whose collaborators are mocks, with the runtime of the workflows. */
@@ -87,13 +88,23 @@ export function workflowProxy() {
     isAnthropic: false,
     isChatGpt: false,
   });
+  const resolveLazy = jest.fn(async (agentId, tenantId, resolveInput, ...rest) => {
+    const input = await resolveInput();
+    return resolve(agentId, tenantId, input.messages, ...rest);
+  });
+  /** The header match of the custom tiers, as routing does it on its own. */
+  const resolveHeaderTier = jest.fn().mockResolvedValue(null);
+  /** The route of the custom tier a model step names. */
+  const resolveHeaderTierById = jest.fn().mockResolvedValue(null);
+  const pinRouteKeyLabel = jest.fn(async (_agentId, _tenantId, route) => route);
+  const getModelsForAgent = jest.fn().mockResolvedValue([]);
+  const maybeHeal = jest.fn().mockResolvedValue(null);
   const resolveService = {
     resolve,
-    resolveLazy: jest.fn(async (agentId, tenantId, resolveInput, ...rest) => {
-      const input = await resolveInput();
-      return resolve(agentId, tenantId, input.messages, ...rest);
-    }),
-    resolveHeaderTier: jest.fn().mockResolvedValue(null),
+    resolveLazy,
+    resolveHeaderTier,
+    resolveHeaderTierById,
+    pinRouteKeyLabel,
   };
   const providerKeyService = {
     selectProviderKey: jest.fn().mockResolvedValue({
@@ -114,7 +125,7 @@ export function workflowProxy() {
   };
   const svc = new ProxyService(
     resolveService as unknown as ResolveService,
-    { getModelsForAgent: jest.fn().mockResolvedValue([]) } as unknown as ModelDiscoveryService,
+    { getModelsForAgent } as unknown as ModelDiscoveryService,
     providerKeyService as unknown as ProviderKeyService,
     oauth,
     oauth,
@@ -130,7 +141,7 @@ export function workflowProxy() {
     { retrieve: jest.fn().mockReturnValue(null) } as unknown as ThinkingBlockCache,
     { get: getModelParams } as unknown as AgentModelParamsService,
     { getSpecs } as unknown as ProviderParamSpecService,
-    { maybeHeal: jest.fn().mockResolvedValue(null) } as unknown as AutofixService,
+    { maybeHeal } as unknown as AutofixService,
     { begin } as unknown as WorkflowRuntimeService,
   );
   const opts = (over: Partial<Parameters<ProxyService['proxyRequest']>[0]> = {}) => ({
@@ -147,6 +158,11 @@ export function workflowProxy() {
     svc,
     opts,
     resolve,
+    resolveLazy,
+    resolveHeaderTier,
+    resolveHeaderTierById,
+    getModelsForAgent,
+    maybeHeal,
     checkLimits,
     tryForwardToProvider,
     tryFallbacks,

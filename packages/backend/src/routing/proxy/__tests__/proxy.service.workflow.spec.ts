@@ -1,9 +1,10 @@
 import {
+  TIER_ID,
   chosen,
   executionOf,
   masked,
-  resolvedTo,
   step,
+  tierRouting,
   user,
   workflowProxy,
 } from './proxy.service.workflow.helpers';
@@ -49,6 +50,23 @@ describe('ProxyService with the workflow of a key', () => {
       expect(p.onWorkflow).not.toHaveBeenCalled();
     });
 
+    // Good test: a key that never saved a workflow keeps the header match of its custom
+    // tiers, on a request that leaves the model to Manifest and on one that names a model.
+    it('lets routing match the custom tiers of a key without a workflow by header', async () => {
+      p.begin.mockResolvedValue(null);
+      const headers = { 'x-manifest-tier': 'private' };
+      await p.svc.proxyRequest(p.opts({ headers }));
+      expect(p.resolveLazy.mock.calls[0].at(-1)).toBe(headers);
+
+      // A matched tier outranks the model the body names.
+      p.resolveHeaderTier.mockResolvedValue(tierRouting(chosen));
+      const body = { ...user('hi'), model: 'gpt-4o-mini' };
+      const { meta } = await p.svc.proxyRequest(p.opts({ headers, body }));
+      expect(p.resolveHeaderTier).toHaveBeenCalledWith('agent-1', 'tenant-1', headers);
+      expect(p.resolveHeaderTierById).not.toHaveBeenCalled();
+      expect(meta).toMatchObject({ model: 'mistral-small', header_tier_id: TIER_ID });
+    });
+
     it('runs no step for a request over a limit of the key', async () => {
       p.checkLimits.mockResolvedValue({
         metricType: 'cost',
@@ -74,7 +92,7 @@ describe('ProxyService with the workflow of a key', () => {
   describe('a request the steps let through', () => {
     const steps = [
       step('request', 'start', 'next'),
-      step('already-private', 'condition', 'false'),
+      step('already-private', 'condition', 'else'),
       step('mask', 'guard', 'next'),
       step('model', 'inference', 'next'),
       step('restore', 'restore', 'next', 'response'),
@@ -106,29 +124,80 @@ describe('ProxyService with the workflow of a key', () => {
       expect(meta).toMatchObject({ tier: 'standard', model: 'gpt-4o', provider: 'openai' });
       expect(meta.manifest_error_code).toBeUndefined();
       expect(meta.workflow).toEqual({
-        path: 'request>already-private:false>mask>model',
+        path: 'request>already-private:else>mask>model',
         metadata: { private: 'true' },
         masked: 1,
       });
     });
 
-    it('forwards to the model a step chose, without the routing or the saved parameters of the key', async () => {
-      p.begin.mockResolvedValue(
-        executionOf({ steps, route: chosen }, { resolved: resolvedTo(chosen) }),
-      );
-      const { meta } = await p.svc.proxyRequest(p.opts());
+    describe('a model step that uses the routing of the key', () => {
+      const headers = { 'x-manifest-tier': 'private' };
 
-      expect(p.resolve).not.toHaveBeenCalled();
-      expect(p.getModelParams).not.toHaveBeenCalled();
-      expect(p.tryForwardToProvider.mock.calls[0][0]).toMatchObject({
-        provider: 'mistral',
-        model: 'mistral-small',
-        authType: 'api_key',
-        body: masked,
-        paramMergeContext: undefined,
+      // Good test: once a workflow is saved its If steps decide. The header that used to
+      // send a request to a custom tier must not do it behind the back of the workflow.
+      it('does not let routing match a custom tier by header', async () => {
+        p.begin.mockResolvedValue(executionOf({ steps, tier: null }));
+        const { meta } = await p.svc.proxyRequest(p.opts({ headers }));
+
+        expect(p.resolveHeaderTierById).not.toHaveBeenCalled();
+        expect(p.resolveLazy).toHaveBeenCalledTimes(1);
+        expect(p.resolveLazy.mock.calls[0].at(-1)).toBeUndefined();
+        expect(p.resolveHeaderTier).not.toHaveBeenCalled();
+        expect(meta).toMatchObject({ tier: 'standard', model: 'gpt-4o' });
       });
-      expect(meta).toMatchObject({ model: 'mistral-small', provider: 'mistral' });
-      expect(meta.workflow).toMatchObject({ path: 'request>already-private:false>mask>model' });
+
+      it('honours the model named in the body, and still matches no tier by header', async () => {
+        p.getModelsForAgent.mockResolvedValue([
+          { id: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' },
+        ]);
+        const body = { ...masked, model: 'gpt-4o-mini' };
+        p.begin.mockResolvedValue(executionOf({ steps, tier: null }, { body, routingBody: body }));
+        const { meta } = await p.svc.proxyRequest(p.opts({ headers }));
+
+        expect(p.resolveHeaderTier).not.toHaveBeenCalled();
+        expect(p.resolveLazy).not.toHaveBeenCalled();
+        expect(p.tryForwardToProvider.mock.calls[0][0]).toMatchObject({ model: 'gpt-4o-mini' });
+        expect(meta).toMatchObject({ model: 'gpt-4o-mini', provider: 'openai' });
+      });
+
+      it('still hands the headers of the caller to the provider call', async () => {
+        p.begin.mockResolvedValue(executionOf({ steps, tier: null }));
+        await p.svc.proxyRequest(p.opts({ headers: { ...headers, 'anthropic-beta': 'tools-1' } }));
+        expect(p.tryForwardToProvider.mock.calls[0][0]).toMatchObject({
+          clientAnthropicBeta: 'tools-1',
+        });
+      });
+    });
+
+    // Good test: Autofix may rename the model and send the request again. That second
+    // routing pass belongs to the same request: it must not match a tier by header either.
+    it('does not match a custom tier by header when Autofix retries on another model', async () => {
+      const headers = { 'x-manifest-tier': 'private' };
+      p.getModelsForAgent.mockResolvedValue([
+        { id: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' },
+      ]);
+      p.tryForwardToProvider.mockResolvedValueOnce({
+        response: new Response('{"error":{"message":"unknown model"}}', { status: 400 }),
+        isGoogle: false,
+        isAnthropic: false,
+        isChatGpt: false,
+        wireRequestBody: { model: 'gpt-4o', messages: masked.messages },
+        wireApiMode: 'chat_completions',
+        retryWireBody: jest.fn(),
+      });
+      p.maybeHeal.mockImplementation(
+        async (params: { reforward: (b: Record<string, unknown>) => Promise<unknown> }) => ({
+          forward: await params.reforward({ model: 'gpt-4o-mini', messages: masked.messages }),
+          record: { outcome: 'healed', attempts: 1, original_http_status: 400, chain: [] },
+        }),
+      );
+      p.begin.mockResolvedValue(executionOf({ steps, tier: null }));
+      const result = await p.svc.proxyRequest(p.opts({ headers }));
+
+      expect(result.forward.response.status).toBe(200);
+      expect(p.tryForwardToProvider).toHaveBeenCalledTimes(2);
+      expect(p.tryForwardToProvider.mock.calls[1][0]).toMatchObject({ model: 'gpt-4o-mini' });
+      expect(p.resolveHeaderTier).not.toHaveBeenCalled();
     });
 
     // Good test: "no provider connected" is Manifest speaking, not a model: the steps placed
@@ -151,26 +220,9 @@ describe('ProxyService with the workflow of a key', () => {
       });
       const { meta } = await p.svc.proxyRequest(p.opts());
       expect(meta.manifest_error_code).toMatch(/^M\d{3}$/);
-      expect(meta.workflow).toMatchObject({ path: 'request>already-private:false>mask>model' });
+      expect(meta.workflow).toMatchObject({ path: 'request>already-private:else>mask>model' });
       expect(unrouted.ownAnswer).toBe(true);
       expect(p.tryForwardToProvider).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not try another model when the one a step chose fails', async () => {
-      p.tryForwardToProvider.mockResolvedValue({
-        response: new Response('{"error":{"message":"down"}}', { status: 503 }),
-        isGoogle: false,
-        isAnthropic: false,
-        isChatGpt: false,
-      });
-      p.begin.mockResolvedValue(
-        executionOf({ steps, route: chosen }, { resolved: resolvedTo(chosen) }),
-      );
-      const result = await p.svc.proxyRequest(p.opts());
-
-      expect(result.forward.response.status).toBe(503);
-      expect(p.tryFallbacks).not.toHaveBeenCalled();
-      expect(result.meta.workflow).toMatchObject({ masked: 0 });
     });
   });
 });

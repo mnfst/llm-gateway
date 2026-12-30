@@ -1,12 +1,14 @@
 import {
   createConditionNode,
+  createConditionRule,
   createDefaultWorkflow,
   createGuardNode,
   createInferenceNode,
   createMaskingWorkflow,
   createPrivacyWorkflow,
   createRestoreNode,
-  type ModelRoute,
+  type WorkflowConditionNode,
+  type WorkflowConditionRule,
   type WorkflowDefinition,
   type WorkflowGuardNode,
   type WorkflowGuardrailRef,
@@ -16,8 +18,19 @@ import { runWorkflow } from '../workflow-engine';
 import { WorkflowRequestTexts } from '../workflow-request-texts';
 import type { WorkflowInput } from '../workflow-steps';
 
-const route = (model: string): ModelRoute => ({ provider: 'openai', authType: 'api_key', model });
-const routes = { standard: route('std'), private: route('priv') };
+/** The custom tier that holds the private model. */
+const PRIVATE_TIER = 'tier-private';
+/** A branch of an If step: its id is its output port. */
+const rule = (id: string, over: Partial<WorkflowConditionRule>): WorkflowConditionRule => ({
+  ...createConditionRule(id, id),
+  ...over,
+});
+/** An If step with these branches, each leading where `to` says, then "otherwise". */
+const ifStep = (
+  id: string,
+  rules: WorkflowConditionRule[],
+  to: Record<string, string | null>,
+): WorkflowConditionNode => ({ ...createConditionNode(id), rules, outputs: to });
 const ref = { id: 'conn-1', provider: 'vercel_ai_gateway' as const, model: null, timeoutMs: 1000 };
 const presidio: WorkflowGuardrailRef = {
   id: 'conn-2',
@@ -74,7 +87,7 @@ describe('workflow engine: branches and broken workflows', () => {
   });
 
   describe('branches', () => {
-    const template = createPrivacyWorkflow(routes);
+    const template = createPrivacyWorkflow(PRIVATE_TIER);
     /** The privacy template, its decision model picked. */
     const privacy: WorkflowDefinition = {
       ...template,
@@ -83,25 +96,65 @@ describe('workflow engine: branches and broken workflows', () => {
       ),
     };
 
-    it('takes the true branch of a condition on metadata, and returns the metadata', async () => {
+    it('takes the branch of a rule on metadata, and returns the tier and the metadata', async () => {
       const input = inputOf('hi', { metadata: { private: 'True' } });
       const { result } = await runWorkflow(privacy, input, deps);
-      expect(path(result.steps)[1]).toBe('already-private:true');
-      expect(result.steps[1].detail).toEqual({ source: 'metadata', key: 'private', matched: true });
-      expect(result.route).toEqual(routes.private);
+      expect(path(result.steps)[1]).toBe('already-private:marked');
+      expect(result.steps[1].detail).toEqual({
+        matched: true,
+        branch: 'marked',
+        source: 'metadata',
+        key: 'private',
+      });
+      expect(result.tier).toBe(PRIVATE_TIER);
+      expect(result.steps.at(-1)?.detail).toEqual({ source: 'tier', tier: PRIVATE_TIER });
       expect(result.metadata).toEqual({ private: 'true' });
       expect(decide).not.toHaveBeenCalled();
     });
 
-    it('reads a header for a condition on a header', async () => {
-      const node = {
-        ...createConditionNode('team'),
-        source: 'header' as const,
-        key: 'x-team',
-        operator: 'exists' as const,
-        outputs: { true: 'model', false: null },
-      };
-      const definition = flow(node, createInferenceNode('model', null));
+    it('takes "otherwise" when no rule holds, and says nothing of a rule', async () => {
+      decide.mockResolvedValue({
+        answer: { type: 'predicate', name: 'decision', probability: 0.1 },
+        model: 'judge',
+        tokens: 1,
+      });
+      const { result } = await runWorkflow(privacy, inputOf('hi'), deps);
+      expect(path(result.steps)[1]).toBe('already-private:else');
+      expect(result.steps[1].detail).toEqual({ matched: false, branch: 'else' });
+      // The standard model step uses the key's default route.
+      expect(result.tier).toBeNull();
+      expect(result.steps.at(-1)?.detail).toEqual({ source: 'routing', tier: null });
+    });
+
+    // Good test: the rules of an If step are checked in order. When two hold, the first one
+    // gives the branch, whatever the order of the outputs.
+    it('checks the rules in order: the first that holds wins', async () => {
+      const rules = [
+        rule('eu', { key: 'x-region', value: 'eu' }),
+        rule('gold', { key: 'x-plan', value: 'gold' }),
+        rule('any-plan', { key: 'x-plan', operator: 'exists' }),
+      ];
+      const node = ifStep('route', rules, { gold: 'b', eu: 'a', 'any-plan': 'c', else: 'd' });
+      const models = ['a', 'b', 'c', 'd'].map((id) => createInferenceNode(id));
+      const definition = flow(node, ...models);
+      const reach = async (headers: Record<string, string>) =>
+        (await runWorkflow(definition, inputOf('hi', { headers }), deps)).result;
+
+      expect((await reach({ 'x-region': 'eu', 'x-plan': 'gold' })).inferenceNodeId).toBe('a');
+      const gold = await reach({ 'x-plan': 'Gold ' });
+      expect(gold.inferenceNodeId).toBe('b');
+      expect(gold.steps[1]).toMatchObject({
+        output: 'gold',
+        detail: { matched: true, branch: 'gold', source: 'header', key: 'x-plan' },
+      });
+      expect((await reach({ 'x-plan': 'silver' })).inferenceNodeId).toBe('c');
+      expect((await reach({ 'x-region': 'us' })).inferenceNodeId).toBe('d');
+    });
+
+    it('reports a branch that leads nowhere', async () => {
+      const rules = [rule('team', { key: 'x-team', operator: 'exists' })];
+      const node = ifStep('team', rules, { team: 'model', else: null });
+      const definition = flow(node, createInferenceNode('model'));
       const known = await runWorkflow(
         definition,
         inputOf('hi', { headers: { 'x-team': 'a' } }),
@@ -111,32 +164,28 @@ describe('workflow engine: branches and broken workflows', () => {
       const unknown = await runWorkflow(definition, inputOf('hi'), deps);
       expect(unknown.result).toMatchObject({
         outcome: 'error',
-        error: 'The "false" branch of "If" is not connected.',
+        error: 'The "else" branch of "If" is not connected.',
       });
     });
 
     // Good test: a tag is set by whoever manages the key. What the caller sends under the same
     // name, as a header or as metadata, must not take the branch of the tag.
-    it('reads a tag of the key for a condition on a tag, never what the caller sent', async () => {
-      const node = {
-        ...createConditionNode('team'),
-        source: 'tag' as const,
-        key: 'team',
-        value: 'legal',
-        outputs: { true: 'model', false: 'other' },
-      };
-      const definition = flow(
-        node,
-        createInferenceNode('model', null),
-        createInferenceNode('other', null),
-      );
+    it('reads a tag of the key for a rule on a tag, never what the caller sent', async () => {
+      const rules = [rule('legal', { source: 'tag', key: 'team', value: 'legal' })];
+      const node = ifStep('team', rules, { legal: 'model', else: 'other' });
+      const definition = flow(node, createInferenceNode('model'), createInferenceNode('other'));
       const tagged = await runWorkflow(
         definition,
         inputOf('hi', { tags: { team: 'legal' } }),
         deps,
       );
       expect(tagged.result.inferenceNodeId).toBe('model');
-      expect(tagged.result.steps[1].detail).toEqual({ source: 'tag', key: 'team', matched: true });
+      expect(tagged.result.steps[1].detail).toEqual({
+        matched: true,
+        branch: 'legal',
+        source: 'tag',
+        key: 'team',
+      });
       const sent = { headers: { team: 'legal' }, metadata: { team: 'legal' } };
       const spoofed = await runWorkflow(definition, inputOf('hi', sent), deps);
       expect(spoofed.result.inferenceNodeId).toBe('other');
@@ -145,14 +194,11 @@ describe('workflow engine: branches and broken workflows', () => {
     it.each(['metadata', 'header', 'tag'] as const)(
       'finds no built-in property in %s',
       async (source) => {
-        const outputs = { true: null, false: 'model' };
-        const node = { ...createConditionNode('c'), source, key: 'constructor', outputs };
-        const definition = flow(
-          { ...node, operator: 'exists' },
-          createInferenceNode('model', null),
-        );
+        const rules = [rule('b1', { source, key: 'constructor', operator: 'exists' })];
+        const node = ifStep('c', rules, { b1: null, else: 'model' });
+        const definition = flow(node, createInferenceNode('model'));
         const { result } = await runWorkflow(definition, inputOf('hi'), deps);
-        expect(path(result.steps)[1]).toBe('c:false');
+        expect(path(result.steps)[1]).toBe('c:else');
       },
     );
 

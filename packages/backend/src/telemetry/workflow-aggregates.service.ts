@@ -31,19 +31,18 @@ const OUTCOMES: ReadonlySet<string> = new Set(['model', 'blocked', 'review', 'er
 /** Definitions read to describe the workflows; the two counts above them are exact. */
 const DEFINITIONS_READ = 2000;
 
+/** A saved workflow runs: there is no switch, so every saved one counts as enabled. */
 const COUNTS_SQL = `
   SELECT
     (SELECT COUNT(*) FROM agent_workflows w JOIN agents a ON a.id = w.agent_id
       WHERE ${LIVE_AGENT}) AS saved,
-    (SELECT COUNT(*) FROM agent_workflows w JOIN agents a ON a.id = w.agent_id
-      WHERE ${LIVE_AGENT} AND w.enabled) AS enabled,
     (SELECT COUNT(*) FROM requests r JOIN agent_workflows w ON w.agent_id = r.agent_id
-      WHERE w.enabled AND r.timestamp >= NOW() - INTERVAL '24 hours') AS requests`;
+      WHERE r.timestamp >= NOW() - INTERVAL '24 hours') AS requests`;
 
 const DEFINITIONS_SQL = `
   SELECT w.definition
   FROM agent_workflows w JOIN agents a ON a.id = w.agent_id
-  WHERE ${LIVE_AGENT} AND w.enabled
+  WHERE ${LIVE_AGENT}
   LIMIT ${DEFINITIONS_READ}`;
 
 /** `model` is a setting of the connection, never its name, its endpoint or its key. */
@@ -105,7 +104,6 @@ const DECISION_MODELS_SQL = `
 
 interface CountsRow {
   saved: string;
-  enabled: string;
   requests: string;
 }
 
@@ -150,7 +148,7 @@ type StepFields = Pick<
 
 /**
  * The report's workflow fields: how many keys have a workflow, what the
- * switched-on ones are made of, which services of the market they call, how
+ * saved ones are made of, which services of the market they call, how
  * their runs of the last 24 hours went, what their checks answered and the
  * answers they held for a person. Read from the tables the feature
  * already keeps (no counter per call). They travel as one group, marked by
@@ -184,7 +182,8 @@ export class WorkflowAggregatesService {
       const reviews = await db.query<ReviewRow[]>(REVIEWS_SQL);
       return {
         workflows_saved: Number(counts[0]?.saved ?? 0),
-        workflows_enabled: Number(counts[0]?.enabled ?? 0),
+        // Kept in the report for the receiver: a saved workflow runs, so it is the same number.
+        workflows_enabled: Number(counts[0]?.saved ?? 0),
         ...shapeWorkflows(definitions, connections),
         guardrail_connections_by_service: connectionsByService(connections),
         workflow_requests_24h: Number(counts[0]?.requests ?? 0),
