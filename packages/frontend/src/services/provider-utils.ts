@@ -1,3 +1,4 @@
+import { readableModelName } from './model-name.js';
 import { resolveProviderMetadataIdentity } from 'manifest-shared';
 import { PROVIDERS, type ProviderDef } from './providers.js';
 import type { CustomProviderData } from './api.js';
@@ -102,11 +103,6 @@ export function validateSubscriptionKey(
   return { valid: true };
 }
 
-/** Format a model slug into a human-readable label. */
-function formatModelSlug(slug: string): string {
-  return slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
 function dotPrefixedModel(modelValue: string): { providerId: string; bare: string } | null {
   const resolved = resolveProviderMetadataIdentity('bedrock', modelValue);
   if (!resolved.provider || resolved.provider === 'bedrock' || resolved.model === modelValue) {
@@ -139,7 +135,7 @@ export function getModelLabel(providerId: string, modelValue: string): string {
       const found = p.models.find((m) => m.value === bare);
       if (found) return found.label;
     }
-    return formatModelSlug(bare);
+    return readableModelName(bare);
   }
   if (prov.id === 'bedrock') {
     // Bedrock/Mantle model IDs are routable AWS IDs like
@@ -149,9 +145,9 @@ export function getModelLabel(providerId: string, modelValue: string): string {
       const dotProvider = getProvider(dotPrefixed.providerId);
       const found = dotProvider?.models.find((m) => m.value === dotPrefixed.bare);
       if (found) return found.label;
-      return formatModelSlug(dotPrefixed.bare);
+      return readableModelName(dotPrefixed.bare);
     }
   }
   // Fallback: format the model slug as a readable label
-  return formatModelSlug(modelValue);
+  return readableModelName(modelValue);
 }
