@@ -72,8 +72,11 @@ jobs:
         run: bash .github/scripts/publish-cli-as.sh mnfst-gateway-cli
         env:
           DRY_RUN: ${{ inputs.dry_run }}
-          # Only used until this workflow is a trusted publisher of the former
-          # name too; npm prefers trusted publishing when it is configured.
+          # The former name trusts release.yml only, so this recovery path still
+          # needs a token for it. npm stops accepting tokens for direct publishing
+          # in January 2027: to publish the former name from here after that, add
+          # this file as a trusted publisher of mnfst-gateway-cli on npmjs.com
+          # (it must publish within 2 days of being added) and drop the token.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       # No token: npm trusts this workflow file for `manifest` (trusted publishing,
       # OIDC through `id-token: write`). npm stops accepting tokens for direct
