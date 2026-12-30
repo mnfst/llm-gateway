@@ -2,7 +2,7 @@ import { For, Show, type Component, type JSX, type ParentComponent } from 'solid
 import type { ModelRoute } from 'manifest-shared';
 import type { AvailableModel, CustomProviderData } from '../../services/api.js';
 import { authLabel } from '../AuthBadge.js';
-import { routeModelLabel } from '../../services/workflow-display.js';
+import { routeModelLabel } from '../../services/workflow-route-view.js';
 import { routeIcon } from './RouteLabel.js';
 import { IconChevron } from './icons.js';
 import '../../styles/workflow-guardrail.css';
@@ -62,7 +62,8 @@ export function radioTabIndex(checked: boolean, index: number, anyChecked: boole
 interface SegmentedProps<T extends string> {
   label: string;
   value: T;
-  options: { value: T; label: string }[];
+  /** An option that is `disabled` shows, and cannot be chosen. */
+  options: { value: T; label: string; disabled?: boolean }[];
   onChange: (value: T) => void;
 }
 
@@ -80,6 +81,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>): JSX.Eleme
             tabindex={radioTabIndex(props.value === option.value, index(), anyChecked())}
             class="wf-segmented__option"
             classList={{ 'wf-segmented__option--active': props.value === option.value }}
+            disabled={option.disabled}
             onClick={() => props.onChange(option.value)}
             onKeyDown={radioKeyDown}
           >
@@ -128,20 +130,29 @@ interface ModelButtonProps {
   route: ModelRoute | null;
   models: AvailableModel[];
   customProviders: CustomProviderData[];
+  disabled?: boolean;
   onClick: () => void;
 }
 
-/** The chosen model; opens the model picker above the canvas. */
+/**
+ * The model of a route; opens the model picker above the canvas. It is named
+ * by what it does, and described by the model it shows.
+ */
 export const ModelButton: Component<ModelButtonProps> = (props) => (
   <button
     type="button"
     class="wf-model-button"
     classList={{ 'wf-model-button--empty': !props.route }}
+    aria-label={props.route ? 'Change model' : 'Choose a model'}
+    aria-describedby="wf-model-button-name"
+    disabled={props.disabled}
     onClick={() => props.onClick()}
   >
     <span class="wf-model-button__icon">{routeIcon(props.route, props.customProviders, 20)}</span>
     <span class="wf-model-button__text">
-      <span class="wf-model-button__name">{routeModelLabel(props.route, props.models)}</span>
+      <span class="wf-model-button__name" id="wf-model-button-name">
+        {routeModelLabel(props.route, props.models)}
+      </span>
       <Show when={props.route}>
         {(route) => <span class="wf-model-button__meta">{authLabel(route().authType)}</span>}
       </Show>

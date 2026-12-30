@@ -1,4 +1,8 @@
-import type { WorkflowConditionNode, WorkflowDefinition } from 'manifest-shared';
+import type {
+  WorkflowConditionRule,
+  WorkflowConditionSource,
+  WorkflowDefinition,
+} from 'manifest-shared';
 
 /** What a test request can carry so that each branch of the If steps can be tried. */
 
@@ -14,19 +18,21 @@ export interface TestHeader {
   example: string;
 }
 
+/** The branches of the If steps that read `source`, once they say what they read. */
 function conditions(
   definition: WorkflowDefinition,
-  source: WorkflowConditionNode['source'],
-): WorkflowConditionNode[] {
-  return definition.nodes.filter(
-    (node): node is WorkflowConditionNode =>
-      node.type === 'condition' && node.source === source && node.key !== '',
+  source: WorkflowConditionSource,
+): WorkflowConditionRule[] {
+  return definition.nodes.flatMap((node) =>
+    node.type === 'condition'
+      ? node.rules.filter((rule) => rule.source === source && rule.key !== '')
+      : [],
   );
 }
 
-/** The value that makes a condition true; a condition that only asks for a value gets "true". */
-function passingValue(node: WorkflowConditionNode): string {
-  return node.operator === 'exists' ? 'true' : node.value;
+/** The value that makes a branch match; a branch that only asks for a value gets "true". */
+function passingValue(rule: WorkflowConditionRule): string {
+  return rule.operator === 'exists' ? 'true' : rule.value;
 }
 
 /** Metadata the workflow's If steps look for, offered as switches on a test request. */

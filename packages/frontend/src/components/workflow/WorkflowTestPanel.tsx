@@ -1,7 +1,11 @@
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type Component } from 'solid-js';
 import type { WorkflowDefinition, WorkflowTestResult } from 'manifest-shared';
-import type { AvailableModel } from '../../services/api.js';
-import { formatMs, runSummary, stepsCost } from '../../services/workflow-run-display.js';
+import {
+  formatMs,
+  runSummary,
+  stepsCost,
+  type RunNames,
+} from '../../services/workflow-run-display.js';
 import {
   hasTagConditions,
   testableHeaders,
@@ -12,7 +16,8 @@ import { IconClose, IconPlay } from './icons.js';
 
 interface Props {
   definition: WorkflowDefinition;
-  models: AvailableModel[];
+  /** What gives a run its names: the steps on the canvas and the routes of the key. */
+  names: RunNames;
   result: WorkflowTestResult | null;
   running: boolean;
   onRun: (
@@ -60,7 +65,7 @@ const TestInput: Component<InputProps> = (props) => (
   </div>
 );
 
-const TestResult: Component<{ result: WorkflowTestResult; models: AvailableModel[] }> = (props) => (
+const TestResult: Component<{ result: WorkflowTestResult; names: RunNames }> = (props) => (
   <div
     class="wf-test__result"
     classList={{
@@ -73,7 +78,7 @@ const TestResult: Component<{ result: WorkflowTestResult; models: AvailableModel
     <span class="wf-test__arrow" aria-hidden="true">
       →
     </span>
-    <span class="wf-test__summary">{runSummary(props.result, props.models)}</span>
+    <span class="wf-test__summary">{runSummary(props.result, props.names)}</span>
     <Show when={stepsCost(props.result)}>
       {(cost) => <span class="wf-test__time">steps: {cost()}</span>}
     </Show>
@@ -213,7 +218,7 @@ function headersToSend(
 /** What a test does and does not run, and the way out of the box. */
 const TestHeader: Component<{ onClose: () => void }> = (props) => (
   <header class="wf-test__header">
-    <span class="wf-test__title">Test the workflow</span>
+    <span class="wf-test__title">Test a request</span>
     <span class="wf-test__hint">
       Runs the steps before the model for real. The model is not called, and the steps after it do
       not run.
@@ -245,7 +250,7 @@ const WorkflowTestPanel: Component<Props> = (props) => {
   reportHeight(() => box, props);
 
   return (
-    <section ref={box} class="wf-test wf-overlay" aria-label="Test the workflow">
+    <section ref={box} class="wf-test wf-overlay" aria-label="Test a request">
       <TestHeader onClose={props.onClose} />
       <TestInput message={message()} running={props.running} onInput={setMessage} onRun={run} />
       <TestConditions
@@ -258,7 +263,7 @@ const WorkflowTestPanel: Component<Props> = (props) => {
       <Show when={props.result}>
         {(result) => (
           <>
-            <TestResult result={result()} models={props.models} />
+            <TestResult result={result()} names={props.names} />
             <TestPreview result={result()} />
           </>
         )}

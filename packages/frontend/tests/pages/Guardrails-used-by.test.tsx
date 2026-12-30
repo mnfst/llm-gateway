@@ -32,12 +32,12 @@ const keyLinks = (root: HTMLElement) =>
     .map((link) => [link.textContent, link.getAttribute('href')]);
 
 describe('Guardrails page: the keys that use a connection', () => {
-  it('links each key to its Workflow tab, and says when no key uses the connection', async () => {
+  it('links each key to its Routing tab, and says when no key uses the connection', async () => {
     await renderPage([connection({ used_by: ['support', 'team a/b'] }), lakera]);
     const [used, unused] = rows();
     expect(keyLinks(cell(used!, 'Used by'))).toEqual([
-      ['support', '/keys/support/workflow'],
-      ['team a/b', '/keys/team%20a%2Fb/workflow'],
+      ['support', '/keys/support/routing'],
+      ['team a/b', '/keys/team%20a%2Fb/routing'],
     ]);
     expect(
       within(used!).getByRole('list', { name: 'Keys that use this connection' }),
@@ -103,7 +103,7 @@ describe('Guardrails page: removing a connection in use', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Personal data' }));
   };
 
-  it('names the key, links to its workflow and offers no Remove', async () => {
+  it('names the key, links to its Routing tab and offers no Remove', async () => {
     await open(['support']);
     expect(inDialog().getByRole('heading', { name: 'This guardrail is in use' })).toBeDefined();
     expect(
@@ -111,7 +111,7 @@ describe('Guardrails page: removing a connection in use', () => {
         'Personal data cannot be removed while a workflow uses it. Take its step out of the workflow of this key, then remove it.',
       ),
     ).toBeDefined();
-    expect(keyLinks(dialog()!)).toEqual([['support', '/keys/support/workflow']]);
+    expect(keyLinks(dialog()!)).toEqual([['support', '/keys/support/routing']]);
     expect(inDialog().queryByRole('button', { name: 'Remove' })).toBeNull();
     expect(inDialog().queryByRole('button', { name: 'Cancel' })).toBeNull();
     fireEvent.click(inDialog().getByRole('button', { name: 'Close' }));

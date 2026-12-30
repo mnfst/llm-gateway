@@ -24,9 +24,6 @@ const AgentDetail: ParentComponent = (props) => {
     if (sub === '' || sub === '/overview') {
       return location.pathname === path('') || location.pathname === path('/overview');
     }
-    if (sub === '/routing') {
-      return location.pathname === path('/routing');
-    }
     return location.pathname.startsWith(p);
   };
 
@@ -87,15 +84,6 @@ const AgentDetail: ParentComponent = (props) => {
           classList={{ 'panel__tab--active': isActive('/routing') }}
         >
           Routing
-        </A>
-        <A
-          href={path('/workflow')}
-          role="tab"
-          aria-selected={isActive('/workflow')}
-          class="panel__tab"
-          classList={{ 'panel__tab--active': isActive('/workflow') }}
-        >
-          Workflow
         </A>
         <A
           href={path('/providers')}

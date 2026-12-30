@@ -1,0 +1,261 @@
+/* ── Routing canvas: a Model step and the route it sends requests to ── */
+
+/* A Model step shares its place with the button that changes its model. */
+.wf-model {
+  position: absolute;
+}
+
+.wf-node.wf-node--slotted {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Room for the button drawn over the corner. */
+  padding-right: 44px;
+}
+
+/* The card does not lift: its button would stay behind. */
+.wf-node.wf-node--slotted:hover {
+  transform: none;
+}
+
+.wf-node--inference .wf-node__text {
+  flex: 1;
+  gap: 2px;
+}
+
+.wf-node--inference .wf-node__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wf-node__title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The colour a custom route was given. */
+.wf-route-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.wf-node--inference .wf-node__summary {
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+
+/* No model yet: the line is left to the "Choose a model" button drawn over it. */
+.wf-node--inference .wf-node__summary--cta {
+  height: 22px;
+  visibility: hidden;
+}
+
+.wf-node__note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.35;
+}
+
+.wf-node__note-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-node__stream {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--success) / 0.14);
+  color: hsl(var(--bar-input));
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.wf-model-action {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: 50%;
+  background: hsl(var(--card));
+  color: hsl(var(--muted-foreground));
+  font-family: var(--font-family);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.wf-model-action:hover:not(:disabled) {
+  border-color: hsl(var(--foreground) / 0.35);
+  color: hsl(var(--foreground));
+  box-shadow: var(--shadow-sm);
+}
+
+.wf-model-action:focus-visible,
+.wf-branch__toggle:focus-visible,
+.wf-icon-button:focus-visible,
+.wf-text-button:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.wf-model-action:disabled,
+.wf-icon-button:disabled,
+.wf-text-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Over the second line of the card, where the name of the model will be. */
+.wf-model-action--cta {
+  top: 50%;
+  right: auto;
+  left: 74px;
+  width: auto;
+  height: 22px;
+  margin-top: -9px;
+  padding: 0 10px;
+  border-color: hsl(var(--primary));
+  border-radius: var(--radius-pill);
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wf-model-action--cta:hover:not(:disabled) {
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: var(--shadow-md);
+}
+
+/* ── The route of a Model step, in the step drawer ── */
+.wf-select {
+  width: 100%;
+  height: 2.5rem;
+}
+
+/* What the route holds is written at once: it is set apart from the step. */
+.wf-route {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-lg);
+  padding: 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-card);
+  background: hsl(var(--muted) / 0.35);
+}
+
+.wf-route__hint {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid hsl(var(--border));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.wf-route-model {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wf-route-model .wf-model-button {
+  flex: 1;
+  min-width: 0;
+}
+
+.wf-model-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.wf-fallbacks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-fallback {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 11px;
+  background: hsl(var(--background));
+}
+
+.wf-fallback__index,
+.wf-branch__index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+}
+
+.wf-fallback__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin: 0 4px;
+}
+
+.wf-fallback__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wf-fallback__name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-fallback__key {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  line-height: 1.35;
+}
+
+/* The side panel is narrower than the tier dialog these swatches come from:
+   let them wrap instead of running out of the box. */
+.wf-inspector .header-tier-modal__swatches {
+  grid-template-columns: repeat(auto-fill, 24px);
+}

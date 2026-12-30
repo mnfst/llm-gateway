@@ -3,12 +3,12 @@ import { vi } from 'vitest';
 import {
   createInferenceNode,
   createMaskingWorkflow,
-  type ModelRoute,
   type WorkflowDefinition,
   type WorkflowIssue,
   type WorkflowNode,
   type WorkflowWarning,
 } from 'manifest-shared';
+import { fakeRoutes } from '../components/workflow/workflow-routes.fake';
 
 type Props = Record<string, any>;
 
@@ -41,31 +41,18 @@ export const routerMock = () => ({
   A: (props: { href: string; children: JSX.Element }) => <a href={props.href}>{props.children}</a>,
 });
 
-/** What the key can route to, as the API answers it. */
-export const api = { models: vi.fn(), providers: vi.fn(), custom: vi.fn() };
-export const apiMock = () => ({
-  getAvailableModels: (name: string) => api.models(name),
-  getProviders: (name: string) => api.providers(name),
-  getCustomProviders: (name: string) => api.custom(name),
-});
-
-export const models = [{ model_name: 'gpt-x' }, { model_name: 'gpt-y' }];
-export const customProviders = [{ id: 'c1' }];
 export const issue = (nodeId: string, code: WorkflowIssue['code']): WorkflowIssue => ({
   nodeId,
   port: null,
   code,
   message: code,
 });
-export const route: ModelRoute = { provider: 'anthropic', authType: 'api_key', model: 'claude-x' };
 
-/** Request, a Guardrail step, a model of its own, Restore. */
+/** Request, a Guardrail step, a model on the default route, Restore. */
 export const definition = (): WorkflowDefinition => {
   const template = createMaskingWorkflow();
   const nodes = template.nodes.map((node) =>
-    node.type === 'inference'
-      ? { ...createInferenceNode('model', route), outputs: node.outputs }
-      : node,
+    node.type === 'inference' ? { ...createInferenceNode('model'), outputs: node.outputs } : node,
   );
   return { ...template, nodes };
 };
@@ -79,10 +66,21 @@ export function fakeEditor() {
   const [issues, setIssues] = createSignal<WorkflowIssue[]>([]);
   const [warnings, setWarnings] = createSignal<WorkflowWarning[]>([]);
   const [undoNotice, setUndoNotice] = createSignal<{ message: string } | null>(null);
+  const [saved, setSaved] = createSignal<
+    { saved: boolean; problem?: string; definition: WorkflowDefinition } | undefined
+  >({ saved: true, definition: definition() });
+  const [error, setError] = createSignal<unknown>(undefined);
   return {
     agentName: (() => '') as () => string,
-    state: { error: undefined as unknown },
-    saved: (): { saved: boolean; problem?: string } | undefined => ({ saved: true }),
+    options: undefined as { tierIds?: () => readonly string[] | undefined } | undefined,
+    state: {
+      get error() {
+        return error();
+      },
+    },
+    setError,
+    saved,
+    setSaved,
     loading: () => false,
     connections: () => [{ id: 'c1' }],
     runList: (): { id: string }[] => [{ id: 'run-1' }],
@@ -107,13 +105,11 @@ export function fakeEditor() {
     layout: () => (draft() ? { nodes: [] } : null),
     highlight: () => ['request'],
     shownResult: testResult,
-    enabled: () => true,
     dirty: () => true,
     select: vi.fn(select),
     refetch: vi.fn(),
     refetchRuns: vi.fn(),
     change: vi.fn(),
-    swap: vi.fn(),
     remove: vi.fn(),
     add: vi.fn(),
     connect: vi.fn(),
@@ -122,26 +118,35 @@ export function fakeEditor() {
     test: vi.fn(),
     showRun: vi.fn(),
     save: vi.fn(),
-    saveAndEnable: vi.fn(),
+    reset: vi.fn(),
     discard: vi.fn(),
-    toggle: vi.fn(),
-    applyTemplate: vi.fn(),
     undo: vi.fn(),
     dismissUndo: vi.fn(),
   };
 }
 
-/** The editor the page gets; `reset()` gives the next test a new one. */
-export const page = { editor: fakeEditor() };
+/** The editor and the routes the page gets; `reset()` gives the next test new ones. */
+export const page = { editor: fakeEditor(), routing: fakeRoutes() };
 export const reset = () => {
   page.editor = fakeEditor();
+  page.routing = fakeRoutes();
   setKeyInAddress('my%20key');
 };
 
 export const editorMock = () => ({
-  createWorkflowEditor: (agentName: () => string) => {
+  createWorkflowEditor: (agentName: () => string, options: (typeof page.editor)['options']) => {
     page.editor.agentName = agentName;
+    page.editor.options = options;
     return page.editor;
+  },
+});
+
+/** The key the routes were asked for. */
+export const routesOf = { agentName: (() => '') as () => string };
+export const routesMock = () => ({
+  createKeyRoutes: (agentName: () => string) => {
+    routesOf.agentName = agentName;
+    return page.routing.routes;
   },
 });
 

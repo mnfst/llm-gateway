@@ -1670,7 +1670,8 @@
         "header-tier-modal__swatches"
       ],
       "files": [
-        "routing-header-tiers.css"
+        "routing-header-tiers.css",
+        "workflow-routes.css"
       ]
     },
     "hljs": {
@@ -3103,6 +3104,14 @@
         "routing.css"
       ]
     },
+    "routing-legacy-back": {
+      "classes": [
+        "routing-legacy-back"
+      ],
+      "files": [
+        "routing-legacy.css"
+      ]
+    },
     "routing-modal": {
       "classes": [
         "routing-modal__cap-pill",
@@ -4061,6 +4070,33 @@
         "workflow-canvas.css"
       ]
     },
+    "wf-branch": {
+      "classes": [
+        "wf-branch",
+        "wf-branch--open",
+        "wf-branch--otherwise",
+        "wf-branch__actions",
+        "wf-branch__chevron",
+        "wf-branch__fields",
+        "wf-branch__head",
+        "wf-branch__index",
+        "wf-branch__name",
+        "wf-branch__note",
+        "wf-branch__toggle"
+      ],
+      "files": [
+        "workflow-branches.css",
+        "workflow-routes.css"
+      ]
+    },
+    "wf-branches": {
+      "classes": [
+        "wf-branches"
+      ],
+      "files": [
+        "workflow-branches.css"
+      ]
+    },
     "wf-canvas": {
       "classes": [
         "wf-canvas",
@@ -4164,6 +4200,27 @@
         "workflow-ends.css"
       ]
     },
+    "wf-fallback": {
+      "classes": [
+        "wf-fallback",
+        "wf-fallback__icon",
+        "wf-fallback__index",
+        "wf-fallback__key",
+        "wf-fallback__name",
+        "wf-fallback__text"
+      ],
+      "files": [
+        "workflow-routes.css"
+      ]
+    },
+    "wf-fallbacks": {
+      "classes": [
+        "wf-fallbacks"
+      ],
+      "files": [
+        "workflow-routes.css"
+      ]
+    },
     "wf-field": {
       "classes": [
         "wf-field",
@@ -4204,7 +4261,8 @@
         "wf-icon-button"
       ],
       "files": [
-        "workflow-canvas.css"
+        "workflow-canvas.css",
+        "workflow-routes.css"
       ]
     },
     "wf-input": {
@@ -4242,6 +4300,7 @@
       "files": [
         "workflow-decision.css",
         "workflow-inspector.css",
+        "workflow-routes.css",
         "workflow-steps.css",
         "workflow.css"
       ]
@@ -4252,7 +4311,8 @@
         "wf-issues--note",
         "wf-issues__item",
         "wf-issues__label",
-        "wf-issues__more"
+        "wf-issues__more",
+        "wf-issues__note"
       ],
       "files": [
         "workflow-notices.css",
@@ -4266,7 +4326,6 @@
         "wf-menu__heading",
         "wf-menu__heading--divided",
         "wf-menu__hint",
-        "wf-menu__hint--wrap",
         "wf-menu__item",
         "wf-menu__note",
         "wf-menu__text",
@@ -4277,15 +4336,30 @@
         "wf-menu__tile--guard",
         "wf-menu__tile--inference",
         "wf-menu__tile--link",
-        "wf-menu__tile--plain",
         "wf-menu__tile--restore",
         "wf-menu__title"
       ],
       "files": [
         "workflow-decision.css",
         "workflow-panels.css",
-        "workflow-steps.css",
-        "workflow.css"
+        "workflow-steps.css"
+      ]
+    },
+    "wf-model": {
+      "classes": [
+        "wf-model"
+      ],
+      "files": [
+        "workflow-routes.css"
+      ]
+    },
+    "wf-model-action": {
+      "classes": [
+        "wf-model-action",
+        "wf-model-action--cta"
+      ],
+      "files": [
+        "workflow-routes.css"
       ]
     },
     "wf-model-button": {
@@ -4299,7 +4373,8 @@
         "wf-model-button__text"
       ],
       "files": [
-        "workflow-fields.css"
+        "workflow-fields.css",
+        "workflow-routes.css"
       ]
     },
     "wf-node": {
@@ -4310,9 +4385,11 @@
         "wf-node--decision",
         "wf-node--guard",
         "wf-node--held",
+        "wf-node--inference",
         "wf-node--private",
         "wf-node--restore",
         "wf-node--selected",
+        "wf-node--slotted",
         "wf-node--start",
         "wf-node--traced",
         "wf-node__badge",
@@ -4324,17 +4401,23 @@
         "wf-node__handle",
         "wf-node__handle--in",
         "wf-node__handle--out",
+        "wf-node__note",
+        "wf-node__note-text",
         "wf-node__outcome",
         "wf-node__outcome--blocked",
         "wf-node__outcome--warn",
+        "wf-node__stream",
         "wf-node__summary",
+        "wf-node__summary--cta",
         "wf-node__summary--gone",
         "wf-node__text",
         "wf-node__tile",
-        "wf-node__title"
+        "wf-node__title",
+        "wf-node__title-text"
       ],
       "files": [
         "workflow-decision.css",
+        "workflow-routes.css",
         "workflow-steps.css",
         "workflow.css"
       ]
@@ -4443,12 +4526,37 @@
         "workflow-reviews.css"
       ]
     },
+    "wf-route": {
+      "classes": [
+        "wf-route",
+        "wf-route__hint"
+      ],
+      "files": [
+        "workflow-routes.css"
+      ]
+    },
+    "wf-route-dot": {
+      "classes": [
+        "wf-route-dot"
+      ],
+      "files": [
+        "workflow-routes.css"
+      ]
+    },
     "wf-route-letter": {
       "classes": [
         "wf-route-letter"
       ],
       "files": [
         "workflow-ends.css"
+      ]
+    },
+    "wf-route-model": {
+      "classes": [
+        "wf-route-model"
+      ],
+      "files": [
+        "workflow-routes.css"
       ]
     },
     "wf-run": {
@@ -4505,6 +4613,14 @@
         "workflow-runs.css"
       ]
     },
+    "wf-select": {
+      "classes": [
+        "wf-select"
+      ],
+      "files": [
+        "workflow-routes.css"
+      ]
+    },
     "wf-stage": {
       "classes": [
         "wf-stage"
@@ -4551,16 +4667,6 @@
         "workflow-runs.css"
       ]
     },
-    "wf-templates": {
-      "classes": [
-        "wf-templates",
-        "wf-templates__menu"
-      ],
-      "files": [
-        "workflow-panels.css",
-        "workflow.css"
-      ]
-    },
     "wf-test": {
       "classes": [
         "wf-test",
@@ -4603,7 +4709,8 @@
         "wf-text-button--danger"
       ],
       "files": [
-        "workflow-canvas.css"
+        "workflow-canvas.css",
+        "workflow-routes.css"
       ]
     },
     "wf-threshold": {
@@ -4625,12 +4732,8 @@
     "wf-toolbar": {
       "classes": [
         "wf-toolbar",
-        "wf-toolbar__desc",
-        "wf-toolbar__heading",
         "wf-toolbar__left",
-        "wf-toolbar__right",
-        "wf-toolbar__switch",
-        "wf-toolbar__title"
+        "wf-toolbar__right"
       ],
       "files": [
         "workflow.css"
@@ -4678,7 +4781,8 @@
       ],
       "files": [
         "controls.css",
-        "version-indicator.css"
+        "version-indicator.css",
+        "workflow-inspector.css"
       ]
     },
     "workspace-select": {
@@ -4833,7 +4937,7 @@
       "prop": "color",
       "value": "hsl(var(--muted-foreground))",
       "file": "workflow.css",
-      "line": 214
+      "line": 172
     }
   ],
   "ghostRules": [
@@ -4963,7 +5067,7 @@
       "value": "hsl(var(--foreground))",
       "file": "workflow-notices.css",
       "line": 39,
-      "losesTo": "workflow.css:214"
+      "losesTo": "workflow.css:172"
     }
   ],
   "componentSheets": {
@@ -5034,7 +5138,11 @@
       "components/TagEditor.tsx",
       "components/guardrails/GuardrailFormField.tsx",
       "components/workflow/WorkflowDecisionPicker.tsx",
+      "components/workflow/WorkflowRouteSettings.tsx",
       "pages/RoutingHeaderTiersSection.tsx"
+    ],
+    "routing-legacy.css": [
+      "pages/Routing.tsx"
     ],
     "routing-modal.css": [
       "pages/Welcome.tsx"
@@ -5127,6 +5235,12 @@
     "workflow-notices.css": [
       "(via @import)"
     ],
+    "workflow-routes.css": [
+      "(via @import)"
+    ],
+    "workflow-branches.css": [
+      "(via @import)"
+    ],
     "workflow.css": [
       "pages/Workflow.tsx"
     ]
@@ -5137,146 +5251,146 @@
       "scope": ":root",
       "prop": "--backdrop",
       "file": "workflow.css",
-      "line": 16
-    },
-    {
-      "scope": ":root",
-      "prop": "--bar-input",
-      "file": "workflow.css",
-      "line": 17
-    },
-    {
-      "scope": ":root",
-      "prop": "--font-size-card-title",
-      "file": "workflow.css",
       "line": 18
     },
     {
       "scope": ":root",
-      "prop": "--font-size-section",
+      "prop": "--bar-input",
       "file": "workflow.css",
       "line": 19
     },
     {
       "scope": ":root",
-      "prop": "--private",
+      "prop": "--font-size-card-title",
       "file": "workflow.css",
       "line": 20
     },
     {
       "scope": ":root",
-      "prop": "--private-foreground",
+      "prop": "--font-size-section",
       "file": "workflow.css",
       "line": 21
     },
     {
       "scope": ":root",
-      "prop": "--radius-card",
+      "prop": "--private",
       "file": "workflow.css",
       "line": 22
     },
     {
       "scope": ":root",
-      "prop": "--radius-icon-button",
+      "prop": "--private-foreground",
       "file": "workflow.css",
       "line": 23
     },
     {
       "scope": ":root",
-      "prop": "--success-foreground",
+      "prop": "--radius-card",
       "file": "workflow.css",
       "line": 24
     },
     {
       "scope": ":root",
-      "prop": "--surface-tint",
+      "prop": "--radius-icon-button",
       "file": "workflow.css",
       "line": 25
     },
     {
       "scope": ":root",
-      "prop": "--transition-reveal",
+      "prop": "--success-foreground",
       "file": "workflow.css",
       "line": 26
     },
     {
       "scope": ":root",
-      "prop": "--wf-guard",
+      "prop": "--surface-tint",
+      "file": "workflow.css",
+      "line": 27
+    },
+    {
+      "scope": ":root",
+      "prop": "--transition-reveal",
       "file": "workflow.css",
       "line": 28
     },
     {
       "scope": ":root",
-      "prop": "--wf-guard-tint",
-      "file": "workflow.css",
-      "line": 29
-    },
-    {
-      "scope": ":root",
-      "prop": "--wf-block",
+      "prop": "--wf-guard",
       "file": "workflow.css",
       "line": 30
     },
     {
       "scope": ":root",
-      "prop": "--wf-block-tint",
+      "prop": "--wf-guard-tint",
       "file": "workflow.css",
       "line": 31
     },
     {
       "scope": ":root",
-      "prop": "--wf-on-bright",
+      "prop": "--wf-block",
+      "file": "workflow.css",
+      "line": 32
+    },
+    {
+      "scope": ":root",
+      "prop": "--wf-block-tint",
       "file": "workflow.css",
       "line": 33
+    },
+    {
+      "scope": ":root",
+      "prop": "--wf-on-bright",
+      "file": "workflow.css",
+      "line": 35
     },
     {
       "scope": ".dark",
       "prop": "--bar-input",
       "file": "workflow.css",
-      "line": 37
+      "line": 39
     },
     {
       "scope": ".dark",
       "prop": "--private",
       "file": "workflow.css",
-      "line": 38
+      "line": 40
     },
     {
       "scope": ".dark",
       "prop": "--surface-tint",
       "file": "workflow.css",
-      "line": 39
+      "line": 41
     },
     {
       "scope": ".dark",
       "prop": "--wf-guard",
       "file": "workflow.css",
-      "line": 40
+      "line": 42
     },
     {
       "scope": ".dark",
       "prop": "--wf-guard-tint",
       "file": "workflow.css",
-      "line": 41
+      "line": 43
     },
     {
       "scope": ".dark",
       "prop": "--wf-block",
       "file": "workflow.css",
-      "line": 42
+      "line": 44
     },
     {
       "scope": ".dark",
       "prop": "--wf-block-tint",
       "file": "workflow.css",
-      "line": 43
+      "line": 45
     }
   ],
   "stats": {
     "tokens": 88,
     "darkOverrides": 37,
-    "blocks": 359,
-    "classes": 1742,
+    "blocks": 369,
+    "classes": 1770,
     "canonicalRules": 16,
     "ghostRules": 16
   }

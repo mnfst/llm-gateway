@@ -8,6 +8,7 @@ import {
 } from 'manifest-shared';
 import WorkflowAddMenu, { menuTop } from '../../../src/components/workflow/WorkflowAddMenu';
 import type { AddableNodeType } from '../../../src/services/workflow-graph';
+import { twoRoutes } from '../../services/workflow-route.fixtures';
 
 const onPick = vi.fn();
 const onConnect = vi.fn();
@@ -29,7 +30,7 @@ const mount = (types: AddableNodeType[], options: Options = {}) =>
       targets={options.targets ?? []}
       canDisconnect={options.canDisconnect ?? false}
       full={options.full ?? false}
-      models={[]}
+      catalog={twoRoutes()}
       onPick={onPick}
       onConnect={onConnect}
       onDisconnect={onDisconnect}
@@ -42,7 +43,6 @@ const titles = () =>
 const headings = () =>
   [...document.querySelectorAll('.wf-menu__heading')].map((element) => element.textContent);
 const item = (name: RegExp) => screen.getByRole('menuitem', { name });
-const route = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-x' };
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -92,16 +92,15 @@ describe('WorkflowAddMenu', () => {
   });
 
   it('sends the branch to a model or a Block step that exists, each said as on the canvas', () => {
-    const named = { ...createInferenceNode('m1', route), label: 'Private model', source: 'model' };
-    const routed = { ...createInferenceNode('m2', null), label: '' };
+    const premium = createInferenceNode('m1', 'tier-1');
+    const routed = createInferenceNode('m2');
     const refuse = { ...createBlockNode('b1'), label: 'Refuse' };
-    mount(OPEN_BRANCH, { targets: [named as WorkflowNode, routed, refuse] });
+    mount(OPEN_BRANCH, { targets: [premium, routed, refuse] });
     expect(headings()).toEqual(['Add a step', 'Or send this branch to']);
-    expect(titles().slice(5)).toEqual(['Private model', 'Model', 'Refuse']);
-    // A model that follows the routing of the key says so: it has no model to choose.
-    const existing = screen.getAllByRole('menuitem', { name: /^Model/ })[1]!;
-    expect(existing.textContent).toContain("This key's routing");
-    expect(item(/^Private model/).textContent).toContain('gpt-x');
+    // A Model step goes by the name of its route, which tells two of them apart.
+    expect(titles().slice(5)).toEqual(['Premium', 'Default', 'Refuse']);
+    expect(item(/^Default/).textContent).toContain('GPT X');
+    expect(item(/^Premium/).textContent).toContain('No model yet');
     expect(item(/^Refuse/).querySelector('.wf-menu__tile--block')).not.toBeNull();
     fireEvent.click(item(/^Refuse/));
     expect(onConnect).toHaveBeenCalledExactlyOnceWith('b1');

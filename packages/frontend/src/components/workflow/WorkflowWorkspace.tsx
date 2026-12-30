@@ -1,8 +1,10 @@
 import { Show, createSignal, type Component } from 'solid-js';
-import type { WorkflowNode } from 'manifest-shared';
-import type { AvailableModel, CustomProviderData } from '../../services/api.js';
+import { WORKFLOW_VERSION, workflowTierIds, type WorkflowNode } from 'manifest-shared';
 import type { WorkflowEditor } from '../../services/workflow-editor.js';
 import { followsUnsure, isAnswerStep, type PortRef } from '../../services/workflow-graph.js';
+import { answerIsChecked } from '../../services/workflow-route-view.js';
+import type { KeyRoutes } from '../../services/workflow-routes.js';
+import type { RunNames } from '../../services/workflow-run-display.js';
 import WorkflowCanvas from './WorkflowCanvas.js';
 import WorkflowInspector from './WorkflowInspector.js';
 import WorkflowTestPanel from './WorkflowTestPanel.js';
@@ -10,14 +12,16 @@ import WorkflowUndoBar from './WorkflowUndoBar.js';
 import { IconPlay } from './icons.js';
 
 interface Props {
+  agentName: string;
   editor: WorkflowEditor;
-  models: AvailableModel[];
-  customProviders: CustomProviderData[];
+  /** The routes of the key, and what changes them. */
+  routes: KeyRoutes;
+  /** What gives the run shown its names: the steps on the canvas and the routes. */
+  names: RunNames;
   /** True while a dialog is open above the step drawer (the model picker, a request). */
   dialogOpen: boolean;
   /** An open branch whose menu must open on the canvas. */
   openBranch: PortRef | null;
-  onPickModel: (nodeId: string) => void;
 }
 
 /** Space the test button takes at the bottom of the canvas. */
@@ -32,25 +36,39 @@ interface StepPanelProps extends Props {
   onWidth: (width: number) => void;
 }
 
+/**
+ * The custom routes a route cannot be deleted for: the ones another step of
+ * the canvas names, and the ones a saved step names (requests still reach them).
+ */
+function lockedTiers(editor: WorkflowEditor, stepId: string): Set<string> {
+  const saved = editor.saved();
+  const others = (editor.draft()?.nodes ?? []).filter((node) => node.id !== stepId);
+  const stored = saved?.saved ? saved.definition.nodes : [];
+  return new Set(
+    workflowTierIds({ version: WORKFLOW_VERSION, start: '', nodes: [...others, ...stored] }),
+  );
+}
+
 /** The settings of the selected step, wired to the editor. */
 const StepPanel: Component<StepPanelProps> = (props) => {
   const draft = () => props.editor.draft();
   const id = () => props.node.id;
   return (
     <WorkflowInspector
+      agentName={props.agentName}
       node={props.node}
       onAnswer={!!draft() && isAnswerStep(draft()!, id())}
       afterUnsure={!!draft() && followsUnsure(draft()!, id())}
       issues={props.editor.issues().filter((issue) => issue.nodeId === id())}
       warnings={props.editor.warnings().filter((warning) => warning.nodeId === id())}
-      models={props.models}
-      customProviders={props.customProviders}
+      routes={props.routes}
+      lockedTiers={lockedTiers(props.editor, id())}
+      checked={!!draft() && answerIsChecked(draft()!, props.node)}
       dirty={props.editor.dirty()}
       saving={props.editor.busy() === 'save'}
+      blocked={props.editor.issues().length > 0}
       suspended={props.dialogOpen}
-      onChange={(patch) => props.editor.change(id(), patch)}
-      onPickModel={() => props.onPickModel(id())}
-      onSwap={() => props.editor.swap(id())}
+      onChange={(patch, said) => props.editor.change(id(), patch, said)}
       onDelete={() => props.editor.remove(id())}
       onClose={() => props.editor.select(null)}
       onSave={() => void props.editor.save()}
@@ -72,13 +90,13 @@ const TestArea: Component<TestProps> = (props) => (
     fallback={
       <button type="button" class="wf-test-button wf-overlay" onClick={() => props.onOpen(true)}>
         <IconPlay size={13} />
-        Test workflow
+        Test a request
       </button>
     }
   >
     <WorkflowTestPanel
       definition={props.editor.draft()!}
-      models={props.models}
+      names={props.names}
       result={props.editor.testResult()}
       running={props.editor.busy() === 'test'}
       onRun={props.editor.test}
@@ -115,8 +133,9 @@ const WorkflowWorkspace: Component<Props> = (props) => {
         connections={props.editor.connections()}
         highlight={props.editor.highlight()}
         steps={props.editor.shownResult()?.steps ?? []}
-        models={props.models}
-        customProviders={props.customProviders}
+        catalog={props.routes.catalog()}
+        names={props.names}
+        busyRoute={props.routes.busy()}
         panelWidth={props.editor.selectedNode() ? panelWidth() : 0}
         insetBottom={insetBottom()}
         openBranch={props.openBranch}
@@ -124,6 +143,7 @@ const WorkflowWorkspace: Component<Props> = (props) => {
         onAdd={props.editor.add}
         onConnect={props.editor.connect}
         onDisconnect={props.editor.disconnect}
+        onChangeModel={props.routes.pickers.openModel}
       >
         <WorkflowUndoBar
           notice={props.editor.undoNotice()}

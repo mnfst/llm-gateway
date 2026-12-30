@@ -1,132 +1,103 @@
-import { Match, Show, Switch, type Component } from 'solid-js';
+import { Index, Show, createSignal, type Component } from 'solid-js';
 import {
-  workflowMetadataHeader,
+  WORKFLOW_CONDITION_MAX_RULES,
   type WorkflowConditionNode,
-  type WorkflowConditionOperator,
-  type WorkflowConditionSource,
+  type WorkflowConditionRule,
 } from 'manifest-shared';
-import { Field, Segmented } from './WorkflowFields.js';
+import {
+  OTHERWISE_LABEL,
+  addRule,
+  canAddRule,
+  conditionRuleName,
+  moveRule,
+  removeRule,
+  updateRule,
+} from '../../services/workflow-branches.js';
+import WorkflowConditionRuleRow from './WorkflowConditionRule.js';
+import { IconPlus } from './icons.js';
 
 interface Props {
   node: WorkflowConditionNode;
-  onChange: (patch: Partial<WorkflowConditionNode>) => void;
+  /** `said` names a change the canvas offers to take back. */
+  onChange: (patch: Partial<WorkflowConditionNode>, said?: string) => void;
 }
 
-const SOURCES: { value: WorkflowConditionSource; label: string }[] = [
-  { value: 'metadata', label: 'Metadata' },
-  { value: 'header', label: 'Header' },
-  { value: 'tag', label: 'Key tag' },
-];
-
-const KEY_LABELS: Record<WorkflowConditionSource, string> = {
-  metadata: 'Metadata key',
-  header: 'Header name',
-  tag: 'Tag name',
-};
-
-const KEY_EXAMPLES: Record<WorkflowConditionSource, string> = {
-  metadata: 'private',
-  header: 'x-plan',
-  tag: 'team',
-};
-
-const OPERATORS: { value: WorkflowConditionOperator; label: string }[] = [
-  { value: 'equals', label: 'Is' },
-  { value: 'contains', label: 'Contains' },
-  { value: 'exists', label: 'Is set' },
-];
-
-/** Keeps only the characters a metadata key, a header name or a tag name may contain. */
-export function sanitizeConditionKey(raw: string, source: WorkflowConditionSource): string {
-  const lower = raw.toLowerCase();
-  if (source === 'header') return lower.replace(/[^a-z0-9-]/g, '').slice(0, 64);
-  const kept = lower.replace(/[^a-z0-9_-]/g, '');
-  // A tag name starts with a letter or a digit.
-  return source === 'tag' ? kept.replace(/^[_-]+/, '').slice(0, 40) : kept.slice(0, 32);
+/** Gives the focus back to the branch that moved: its buttons changed place with it. */
+function focusMoved(list: HTMLElement | undefined, ruleId: string, delta: -1 | 1): void {
+  const row = list?.querySelector(`[data-rule="${ruleId}"]`);
+  const button = (way: number) =>
+    row?.querySelector<HTMLButtonElement>(`[data-move="${way}"]:not([disabled])`);
+  (button(delta) ?? button(-delta))?.focus();
 }
 
-/** Where the value is read from, spelled out with the key being typed. */
-const KeyHint: Component<{ node: WorkflowConditionNode }> = (props) => {
-  const name = () => props.node.key || KEY_EXAMPLES[props.node.source];
+/** Adds a branch, until the step has as many as it can hold. */
+const AddBranch: Component<{ node: WorkflowConditionNode; onAdd: () => void }> = (props) => (
+  <Show
+    when={canAddRule(props.node)}
+    fallback={
+      <p class="wf-field__hint">An If step has at most {WORKFLOW_CONDITION_MAX_RULES} branches.</p>
+    }
+  >
+    <button type="button" class="wf-text-button" onClick={() => props.onAdd()}>
+      <IconPlus size={13} />
+      Add a branch
+    </button>
+  </Show>
+);
+
+/**
+ * Settings of an If step: its branches in the order they are checked, then
+ * "Otherwise". One branch is open at a time, so that a long list stays short.
+ */
+const WorkflowConditionForm: Component<Props> = (props) => {
+  let list: HTMLUListElement | undefined;
+  const only = props.node.rules.length === 1 ? props.node.rules[0]!.id : null;
+  const [openId, setOpenId] = createSignal<string | null>(only);
+  const add = () => {
+    const patch = addRule(props.node);
+    props.onChange(patch);
+    setOpenId(patch.rules[patch.rules.length - 1]!.id);
+  };
+  const move = (ruleId: string, delta: -1 | 1) => {
+    props.onChange(moveRule(props.node, ruleId, delta));
+    focusMoved(list, ruleId, delta);
+  };
+  const remove = (rule: WorkflowConditionRule) =>
+    props.onChange(
+      removeRule(props.node, rule.id),
+      `The "${conditionRuleName(rule)}" branch was removed.`,
+    );
   return (
-    <Switch>
-      <Match when={props.node.source === 'metadata'}>
-        Read from <code>metadata.{name()}</code> in the request body, or from the{' '}
-        <code>{workflowMetadataHeader(name())}</code> header.
-      </Match>
-      <Match when={props.node.source === 'header'}>
-        Read from the <code>{name()}</code> header of the request.
-      </Match>
-      <Match when={props.node.source === 'tag'}>
-        Read from the <code>{name()}</code> tag of this key. A request cannot change it.
-      </Match>
-    </Switch>
+    <div class="wf-field">
+      <span class="wf-field__label" id="wf-branches-label">
+        Branches
+      </span>
+      <p class="wf-field__hint">
+        The first branch that matches wins. A request that matches none takes "{OTHERWISE_LABEL}".
+      </p>
+      <ul ref={list} class="wf-branches" aria-labelledby="wf-branches-label">
+        <Index each={props.node.rules}>
+          {(rule, index) => (
+            <WorkflowConditionRuleRow
+              rule={rule()}
+              index={index}
+              count={props.node.rules.length}
+              open={openId() === rule().id}
+              onToggle={() => setOpenId(openId() === rule().id ? null : rule().id)}
+              onChange={(patch) => props.onChange(updateRule(props.node, rule().id, patch))}
+              onMove={(delta) => move(rule().id, delta)}
+              onRemove={() => remove(rule())}
+            />
+          )}
+        </Index>
+        <li class="wf-branch wf-branch--otherwise">
+          <span class="wf-branch__name">{OTHERWISE_LABEL}</span>
+          <span class="wf-branch__note">When no branch matches</span>
+        </li>
+      </ul>
+      <AddBranch node={props.node} onAdd={add} />
+    </div>
   );
 };
-
-const KeyField: Component<Props> = (props) => (
-  <Field
-    label={KEY_LABELS[props.node.source]}
-    for="wf-condition-key"
-    hint={<KeyHint node={props.node} />}
-  >
-    <input
-      id="wf-condition-key"
-      class="modal-card__input wf-input"
-      type="text"
-      autocomplete="off"
-      spellcheck={false}
-      placeholder={KEY_EXAMPLES[props.node.source]}
-      value={props.node.key}
-      onInput={(event) =>
-        props.onChange({ key: sanitizeConditionKey(event.currentTarget.value, props.node.source) })
-      }
-    />
-  </Field>
-);
-
-const ValueField: Component<Props> = (props) => (
-  <Field label="Value" for="wf-condition-value" hint="Upper and lower case are treated the same.">
-    <input
-      id="wf-condition-value"
-      class="modal-card__input wf-input"
-      type="text"
-      autocomplete="off"
-      spellcheck={false}
-      maxLength={128}
-      placeholder="true"
-      value={props.node.value}
-      onInput={(event) => props.onChange({ value: event.currentTarget.value })}
-    />
-  </Field>
-);
-
-/** Settings of an If step: what to look at and what to compare it with. */
-const WorkflowConditionForm: Component<Props> = (props) => (
-  <>
-    <Field label="Look at">
-      <Segmented
-        label="Look at"
-        value={props.node.source}
-        options={SOURCES}
-        onChange={(source) =>
-          props.onChange({ source, key: sanitizeConditionKey(props.node.key, source) })
-        }
-      />
-    </Field>
-    <KeyField node={props.node} onChange={props.onChange} />
-    <Field label="Condition">
-      <Segmented
-        label="Condition"
-        value={props.node.operator}
-        options={OPERATORS}
-        onChange={(operator) => props.onChange({ operator })}
-      />
-    </Field>
-    <Show when={props.node.operator !== 'exists'}>
-      <ValueField node={props.node} onChange={props.onChange} />
-    </Show>
-  </>
-);
 
 export default WorkflowConditionForm;

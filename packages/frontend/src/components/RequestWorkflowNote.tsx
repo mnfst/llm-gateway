@@ -2,7 +2,7 @@ import { Show, createResource, type Component } from 'solid-js';
 import { isFailedStatus, type WorkflowReviewStatus } from 'manifest-shared';
 import { getWorkflowRunOfRequest } from '../services/api/workflow.js';
 import { getWorkflowReview } from '../services/api/workflow-reviews.js';
-import { keyWorkflowPath } from '../services/key-paths.js';
+import { keyRoutingPath } from '../services/key-paths.js';
 import {
   WORKFLOW_STOP_LABELS,
   workflowStopOf,
@@ -48,7 +48,7 @@ export function requestWorkflowReason(request: StoppedRequest): string | null {
 
 function explanation(stop: WorkflowStop, answered: boolean): string {
   if (stop === 'could_not_run') {
-    return "This key's workflow is switched on but could not run, so the request was stopped before a model was called.";
+    return "This key's workflow could not run, so the request was stopped before a model was called.";
   }
   return answered
     ? "A step of this key's workflow stopped the answer. The model did answer, and was paid: its attempt below is a success."
@@ -95,7 +95,7 @@ const ReviewState: Component<{ review: HeldReview }> = (props) => (
 /**
  * In the details of a request its key's workflow ended: what happened, the
  * message the caller got, whether the answer is held for a review and where
- * that review stands, and the way to the key's Workflow tab. Renders nothing
+ * that review stands, and the way to the key's Routing tab. Renders nothing
  * for any other request.
  */
 const RequestWorkflowNote: Component<RequestWorkflowNoteProps> = (props) => {
@@ -126,8 +126,8 @@ const RequestWorkflowNote: Component<RequestWorkflowNoteProps> = (props) => {
           </Show>
           <Show when={props.request.agent_name}>
             {(key) => (
-              <a class="request-note__link" href={keyWorkflowPath(key())}>
-                Open the Workflow tab of {key()}
+              <a class="request-note__link" href={keyRoutingPath(key())}>
+                Open the Routing tab of {key()}
               </a>
             )}
           </Show>

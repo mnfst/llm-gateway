@@ -1,72 +1,80 @@
 import { For, Show, createSignal, type Component } from 'solid-js';
-import type { WorkflowIssue, WorkflowTemplateId, WorkflowWarning } from 'manifest-shared';
-import WorkflowTemplateMenu from './WorkflowTemplateMenu.js';
+import type { WorkflowIssue, WorkflowWarning } from 'manifest-shared';
+import { plural } from '../../services/workflow-run-display.js';
+import WorkflowConfirm from './WorkflowConfirm.js';
 import { IconAlert } from './icons.js';
 
 interface Props {
-  enabled: boolean;
   dirty: boolean;
-  /** True once the workflow has been saved at least once. */
+  /** True once the steps of the key were saved: its requests follow them. */
   saved: boolean;
   saving: boolean;
-  /** True while the workflow of the key is on its way: nothing can be saved or switched. */
+  /** True while the steps of the key are on their way: nothing can be saved. */
   loading: boolean;
   issues: WorkflowIssue[];
   warnings: WorkflowWarning[];
   onSave: () => void;
-  onSaveAndEnable: () => void;
   onDiscard: () => void;
-  onToggle: () => void;
-  onTemplate: (id: WorkflowTemplateId) => void;
+  /** Deletes the saved steps. Asked for confirmation here first. */
+  onReset: () => void;
   onIssue: (issue: WorkflowIssue) => void;
   onWarning: (nodeId: string) => void;
 }
 
 const MAX_ISSUES_SHOWN = 3;
 
-/** What the switch stands for: the saved workflow, never the changes still on the canvas. */
-function statusText(enabled: boolean, dirty: boolean): string {
-  if (!enabled) return 'Off: requests use routing only';
-  return dirty ? 'On: requests go through the saved version' : 'On: every request goes through it';
+/** What the requests of the key do right now, whatever is on the canvas. */
+function liveText(props: Pick<Props, 'dirty' | 'saved'>): string {
+  if (props.dirty) {
+    return props.saved
+      ? 'Requests follow the saved steps until you save.'
+      : 'Nothing is saved yet: requests use the routes of this key as before.';
+  }
+  return props.saved
+    ? 'Saved: every request of this key follows these steps.'
+    : 'Nothing saved yet: this is how the requests of this key are routed today.';
 }
 
-/** On: every request of this key goes through the saved workflow. Off: routing as usual. */
-const ToolbarStatus: Component<
-  Pick<Props, 'enabled' | 'dirty' | 'saving' | 'loading' | 'onToggle'>
-> = (props) => (
+/** Where the canvas stands: what is live, what waits for Save, what keeps it from being saved. */
+const ToolbarStatus: Component<Pick<Props, 'dirty' | 'saved' | 'issues'>> = (props) => (
   <div class="wf-toolbar__left">
-    <button
-      type="button"
-      class="settings-switch"
-      classList={{ 'settings-switch--on': props.enabled }}
-      role="switch"
-      aria-checked={props.enabled}
-      aria-label="Run the saved workflow on every request"
-      disabled={props.saving || props.loading}
-      onClick={() => props.onToggle()}
-    >
-      <span class="settings-switch__track">
-        <span class="settings-switch__thumb" />
-      </span>
-    </button>
-    <span class="wf-status" classList={{ 'wf-status--on': props.enabled }}>
+    <span class="wf-status" classList={{ 'wf-status--on': props.saved && !props.dirty }}>
       <span class="wf-status__dot" />
-      {statusText(props.enabled, props.dirty)}
+      {liveText(props)}
     </span>
     <Show when={props.dirty}>
       <span class="wf-status wf-status--draft">Unsaved changes</span>
     </Show>
+    <Show when={props.issues.length > 0}>
+      <span class="wf-status wf-status--draft">
+        {plural(props.issues.length, 'thing')} to finish before you can save
+      </span>
+    </Show>
   </div>
 );
 
-/** Save keeps the switch where it is; while it is off, one button saves and switches on. */
+const RESET_DESC =
+  'The saved steps are deleted. Requests go back to the default route, and to the custom routes ' +
+  'that are on. The routes, their models and their fallbacks are kept.';
+
+/** Reset asks first; Save is off until the canvas changed and has nothing left to finish. */
 const ToolbarActions: Component<Props> = (props) => {
+  const [confirming, setConfirming] = createSignal(false);
   const idle = () => !props.saving && !props.loading;
-  const offer = () => props.dirty && !props.enabled;
+  const canSave = () => props.dirty && props.issues.length === 0 && idle();
   return (
     <div class="wf-toolbar__right">
-      <WorkflowTemplateMenu disabled={!idle()} onTemplate={props.onTemplate} />
-      <Show when={props.dirty && props.saved}>
+      <Show when={props.saved}>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          disabled={!idle()}
+          onClick={() => setConfirming(true)}
+        >
+          Reset
+        </button>
+      </Show>
+      <Show when={props.dirty}>
         <button type="button" class="btn btn--ghost btn--sm" onClick={props.onDiscard}>
           Discard
         </button>
@@ -74,30 +82,29 @@ const ToolbarActions: Component<Props> = (props) => {
       <button
         type="button"
         class="btn btn--sm"
-        classList={{
-          'btn--primary': props.dirty && props.enabled,
-          'btn--outline': !props.dirty || !props.enabled,
-        }}
-        disabled={!props.dirty || !idle()}
+        classList={{ 'btn--primary': canSave(), 'btn--outline': !canSave() }}
+        disabled={!canSave()}
         onClick={props.onSave}
       >
         {props.saving ? 'Saving…' : 'Save'}
       </button>
-      <Show when={offer()}>
-        <button
-          type="button"
-          class="btn btn--primary btn--sm"
-          disabled={!idle()}
-          onClick={props.onSaveAndEnable}
-        >
-          Save and switch on
-        </button>
+      <Show when={confirming()}>
+        <WorkflowConfirm
+          title="Reset the routing of this key?"
+          description={RESET_DESC}
+          confirmLabel="Reset"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            props.onReset();
+          }}
+        />
       </Show>
     </div>
   );
 };
 
-/** What is left to finish before the workflow can run. Each line opens where to fix it. */
+/** What is left to finish before the steps can be saved. Each line opens where to fix it. */
 const IssuesBar: Component<Pick<Props, 'issues' | 'onIssue'>> = (props) => {
   const [all, setAll] = createSignal(false);
   const shown = () => (all() ? props.issues : props.issues.slice(0, MAX_ISSUES_SHOWN));
@@ -127,20 +134,25 @@ const IssuesBar: Component<Pick<Props, 'issues' | 'onIssue'>> = (props) => {
   );
 };
 
-/** What is worth knowing and does not keep the workflow from running. */
+/** What is worth knowing and does not keep the steps from being saved. */
 const NotesBar: Component<Pick<Props, 'warnings' | 'onWarning'>> = (props) => (
   <div class="wf-issues wf-issues--note" role="status">
     <IconAlert size={15} />
     <span class="wf-issues__label">Worth a look:</span>
     <For each={props.warnings}>
-      {(warning) => (
-        <button
-          type="button"
-          class="wf-issues__item"
-          onClick={() => props.onWarning(warning.nodeId)}
-        >
-          {warning.message}
-        </button>
+      {(warning, index) => (
+        <span class="wf-issues__note">
+          <span id={`wf-note-${index()}`}>{warning.message}</span>
+          {/* Named apart from the note: a note may read like an action of its own. */}
+          <button
+            type="button"
+            class="wf-issues__item"
+            aria-describedby={`wf-note-${index()}`}
+            onClick={() => props.onWarning(warning.nodeId)}
+          >
+            Show the step
+          </button>
+        </span>
       )}
     </For>
   </div>
@@ -150,13 +162,7 @@ const NotesBar: Component<Pick<Props, 'warnings' | 'onWarning'>> = (props) => (
 const WorkflowToolbar: Component<Props> = (props) => (
   <>
     <header class="wf-toolbar">
-      <ToolbarStatus
-        enabled={props.enabled}
-        dirty={props.dirty}
-        saving={props.saving}
-        loading={props.loading}
-        onToggle={props.onToggle}
-      />
+      <ToolbarStatus dirty={props.dirty} saved={props.saved} issues={props.issues} />
       <ToolbarActions {...props} />
     </header>
     <Show when={props.issues.length > 0}>

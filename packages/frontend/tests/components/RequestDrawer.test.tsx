@@ -207,7 +207,7 @@ describe('RequestDrawer', () => {
     expect(list.querySelector('.wf-steps__error')).toBeNull();
   });
 
-  it('names the guardrail and the model of a step, and shows why a run failed', async () => {
+  it('names the guardrail and the route of a step, and shows why a run failed', async () => {
     mockGetMessageDetails.mockResolvedValue({ message: fullMessage });
     const step = (over: Record<string, unknown>) => ({
       nodeId: 'n',
@@ -226,8 +226,9 @@ describe('RequestDrawer', () => {
             label: 'Llama Guard',
             detail: { guardrail: 'llama_guard', flagged: false, costUsd: 0.0004 },
           }),
-          step({ type: 'inference', detail: { source: 'routing', model: null } }),
-          step({ type: 'inference', detail: { source: 'model', model: 'gpt-x' } }),
+          step({ type: 'inference', detail: { source: 'routing', tier: null } }),
+          // A route that is gone keeps its id: a run stores no name.
+          step({ type: 'inference', detail: { source: 'tier', tier: 'tier-gone' } }),
         ],
         outcome: 'error',
         usage: { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
@@ -242,8 +243,8 @@ describe('RequestDrawer', () => {
     expect(rows[0].querySelector('.wf-steps__kind')?.textContent).toBe('Guardrail · Llama Guard');
     expect(rows[0].querySelector('.wf-steps__outcome')?.textContent).toBe('nothing flagged');
     expect(rows[0].querySelector('.wf-steps__time')?.textContent).toBe('$0.00040 · 1.2 s');
-    expect(rows[1].querySelector('.wf-steps__outcome')?.textContent).toBe("This key's routing");
-    expect(rows[2].querySelector('.wf-steps__outcome')?.textContent).toBe('gpt-x');
+    expect(rows[1].querySelector('.wf-steps__outcome')?.textContent).toBe('Default route');
+    expect(rows[2].querySelector('.wf-steps__outcome')?.textContent).toBe('tier-gone');
     expect(rows[1].querySelector('.wf-steps__stage')?.textContent).toBe('Model');
     expect(list.querySelector('.wf-steps__meta')?.textContent).toBe('3 steps · 5 ms in steps');
     expect(list.querySelector('.wf-steps__error')?.textContent).toBe(

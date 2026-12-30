@@ -21,10 +21,9 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 import WorkflowInspector from '../../../src/components/workflow/WorkflowInspector';
+import { fakeRoutes, type FakeRoutes } from './workflow-routes.fake';
 
 const onChange = vi.fn();
-const onPickModel = vi.fn();
-const onSwap = vi.fn();
 const onDelete = vi.fn();
 const onClose = vi.fn();
 const onSave = vi.fn();
@@ -35,6 +34,9 @@ interface Extra {
   saving?: boolean;
   suspended?: boolean;
   afterUnsure?: boolean;
+  blocked?: boolean;
+  checked?: boolean;
+  fake?: FakeRoutes;
 }
 const mount = (
   node: WorkflowNode,
@@ -49,14 +51,15 @@ const mount = (
       afterUnsure={extra.afterUnsure}
       issues={issues}
       warnings={extra.warnings}
-      models={[]}
-      customProviders={[]}
+      agentName="my-key"
+      routes={(extra.fake ?? fakeRoutes()).routes}
+      lockedTiers={new Set()}
+      checked={extra.checked ?? false}
+      blocked={extra.blocked ?? false}
       dirty={extra.dirty ?? false}
       saving={extra.saving ?? false}
       suspended={extra.suspended}
       onChange={onChange}
-      onPickModel={onPickModel}
-      onSwap={onSwap}
       onDelete={onDelete}
       onClose={onClose}
       onSave={onSave}
@@ -71,7 +74,6 @@ const issue = (message: string): WorkflowIssue => ({
 });
 const hint = () => document.querySelector('.wf-inspector__hint')!.textContent;
 const tile = () => document.querySelector('.wf-inspector__tile')!;
-const route = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-x' };
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -84,42 +86,50 @@ describe('WorkflowInspector: the other steps', () => {
     expect(tile().querySelector('svg')).not.toBeNull();
   });
 
-  it('renames a step, and swaps the two branches of an If', () => {
+  it('renames a step, and lists the branches of an If', () => {
     mount({ ...createConditionNode('c'), label: 'Private?' });
     const name = document.getElementById('wf-node-name') as HTMLInputElement;
     expect(name.value).toBe('Private?');
     fireEvent.input(name, { target: { value: 'Internal?' } });
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ label: 'Internal?' });
-    fireEvent.click(screen.getByRole('button', { name: 'Swap true and false' }));
-    expect(onSwap).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('list', { name: 'Branches' })).toBeDefined();
+    // A branch that is removed is named, so that the canvas can offer to take it back.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the "New branch" branch' }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      { rules: [], outputs: { else: null } },
+      'The "New branch" branch was removed.',
+    );
   });
 
   it.each<[string, WorkflowNode, boolean, RegExp]>([
     ['Guardrail', createGuardNode('g'), false, /Check the request/],
     ['Guardrail', createGuardNode('g'), true, /Check the answer/],
-    ['If', createConditionNode('c'), false, /one branch or the other/],
+    ['If', createConditionNode('c'), false, /the first branch that matches/],
     ['Restore data', createRestoreNode('r'), true, /Put the masked values back/],
     ['Block', createBlockNode('b'), false, /Stop the request/],
-    ['Model', createInferenceNode('m', null), false, /The model that answers/],
-    ['Model', createInferenceNode('m', route), false, /The model that answers/],
+    ['Model', createInferenceNode('m'), false, /The route that answers the request/],
+    ['Model', createInferenceNode('m', 'tier-1'), false, /The route that answers the request/],
   ])('shows the settings of a %s step', (kind, node, onAnswer, text) => {
     mount(node, onAnswer);
     expect(screen.getByRole('dialog', { name: kind })).toBeDefined();
     expect(hint()).toMatch(text);
     expect(tile().className).toContain(`wf-inspector__tile--${node.type}`);
     expect(tile().children.length).toBeGreaterThan(0);
-    // Only a step with two branches that mean the opposite can swap them.
-    expect(screen.queryByRole('button', { name: /^Swap/ }) !== null).toBe(
-      node.type === 'condition',
-    );
   });
 
-  it('opens the model picker and passes the changes on for a model of its own', () => {
-    mount(createInferenceNode('m', route));
-    fireEvent.click(document.querySelector('.wf-model-button')!);
-    expect(onPickModel).toHaveBeenCalledTimes(1);
-    const body = document.querySelector('.wf-inspector__body')!;
-    fireEvent.click(body.querySelector('[role="radio"][aria-checked="false"]')!);
+  it('gives a Model step its route in place of a name, and opens the model picker', () => {
+    const fake = fakeRoutes();
+    mount(createInferenceNode('m'), false, [], { fake, checked: true });
+    // A Model step goes by the name of its route.
+    expect(document.getElementById('wf-node-name')).toBeNull();
+    expect((screen.getByLabelText('Route') as HTMLSelectElement).value).toBe('default');
+    expect(screen.getByRole('region', { name: 'Route: Default' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change model' }));
+    expect(fake.pickers.openModel).toHaveBeenCalledExactlyOnceWith('default');
+    expect(document.querySelector('.wf-field__hint--warn')!.textContent).toContain(
+      'sent in one piece once checked',
+    );
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep the conversation on this model' }));
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
@@ -128,7 +138,6 @@ describe('WorkflowInspector: the other steps', () => {
     expect(document.querySelector('.wf-model-button')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Redact' }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ action: 'redact' });
-    expect(onPickModel).not.toHaveBeenCalled();
   });
 
   it('lists what must be fixed, without the name of the step in front', () => {
@@ -187,6 +196,13 @@ describe('WorkflowInspector: the other steps', () => {
     expect(save().disabled).toBe(true);
   });
 
+  it('cannot be saved while a step of the canvas has something left to finish', () => {
+    mount(createBlockNode('b'), false, [], { dirty: true, blocked: true });
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(save.title).toBe('Finish the steps marked on the canvas first');
+  });
+
   it('can be saved from the request too, which has nothing else in its footer', () => {
     mount(createDefaultWorkflow().nodes[0]!, false, [], { dirty: true });
     expect(screen.getByRole('button', { name: 'Save' })).toBeDefined();
@@ -239,37 +255,6 @@ describe('WorkflowInspector: the other steps', () => {
     stopped.stopPropagation();
     document.dispatchEvent(stopped);
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('tells the page how wide it is, again when its size changes, and 0 once closed', () => {
-    const observed: Array<() => void> = [];
-    const disconnect = vi.fn();
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        constructor(callback: () => void) {
-          observed.push(callback);
-        }
-        observe() {}
-        disconnect = disconnect;
-      },
-    );
-    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(420);
-    const { unmount } = mount(createBlockNode('b'));
-    expect(onWidth).toHaveBeenLastCalledWith(420);
-    width.mockReturnValue(360);
-    observed[0]!();
-    expect(onWidth).toHaveBeenLastCalledWith(360);
-    unmount();
-    expect(onWidth).toHaveBeenLastCalledWith(0);
-    expect(disconnect).toHaveBeenCalledTimes(1);
-    width.mockRestore();
-    vi.unstubAllGlobals();
-  });
-
-  it('tells its width once where sizes cannot be watched', () => {
-    mount(createBlockNode('b'));
-    expect(onWidth).toHaveBeenCalledExactlyOnceWith(0);
   });
 
   it('closes from its button, its backdrop and Escape, and on no other key', () => {

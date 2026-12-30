@@ -152,6 +152,12 @@
   border-top: 1px solid hsl(var(--border));
 }
 
+/* The dev-only Wingman button (44px tall, 22px from the corner) sits on this
+   corner and would cover Save. Production builds never render it. */
+body:has(.wingman-fab) .wf-inspector__footer {
+  padding-bottom: calc(22px + 44px + var(--gap-sm));
+}
+
 .wf-inspector__step-actions,
 .wf-inspector__save {
   display: flex;

@@ -3,22 +3,34 @@ import {
   WORKFLOW_DECISION_UNSURE,
   findWorkflowNode,
   workflowPorts,
-  type ModelRoute,
   type WorkflowConditionNode,
   type WorkflowDefinition,
   type WorkflowGuardNode,
+  type WorkflowInferenceNode,
   type WorkflowNode,
   type WorkflowNodeType,
   type WorkflowTraceStep,
 } from 'manifest-shared';
-import type { AvailableModel } from './api.js';
-import { stripCustomPrefix } from './routing-utils.js';
+import { conditionRuleSummary, portLabel } from './workflow-branches.js';
 import {
   ANSWER_DECISION_HINT,
   decisionOutcome,
   decisionSummary,
 } from './workflow-decision-display.js';
 import { failureWords } from './workflow-failures.js';
+import {
+  NO_MODEL,
+  ROUTE_GONE,
+  fallbackCount,
+  routeModelLabel,
+  routeOfStep,
+  type KeyRoute,
+  type RouteCatalog,
+} from './workflow-route-view.js';
+import { NO_RUN_NAMES, runBranchName, type RunNames } from './workflow-run-names.js';
+
+/** A step reads the answer of the model: it is collected first, then sent in one go. */
+export const ANSWER_IN_ONE_PIECE = 'sent in one piece once checked';
 
 export const NODE_KIND_LABELS: Record<WorkflowNodeType, string> = {
   start: 'Request',
@@ -32,25 +44,20 @@ export const NODE_KIND_LABELS: Record<WorkflowNodeType, string> = {
 
 export const NODE_KIND_HINTS: Record<WorkflowNodeType, string> = {
   start: 'Every request sent to this key starts here.',
-  condition: 'Take one branch or the other, based on what the request carries.',
+  condition: 'Send the request down the first branch that matches what it carries.',
   guard: 'Check the request with a guardrail, then mask, redact or block what it finds.',
   decision: 'Ask a decision model a question about the request, and branch on its answer.',
-  inference: 'The model that answers the request.',
+  inference: 'The route that answers the request: a model and its fallbacks.',
   restore: 'Put the masked values back in the answer.',
   block: 'Stop the request and answer with a message.',
 };
 
-const OPERATOR_WORDS: Record<WorkflowConditionNode['operator'], string> = {
-  equals: '=',
-  contains: 'contains',
-  exists: 'is set',
-};
-
+/** Second line of an If step: what its only branch checks, or how many branches it has. */
 export function conditionSummary(node: WorkflowConditionNode): string {
-  if (node.key === '') return 'Not set up yet';
-  const left = node.source === 'metadata' ? node.key : `${node.source} ${node.key}`;
-  if (node.operator === 'exists') return `${left} ${OPERATOR_WORDS.exists}`;
-  return `${left} ${OPERATOR_WORDS[node.operator]} ${node.value || '…'}`;
+  const [first] = node.rules;
+  if (!first) return 'No branch yet';
+  if (node.rules.length === 1) return conditionRuleSummary(first);
+  return `${node.rules.length} branches, the first match wins`;
 }
 
 /** What a step whose guardrail or decision model was removed from the account says. */
@@ -75,9 +82,10 @@ export function branchActionLabel(
   if (!node) return 'Add a step here';
   const name = nodeLabel(node);
   const several = workflowPorts(node).length > 1;
+  const branch = portLabel(node, at.port);
   if (!canAdd)
-    return several ? `Change the "${at.port}" branch of ${name}` : `Change what follows ${name}`;
-  return several ? `Add a step on the "${at.port}" branch of ${name}` : `Add a step after ${name}`;
+    return several ? `Change the "${branch}" branch of ${name}` : `Change what follows ${name}`;
+  return several ? `Add a step on the "${branch}" branch of ${name}` : `Add a step after ${name}`;
 }
 
 /** What a Guardrail step does, in a few words: "Presidio · masks what it finds". */
@@ -90,25 +98,57 @@ export function guardSummary(node: WorkflowGuardNode): string {
   return 'Choose a guardrail';
 }
 
-function sameProvider(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
+/** What a Model step says while it has no route: none chosen, or one that was deleted. */
+function missingRoute(node: WorkflowInferenceNode): string {
+  return node.tier ? ROUTE_GONE : 'Choose a route';
 }
 
-/** Display name of the model a route points to, falling back to its id. */
-export function routeModelLabel(route: ModelRoute | null, models: AvailableModel[]): string {
-  if (!route) return 'Choose a model';
-  const exact = models.find(
-    (m) => m.model_name === route.model && sameProvider(m.provider, route.provider),
-  );
-  const match = exact ?? models.find((m) => m.model_name === route.model);
-  return match?.display_name || stripCustomPrefix(route.model);
+/** The model a Model step answers with, in words: its name, or why it has none. */
+export function modelStepSummary(node: WorkflowInferenceNode, catalog: RouteCatalog): string {
+  const route = routeOfStep(node, catalog.routes);
+  if (!route) return missingRoute(node);
+  return route.primary ? routeModelLabel(route.primary, catalog.models) : NO_MODEL;
+}
+
+/** The name of a Model step: the name of its route, which is what tells two of them apart. */
+export function modelStepTitle(node: WorkflowInferenceNode, catalog: RouteCatalog): string {
+  return routeOfStep(node, catalog.routes)?.name ?? nodeLabel(node);
+}
+
+/** What happens while a route has no model: a custom route hands over to the default one. */
+function noModelNote(route: KeyRoute): string {
+  return route.id === null
+    ? 'Requests that name a model still work'
+    : 'Uses the default route until then';
+}
+
+/**
+ * Third line of a Model step: its fallbacks and how the answer leaves.
+ * `checked` is true when a step reads the answer before it is sent.
+ */
+export function modelStepNote(
+  node: WorkflowInferenceNode,
+  catalog: RouteCatalog,
+  checked: boolean,
+): string {
+  const route = routeOfStep(node, catalog.routes);
+  if (!route) return '';
+  if (!route.primary) return noModelNote(route);
+  const parts = [fallbackCount(route) ?? 'No fallback'];
+  if (checked) parts.push(ANSWER_IN_ONE_PIECE);
+  return parts.join(' · ');
+}
+
+/** The name of a step on the canvas: a Model step goes by its route. */
+export function stepTitle(node: WorkflowNode, catalog: RouteCatalog): string {
+  return node.type === 'inference' ? modelStepTitle(node, catalog) : nodeLabel(node);
 }
 
 /**
  * Second line of a step on the canvas. `gone` is true for a step whose
  * guardrail or decision model is no longer among the account's connections.
  */
-export function nodeSummary(node: WorkflowNode, models: AvailableModel[], gone = false): string {
+export function nodeSummary(node: WorkflowNode, catalog: RouteCatalog, gone = false): string {
   if (gone) return CONNECTION_GONE;
   if (node.type === 'start') return 'Every request';
   if (node.type === 'condition') return conditionSummary(node);
@@ -116,8 +156,7 @@ export function nodeSummary(node: WorkflowNode, models: AvailableModel[], gone =
   if (node.type === 'decision') return decisionSummary(node);
   if (node.type === 'restore') return 'Masked values go back in';
   if (node.type === 'block') return 'Answer with a message';
-  if (node.type === 'inference' && node.source === 'routing') return "This key's routing";
-  return routeModelLabel(node.route, models);
+  return modelStepSummary(node, catalog);
 }
 
 const GUARD_RESULT_WORDS: Record<string, string> = { mask: 'masked', redact: 'redacted' };
@@ -161,12 +200,15 @@ function guardOutcome(step: WorkflowTraceStep): string {
 /**
  * Short outcome shown on a step after a run, e.g. "Yes · 97%" or "3 masked".
  * `steps` is the run the step belongs to: it tells a refusal from a review.
+ * `names` gives the branch an If step took the name it has today.
  */
 export function stepOutcome(
   step: WorkflowTraceStep | undefined,
   steps?: readonly WorkflowTraceStep[],
+  names: RunNames = NO_RUN_NAMES,
 ): string | null {
   if (!step) return null;
+  if (step.type === 'condition') return runBranchName(step, names);
   if (step.type === 'guard') return guardOutcome(step);
   if (step.type === 'decision') return decisionOutcome(step);
   if (step.type === 'block') return stepHeld(step, steps) ? 'held for review' : 'blocked';

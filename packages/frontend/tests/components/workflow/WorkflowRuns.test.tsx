@@ -11,6 +11,7 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 import WorkflowRuns, { RUNS_SHOWN } from '../../../src/components/workflow/WorkflowRuns';
+import { NO_RUN_NAMES, type RunNames } from '../../../src/services/workflow-run-names';
 
 const onSelect = vi.fn();
 const onRefresh = vi.fn();
@@ -65,7 +66,8 @@ const RUNS = [
 interface Extra {
   loading?: boolean;
   error?: unknown;
-  enabled?: boolean;
+  saved?: boolean;
+  names?: RunNames;
   stepIds?: string[];
 }
 const mount = (
@@ -78,8 +80,8 @@ const mount = (
       runs={runs}
       loading={extra.loading ?? false}
       error={extra.error}
-      enabled={extra.enabled ?? true}
-      models={[]}
+      saved={extra.saved ?? true}
+      names={extra.names ?? NO_RUN_NAMES}
       selectedId={selectedId}
       stepIds={new Set(extra.stepIds ?? ['n'])}
       requestsHref="/keys/demo/requests"
@@ -97,11 +99,11 @@ const statusOf = (row: HTMLElement) => row.querySelector<HTMLElement>('.status-b
 beforeEach(() => vi.clearAllMocks());
 
 describe('WorkflowRuns', () => {
-  it('says so when no request has gone through a workflow that is on', () => {
+  it('says so when no request has gone through the saved steps', () => {
     mount([]);
     expect(
       screen.getByText(
-        'No request has gone through this workflow yet. Send one with this key to see it here.',
+        'No request has gone through these steps yet. Send one with this key to see it here.',
       ),
     ).toBeDefined();
     expect(rows()).toHaveLength(0);
@@ -111,9 +113,13 @@ describe('WorkflowRuns', () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('says to switch the workflow on first when it is off', () => {
-    mount([], null, { enabled: false });
-    expect(screen.getByText(/Switch it on, then send a request with this key/)).toBeDefined();
+  it('says where the requests are until the steps are saved', () => {
+    mount([], null, { saved: false });
+    expect(
+      screen.getByText(
+        'Requests are listed here once the steps are saved. Until then they are in the Requests log.',
+      ),
+    ).toBeDefined();
   });
 
   it('shows rows that wait while the first list loads, not "no request"', () => {
@@ -163,14 +169,14 @@ describe('WorkflowRuns', () => {
     expect(modelOf(refused!).textContent).toBe('—');
   });
 
-  it('shows the answer of a decision, the model and what the steps cost', () => {
+  it('shows the answer of a decision, the route and what the steps cost', () => {
     mount();
     const answered = rows()[2]!;
     // The request and the model say nothing a path needs.
     expect(texts(answered)).toEqual(['Risky request?: No · 1%']);
     expect(statusOf(answered).textContent).toBe('Passed');
     expect(statusOf(answered).className).toBe('status-badge status-badge--ok');
-    expect(modelOf(answered).textContent).toBe("This key's routing");
+    expect(modelOf(answered).textContent).toBe('Default route');
     expect(answered.querySelector('.wf-run__duration')!.textContent).toBe('$0.00020 · 420 ms');
     expect(rows()[0]!.querySelector('.wf-run__duration')!.textContent).toBe('420 ms');
     expect(answered.querySelector('.wf-run__time')!.textContent).toMatch(

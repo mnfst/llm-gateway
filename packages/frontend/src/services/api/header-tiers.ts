@@ -31,6 +31,11 @@ export interface CreateHeaderTierInput {
   header_key: string;
   header_value: string;
   badge_color: TierColor;
+  /**
+   * False for a route the Routing canvas places itself: the tier is created
+   * switched off, and saving the canvas switches on the ones a step uses.
+   */
+  enabled?: boolean;
 }
 
 export function listHeaderTiers(agentName: string) {
@@ -53,7 +58,7 @@ export function createHeaderTier(agentName: string, input: CreateHeaderTierInput
 export function updateHeaderTier(
   agentName: string,
   id: string,
-  patch: Partial<CreateHeaderTierInput>,
+  patch: Partial<Omit<CreateHeaderTierInput, 'enabled'>>,
 ) {
   return fetchMutate<HeaderTier>(routingPath(agentName, `header-tiers/${encodeURIComponent(id)}`), {
     method: 'PUT',

@@ -370,7 +370,9 @@ const RequestDrawer: Component<RequestDrawerProps> = (props) => {
                   request={{ ...msg(), status: requestStatus() }}
                   answered={attempts().some((attempt) => isSuccessStatus(attempt.status))}
                 />
-                <Show when={msg().id}>{(id) => <WorkflowRunSteps requestId={id()} />}</Show>
+                <Show when={msg().id}>
+                  {(id) => <WorkflowRunSteps requestId={id()} agentName={msg().agent_name} />}
+                </Show>
               </div>
 
               <div class="drawer__split">

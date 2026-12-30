@@ -30,9 +30,9 @@ const privacy = () => createPrivacyWorkflow({ standard: null, private: null });
 const gated = () =>
   workflow([
     startNode('gate'),
-    { ...createConditionNode('gate'), outputs: { true: 'refuse', false: 'model' } },
+    { ...createConditionNode('gate'), outputs: { b1: 'refuse', else: 'model' } },
     createBlockNode('refuse'),
-    createInferenceNode('model', null),
+    createInferenceNode('model'),
   ]);
 const gridOf = (definition: WorkflowDefinition) => {
   const nodes = mapOf(definition);
@@ -155,7 +155,7 @@ describe('assignRows', () => {
 
   it('keeps the rows a tall step needs when its branches share one', () => {
     const definition = gated();
-    definition.nodes.find((n) => n.id === 'gate')!.outputs = { true: 'model', false: 'model' };
+    definition.nodes.find((n) => n.id === 'gate')!.outputs = { b1: 'model', else: 'model' };
     const nodes = mapOf(definition);
     const tall = assignColumns(definition, nodes);
     assignRows(definition, nodes, tall, (node) => (node.id === 'gate' ? 3 : 1));

@@ -5,7 +5,8 @@ import {
   type WorkflowRunResult,
   type WorkflowTraceStep,
 } from 'manifest-shared';
-import { getWorkflowRunOfRequest } from '../../services/api/workflow.js';
+import { listHeaderTiers } from '../../services/api/header-tiers.js';
+import { getWorkflow, getWorkflowRunOfRequest } from '../../services/api/workflow.js';
 import { decisionStepKind } from '../../services/workflow-decision-display.js';
 import {
   NODE_KIND_LABELS,
@@ -21,10 +22,14 @@ import {
   runErrorText,
   stepsCost,
 } from '../../services/workflow-run-display.js';
+import { keyRoutes } from '../../services/workflow-route-view.js';
+import { NO_RUN_NAMES, runStepRoute, type RunNames } from '../../services/workflow-run-names.js';
 import '../../styles/workflow-run-steps.css';
 
 interface Props {
   requestId: string;
+  /** The key of the request: its steps and its routes give the branches and routes their names. */
+  agentName?: string | null;
 }
 
 type Stage = 'before' | 'model' | 'after';
@@ -56,10 +61,14 @@ function kindOf(step: WorkflowTraceStep): string {
     : kind;
 }
 
-function outcomeOf(step: WorkflowTraceStep, steps: WorkflowTraceStep[]): string | null {
-  if (step.type !== 'inference') return stepOutcome(step, steps);
-  const { source, model } = step.detail;
-  return source === 'routing' || typeof model !== 'string' ? "This key's routing" : model;
+/** What a step did: the branch an If step took, the route a Model step used, a verdict. */
+function outcomeOf(
+  step: WorkflowTraceStep,
+  steps: WorkflowTraceStep[],
+  names: RunNames,
+): string | null {
+  if (step.type !== 'inference') return stepOutcome(step, steps, names);
+  return runStepRoute(step, names);
 }
 
 function costOf(step: WorkflowTraceStep): string | null {
@@ -80,6 +89,7 @@ interface RowProps {
   step: WorkflowTraceStep;
   /** Every step of the run, in order. */
   steps: WorkflowTraceStep[];
+  names: RunNames;
   index: number;
   first: boolean;
 }
@@ -99,7 +109,7 @@ const StepRow: Component<RowProps> = (props) => (
     <span class="wf-steps__num">{props.index + 1}</span>
     <span class="wf-steps__name">{props.step.label || kindLabel(props.step)}</span>
     <span class="wf-steps__kind">{kindOf(props.step)}</span>
-    <span class="wf-steps__outcome">{outcomeOf(props.step, props.steps) ?? ''}</span>
+    <span class="wf-steps__outcome">{outcomeOf(props.step, props.steps, props.names) ?? ''}</span>
     <span class="wf-steps__time">
       <Show when={costOf(props.step)}>{(cost) => <>{cost()} · </>}</Show>
       {formatMs(props.step.durationMs)}
@@ -112,7 +122,9 @@ const StepRow: Component<RowProps> = (props) => (
  * ran on the answer. Under them, why the run failed or what became of an
  * answer held for a person, in plain words.
  */
-export const WorkflowStepList: Component<{ result: WorkflowRunResult }> = (props) => (
+export const WorkflowStepList: Component<{ result: WorkflowRunResult; names?: RunNames }> = (
+  props,
+) => (
   <>
     <ol class="wf-steps__list">
       <For each={props.result.steps}>
@@ -120,6 +132,7 @@ export const WorkflowStepList: Component<{ result: WorkflowRunResult }> = (props
           <StepRow
             step={step}
             steps={props.result.steps}
+            names={props.names ?? NO_RUN_NAMES}
             index={index()}
             first={index() === 0 || stageOf(props.result.steps[index() - 1]!) !== stageOf(step)}
           />
@@ -134,6 +147,18 @@ export const WorkflowStepList: Component<{ result: WorkflowRunResult }> = (props
 );
 
 /**
+ * The steps and the routes of a key, as they are now. A run that cannot be
+ * given names (another key, a read that failed) shows the ids it kept.
+ */
+async function namesOfKey(agentName: string): Promise<RunNames> {
+  const [state, tiers] = await Promise.all([
+    getWorkflow(agentName).catch(() => null),
+    listHeaderTiers(agentName).catch(() => []),
+  ]);
+  return { definition: state?.definition ?? null, routes: keyRoutes([], tiers) };
+}
+
+/**
  * Every step a request went through in its key's workflow, in the request's
  * details panel. Renders nothing for a request no workflow handled.
  */
@@ -141,6 +166,11 @@ const WorkflowRunSteps: Component<Props> = (props) => {
   const [run] = createResource(
     () => props.requestId,
     (id) => getWorkflowRunOfRequest(id).catch(() => null),
+  );
+  // Read only for a request that has steps to show.
+  const [names] = createResource(
+    () => (run.loading || !run() ? false : props.agentName || false),
+    namesOfKey,
   );
   return (
     // While another request loads, `run()` still holds the steps of the previous one.
@@ -151,7 +181,7 @@ const WorkflowRunSteps: Component<Props> = (props) => {
             <span class="wf-steps__title">Workflow</span>
             <span class="wf-steps__meta">{stepsSummary(found().result)}</span>
           </header>
-          <WorkflowStepList result={found().result} />
+          <WorkflowStepList result={found().result} names={names.latest ?? NO_RUN_NAMES} />
         </section>
       )}
     </Show>

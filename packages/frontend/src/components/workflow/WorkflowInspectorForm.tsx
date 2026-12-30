@@ -1,6 +1,6 @@
 import { Match, Switch, type Component } from 'solid-js';
 import type { WorkflowNode } from 'manifest-shared';
-import type { AvailableModel, CustomProviderData } from '../../services/api.js';
+import type { KeyRoutes } from '../../services/workflow-routes.js';
 import WorkflowConditionForm from './WorkflowConditionForm.js';
 import WorkflowDecisionForm from './WorkflowDecisionForm.js';
 import { WorkflowInferenceForm } from './WorkflowModelForms.js';
@@ -12,10 +12,16 @@ export interface InspectorFormProps {
   onAnswer: boolean;
   /** True for a Block step the "unsure" branch of a Decision step leads to. */
   afterUnsure?: boolean;
-  models: AvailableModel[];
-  customProviders: CustomProviderData[];
-  onChange: (patch: Partial<WorkflowNode>) => void;
-  onPickModel: () => void;
+  /** The key the steps belong to. */
+  agentName: string;
+  /** The routes of the key, and what changes them. */
+  routes: KeyRoutes;
+  /** The custom routes another step of the canvas, or a saved step, sends requests to. */
+  lockedTiers: ReadonlySet<string>;
+  /** True for a Model step whose answer a step reads before it is sent. */
+  checked: boolean;
+  /** `said` names a change the canvas offers to take back. */
+  onChange: (patch: Partial<WorkflowNode>, said?: string) => void;
 }
 
 type NodeOf<T extends WorkflowNode['type']> = Extract<WorkflowNode, { type: T }>;
@@ -26,7 +32,7 @@ const WorkflowInspectorForm: Component<InspectorFormProps> = (props) => (
     <Match when={props.node.type === 'start'}>
       <p class="wf-inspector__note">
         Requests enter here with their messages, headers and <code>metadata</code>. Add steps after
-        it to check or change the request, and to decide which model answers.
+        it to check or change the request, and to decide which route answers.
       </p>
     </Match>
     <Match when={props.node.type === 'guard'}>
@@ -54,10 +60,11 @@ const WorkflowInspectorForm: Component<InspectorFormProps> = (props) => (
     </Match>
     <Match when={props.node.type === 'inference'}>
       <WorkflowInferenceForm
+        agentName={props.agentName}
         node={props.node as NodeOf<'inference'>}
-        models={props.models}
-        customProviders={props.customProviders}
-        onPickModel={props.onPickModel}
+        routes={props.routes}
+        lockedTiers={props.lockedTiers}
+        checked={props.checked}
         onChange={props.onChange}
       />
     </Match>

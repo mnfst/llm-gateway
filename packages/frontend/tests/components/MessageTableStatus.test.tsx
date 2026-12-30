@@ -89,7 +89,7 @@ describe('MessageTable status labels', () => {
     const pill = screen.getByText('Workflow could not run');
     expect(pill.tagName).toBe('SPAN');
     expect(pill.getAttribute('title')).toBe(
-      "This key's workflow is switched on but could not run, so the request was stopped.",
+      "This key's workflow could not run, so the request was stopped.",
     );
   });
 

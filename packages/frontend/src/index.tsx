@@ -27,8 +27,10 @@ const AgentMessagesRedirect = lazyReload(() => import('./pages/AgentMessagesRedi
 const MessageLog = lazyReload(() => import('./pages/MessageLog.jsx'));
 const TagPage = lazyReload(() => import('./pages/TagPage.jsx'));
 const Settings = lazyReload(() => import('./pages/Settings.jsx'));
-const Routing = lazyReload(() => import('./pages/Routing.jsx'));
-const Workflow = lazyReload(() => import('./pages/Workflow.jsx'));
+const AgentWorkflowRedirect = lazyReload(() => import('./pages/AgentWorkflowRedirect.jsx'));
+// The Routing tab is the canvas of steps. The page it replaced stays reachable at /routing/legacy.
+const Routing = lazyReload(() => import('./pages/Workflow.jsx'));
+const LegacyRouting = lazyReload(() => import('./pages/Routing.jsx'));
 const Playground = lazyReload(() => import('./pages/Playground.jsx'));
 const Limits = lazyReload(() => import('./pages/Limits.jsx'));
 const Account = lazyReload(() => import('./pages/Account.jsx'));
@@ -111,8 +113,9 @@ render(
           <Route path="/integrations/mcp" component={McpServer} />
           <Route path="/integrations/cli" component={Cli} />
           <Route path="/keys/:agentName" component={AgentGuard}>
-            {/* Redirects: /limits → /guardrails, /messages → global /messages */}
+            {/* Redirects: /limits → /guardrails, /workflow → /routing, /messages → global /messages */}
             <Route path="/limits" component={AgentLimitsRedirect} />
+            <Route path="/workflow" component={AgentWorkflowRedirect} />
             <Route path="/messages" component={AgentMessagesRedirect} />
 
             {/* Tabbed shell wraps Overview / Routing / Limits / Settings */}
@@ -122,7 +125,7 @@ render(
               {/* The Requests log, scoped to this key (MessageLog's per-key mode) */}
               <Route path="/requests" component={MessageLog} />
               <Route path="/routing" component={Routing} />
-              <Route path="/workflow" component={Workflow} />
+              <Route path="/routing/legacy" component={LegacyRouting} />
               <Route path="/providers" component={AgentProviders} />
               <Route path="/guardrails" component={Limits} />
               <Route path="/settings/*" component={Settings} />

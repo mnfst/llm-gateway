@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { keyWorkflowPath } from '../../src/services/key-paths';
+import { keyLegacyRoutingPath, keyRoutingPath } from '../../src/services/key-paths';
 
-describe('keyWorkflowPath', () => {
-  it('leads to the Workflow tab of the key, with its name encoded', () => {
-    expect(keyWorkflowPath('support')).toBe('/keys/support/workflow');
-    expect(keyWorkflowPath('team a/b')).toBe('/keys/team%20a%2Fb/workflow');
+describe('keyRoutingPath', () => {
+  it('leads to the Routing tab of the key, with its name encoded', () => {
+    expect(keyRoutingPath('support')).toBe('/keys/support/routing');
+    expect(keyRoutingPath('team a/b')).toBe('/keys/team%20a%2Fb/routing');
+  });
+});
+
+describe('keyLegacyRoutingPath', () => {
+  it('leads to the former Routing page of the key, under its Routing tab', () => {
+    expect(keyLegacyRoutingPath('support')).toBe('/keys/support/routing/legacy');
+    expect(keyLegacyRoutingPath('team a/b')).toBe('/keys/team%20a%2Fb/routing/legacy');
   });
 });

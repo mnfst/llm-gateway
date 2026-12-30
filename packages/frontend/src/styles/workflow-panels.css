@@ -100,12 +100,3 @@
   margin: 6px 0;
   background: hsl(var(--border));
 }
-
-.wf-menu__tile--plain {
-  background: hsl(var(--muted));
-  color: hsl(var(--muted-foreground));
-}
-
-.wf-templates__menu {
-  max-height: min(70vh, 520px);
-}

@@ -21,10 +21,9 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 import WorkflowInspector from '../../../src/components/workflow/WorkflowInspector';
+import { fakeRoutes, type FakeRoutes } from './workflow-routes.fake';
 
 const onChange = vi.fn();
-const onPickModel = vi.fn();
-const onSwap = vi.fn();
 const onDelete = vi.fn();
 const onClose = vi.fn();
 const onSave = vi.fn();
@@ -35,6 +34,9 @@ interface Extra {
   saving?: boolean;
   suspended?: boolean;
   afterUnsure?: boolean;
+  blocked?: boolean;
+  checked?: boolean;
+  fake?: FakeRoutes;
 }
 const mount = (
   node: WorkflowNode,
@@ -49,14 +51,15 @@ const mount = (
       afterUnsure={extra.afterUnsure}
       issues={issues}
       warnings={extra.warnings}
-      models={[]}
-      customProviders={[]}
+      agentName="my-key"
+      routes={(extra.fake ?? fakeRoutes()).routes}
+      lockedTiers={new Set()}
+      checked={extra.checked ?? false}
+      blocked={extra.blocked ?? false}
       dirty={extra.dirty ?? false}
       saving={extra.saving ?? false}
       suspended={extra.suspended}
       onChange={onChange}
-      onPickModel={onPickModel}
-      onSwap={onSwap}
       onDelete={onDelete}
       onClose={onClose}
       onSave={onSave}
@@ -71,7 +74,6 @@ const issue = (message: string): WorkflowIssue => ({
 });
 const hint = () => document.querySelector('.wf-inspector__hint')!.textContent;
 const tile = () => document.querySelector('.wf-inspector__tile')!;
-const route = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-x' };
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -102,14 +104,42 @@ describe('WorkflowInspector: a Decision step', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ instructions: 'Risky?' });
   });
 
-  it('never offers to swap its branches, even when it has two', () => {
-    mount({
-      ...createDecisionNode('d'),
-      kind: 'choice',
-      choices: [{ value: 'billing', description: '' }],
-    });
-    expect(screen.queryByRole('button', { name: /^Swap/ })).toBeNull();
+  it('is deleted from its footer', () => {
+    mount(createDecisionNode('d'));
     fireEvent.click(screen.getByRole('button', { name: 'Delete step' }));
     expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WorkflowInspector: its width', () => {
+  it('tells the page how wide it is, again when its size changes, and 0 once closed', () => {
+    const observed: Array<() => void> = [];
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          observed.push(callback);
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(420);
+    const { unmount } = mount(createBlockNode('b'));
+    expect(onWidth).toHaveBeenLastCalledWith(420);
+    width.mockReturnValue(360);
+    observed[0]!();
+    expect(onWidth).toHaveBeenLastCalledWith(360);
+    unmount();
+    expect(onWidth).toHaveBeenLastCalledWith(0);
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    width.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('tells its width once where sizes cannot be watched', () => {
+    mount(createBlockNode('b'));
+    expect(onWidth).toHaveBeenCalledExactlyOnceWith(0);
   });
 });

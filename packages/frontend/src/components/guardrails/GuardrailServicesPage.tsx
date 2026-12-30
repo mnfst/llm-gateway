@@ -39,7 +39,7 @@ const PAGE_COPY: Record<GuardrailServiceKind, PageCopy> = {
       'Connect guardrails that check requests and answers, then use them as steps of a workflow.',
     heading: 'Guardrails',
     subtitle:
-      "Models and services that check a request before it reaches a model, or an answer before it reaches your app. Connect one here, then add it as a step in a key's Workflow tab.",
+      "Models and services that check a request before it reaches a model, or an answer before it reaches your app. Connect one here, then add it as a step in a key's Routing tab.",
     connectedHeading: 'My guardrail connections',
     emptyTitle: 'No guardrail connected yet',
     loadFailed: 'Your guardrails could not be loaded. Check your connection, then try again.',

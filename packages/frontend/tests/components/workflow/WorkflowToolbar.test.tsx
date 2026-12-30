@@ -1,19 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { WORKFLOW_TEMPLATES, type WorkflowIssue, type WorkflowWarning } from 'manifest-shared';
+import type { WorkflowIssue, WorkflowWarning } from 'manifest-shared';
 import WorkflowToolbar from '../../../src/components/workflow/WorkflowToolbar';
 
 const actions = {
   onSave: vi.fn(),
-  onSaveAndEnable: vi.fn(),
   onDiscard: vi.fn(),
-  onToggle: vi.fn(),
-  onTemplate: vi.fn(),
+  onReset: vi.fn(),
   onIssue: vi.fn(),
   onWarning: vi.fn(),
 };
 interface State {
-  enabled?: boolean;
   dirty?: boolean;
   saved?: boolean;
   saving?: boolean;
@@ -24,7 +21,6 @@ interface State {
 const mount = (state: State = {}) =>
   render(() => (
     <WorkflowToolbar
-      enabled={state.enabled ?? false}
       dirty={state.dirty ?? false}
       saved={state.saved ?? true}
       saving={state.saving ?? false}
@@ -40,137 +36,129 @@ const issue = (n: number): WorkflowIssue => ({
   code: 'missing_guardrail',
   message: `Issue ${n}`,
 });
-const toggle = () =>
-  screen.getByRole('switch', {
-    name: 'Run the saved workflow on every request',
-  }) as HTMLButtonElement;
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const status = () => document.querySelector('.wf-toolbar__left')!;
 
 beforeEach(() => vi.clearAllMocks());
 
-describe('WorkflowToolbar: the switch', () => {
-  it('says requests use routing only while the workflow is off', () => {
+describe('WorkflowToolbar: what is true now', () => {
+  it('has no switch and no templates: saved steps always apply', () => {
     mount();
-    expect(toggle().getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText('Off: requests use routing only')).toBeDefined();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Templates' })).toBeNull();
+  });
+
+  it('says that nothing is saved yet, and how requests are routed meanwhile', () => {
+    mount({ saved: false });
+    expect(status().textContent).toBe(
+      'Nothing saved yet: this is how the requests of this key are routed today.',
+    );
+    expect(status().querySelector('.wf-status--on')).toBeNull();
+  });
+
+  it('says the requests follow the saved steps', () => {
+    mount();
+    expect(status().textContent).toBe('Saved: every request of this key follows these steps.');
+    expect(status().querySelector('.wf-status--on')).not.toBeNull();
     expect(screen.queryByText('Unsaved changes')).toBeNull();
-    fireEvent.click(toggle());
-    expect(actions.onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it('says every request goes through a workflow that is on', () => {
-    mount({ enabled: true });
-    expect(toggle().getAttribute('aria-checked')).toBe('true');
-    expect(toggle().className).toContain('settings-switch--on');
-    expect(screen.getByText('On: every request goes through it')).toBeDefined();
-  });
-
-  // Good test: the switch stands for the saved workflow, never for the changes on the canvas.
-  it('says requests go through the saved version while changes are not saved', () => {
-    mount({ enabled: true, dirty: true });
-    expect(screen.getByText('On: requests go through the saved version')).toBeDefined();
+  // The status stands for what requests do now, never for the changes on the canvas.
+  it('says the changes on the canvas are not live until they are saved', () => {
+    mount({ dirty: true });
+    expect(status().textContent).toContain('Requests follow the saved steps until you save.');
     expect(screen.getByText('Unsaved changes')).toBeDefined();
+    expect(status().querySelector('.wf-status--on')).toBeNull();
   });
 
-  it.each([{ saving: true }, { loading: true }])('cannot be moved while %o', (state) => {
-    mount(state);
-    expect(toggle().disabled).toBe(true);
+  it('says the first changes of a key apply to nothing yet', () => {
+    mount({ dirty: true, saved: false });
+    expect(status().textContent).toContain(
+      'Nothing is saved yet: requests use the routes of this key as before.',
+    );
+  });
+
+  it('counts what is left to finish before the steps can be saved', () => {
+    mount({ dirty: true, issues: [issue(1)] });
+    expect(status().textContent).toContain('1 thing to finish before you can save');
+    mount({ dirty: true, issues: [issue(1), issue(2)] });
+    expect(document.body.textContent).toContain('2 things to finish before you can save');
   });
 });
 
 describe('WorkflowToolbar: saving', () => {
-  it('has nothing to save, discard or switch on while nothing changed', () => {
+  it('has nothing to save or discard while nothing changed', () => {
     mount();
     expect(button('Save').disabled).toBe(true);
     expect(button('Save').className).toContain('btn--outline');
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Save and switch on' })).toBeNull();
   });
 
-  it('saves the changes of a workflow that is on, which stays on', () => {
-    mount({ enabled: true, dirty: true });
+  it('saves the changes, or discards them', () => {
+    mount({ dirty: true });
+    expect(button('Save').disabled).toBe(false);
     expect(button('Save').className).toContain('btn--primary');
-    expect(screen.queryByRole('button', { name: 'Save and switch on' })).toBeNull();
     fireEvent.click(button('Save'));
     expect(actions.onSave).toHaveBeenCalledTimes(1);
     fireEvent.click(button('Discard'));
     expect(actions.onDiscard).toHaveBeenCalledTimes(1);
   });
 
-  it('offers to save and switch on in one go while the workflow is off', () => {
-    mount({ dirty: true });
-    expect(button('Save').className).toContain('btn--outline');
-    expect(button('Save').disabled).toBe(false);
-    fireEvent.click(button('Save and switch on'));
-    expect(actions.onSaveAndEnable).toHaveBeenCalledTimes(1);
-    expect(actions.onSave).not.toHaveBeenCalled();
+  it('discards the first changes of a key too: the canvas goes back to its routes', () => {
+    mount({ dirty: true, saved: false });
+    fireEvent.click(button('Discard'));
+    expect(actions.onDiscard).toHaveBeenCalledTimes(1);
   });
 
-  it('has nothing to go back to for a workflow that was never saved', () => {
-    mount({ dirty: true, saved: false });
-    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+  it('saves nothing while something is left to finish', () => {
+    mount({ dirty: true, issues: [issue(1)] });
+    expect(button('Save').disabled).toBe(true);
+    expect(button('Save').className).toContain('btn--outline');
   });
 
   it('waits while a save is on its way', () => {
     mount({ dirty: true, saving: true });
     expect(button('Saving…').disabled).toBe(true);
-    expect(button('Save and switch on').disabled).toBe(true);
-    expect(button('Templates').disabled).toBe(true);
+    expect(button('Reset').disabled).toBe(true);
   });
 
-  it('saves nothing while the workflow of the key is on its way', () => {
+  it('saves nothing while the steps of the key are on their way', () => {
     mount({ dirty: true, loading: true });
     expect(button('Save').disabled).toBe(true);
-    expect(button('Templates').disabled).toBe(true);
+    expect(button('Reset').disabled).toBe(true);
   });
 });
 
-describe('WorkflowToolbar: templates', () => {
-  it('lists the templates in a menu that says a template replaces the canvas', () => {
-    mount();
-    expect(button('Templates').getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(button('Templates'));
-    expect(button('Templates').getAttribute('aria-expanded')).toBe('true');
-    const menu = screen.getByRole('menu', { name: 'Start from a template' });
-    expect(menu.textContent).toContain(
-      'A template replaces the steps on the canvas. Nothing is saved until you save.',
-    );
-    const items = screen.getAllByRole('menuitem');
-    expect(items).toHaveLength(WORKFLOW_TEMPLATES.length);
-    expect(document.activeElement).toBe(items[0]);
-    fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(items[1]);
+describe('WorkflowToolbar: reset', () => {
+  it('has nothing to reset while nothing is saved', () => {
+    mount({ saved: false, dirty: true });
+    expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
   });
 
-  it('applies the template that is picked, and closes', () => {
+  it('asks first, and says what is deleted and what is kept', () => {
     mount();
-    fireEvent.click(button('Templates'));
-    fireEvent.click(screen.getAllByRole('menuitem')[1]!);
-    expect(actions.onTemplate).toHaveBeenCalledExactlyOnceWith(WORKFLOW_TEMPLATES[1]!.id);
-    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(button('Reset'));
+    const dialog = screen.getByRole('alertdialog', { name: 'Reset the routing of this key?' });
+    expect(dialog.textContent).toContain('The saved steps are deleted.');
+    expect(dialog.textContent).toContain('The routes, their models and their fallbacks are kept.');
+    expect(actions.onReset).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(actions.onReset).not.toHaveBeenCalled();
   });
 
-  it('closes on Escape, on a click outside and on its button, and picks nothing', () => {
+  it('resets once it is confirmed', () => {
     mount();
-    button('Templates').focus();
-    fireEvent.click(button('Templates'));
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.activeElement).toBe(button('Templates'));
-    fireEvent.click(button('Templates'));
-    fireEvent.pointerDown(screen.getByRole('menu'));
-    expect(screen.getByRole('menu')).toBeDefined();
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole('menu')).toBeNull();
-    fireEvent.click(button('Templates'));
-    fireEvent.click(button('Templates'));
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(actions.onTemplate).not.toHaveBeenCalled();
+    fireEvent.click(button('Reset'));
+    const dialog = screen.getByRole('alertdialog');
+    fireEvent.click(dialog.querySelector<HTMLButtonElement>('.btn--danger')!);
+    expect(actions.onReset).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });
 
 describe('WorkflowToolbar: what is left to finish', () => {
-  it('shows no bar for a workflow with nothing to finish and nothing to look at', () => {
+  it('shows no bar when there is nothing to finish and nothing to look at', () => {
     mount();
     expect(screen.queryByRole('status')).toBeNull();
   });
@@ -203,7 +191,13 @@ describe('WorkflowToolbar: what is left to finish', () => {
     const bar = screen.getByRole('status');
     expect(bar.className).toContain('wf-issues--note');
     expect(bar.textContent).toContain('Worth a look:');
-    fireEvent.click(button('Nothing restores'));
+    // The note is text; the button next to it shows its step and is described by it.
+    expect(screen.queryByRole('button', { name: 'Nothing restores' })).toBeNull();
+    const show = button('Show the step');
+    expect(document.getElementById(show.getAttribute('aria-describedby')!)!.textContent).toBe(
+      'Nothing restores',
+    );
+    fireEvent.click(show);
     expect(actions.onWarning).toHaveBeenCalledExactlyOnceWith('mask');
   });
 });

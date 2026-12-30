@@ -1,6 +1,7 @@
 import { workflowPorts, type WorkflowDefinition, type WorkflowNode } from 'manifest-shared';
 import { connectorPath, pointOnConnector } from './workflow-geometry.js';
 import { END_ID, childId, type NodeMap } from './workflow-grid.js';
+import { portLabel } from './workflow-branches.js';
 import { INSERT_R, LABEL_X, labelWidth, portOffset } from './workflow-metrics.js';
 
 /** The connectors of the workflow canvas: one per branch of every step. */
@@ -26,7 +27,7 @@ export interface LayoutEdge {
   from: string;
   port: string | null;
   to: string;
-  /** Branch name shown next to the source (true / false / yes / no, or an option). */
+  /** Branch name shown next to the source (yes / no, an option, or the name of an If branch). */
   label: string | null;
   kind: 'branch' | 'open' | 'end';
   sx: number;
@@ -77,7 +78,7 @@ function buildEdge(
   const source = items.get(node.id);
   const target = items.get(to);
   if (!source || !target) return null;
-  const label = workflowPorts(node).length > 1 ? port : null;
+  const label = workflowPorts(node).length > 1 ? portLabel(node, port) : null;
   const sx = source.x + source.width;
   const sy = source.y + portOffset(node, port);
   const tx = target.x;

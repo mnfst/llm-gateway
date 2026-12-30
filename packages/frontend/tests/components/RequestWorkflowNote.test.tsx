@@ -68,8 +68,8 @@ describe('RequestWorkflowNote', () => {
     expect(note()!.querySelector('q')!.textContent).toBe(
       'This answer is held until a person has reviewed it.',
     );
-    const link = screen.getByRole('link', { name: 'Open the Workflow tab of team a/b' });
-    expect(link.getAttribute('href')).toBe('/keys/team%20a%2Fb/workflow');
+    const link = screen.getByRole('link', { name: 'Open the Routing tab of team a/b' });
+    expect(link.getAttribute('href')).toBe('/keys/team%20a%2Fb/routing');
     await waitFor(() => expect(mockRun).toHaveBeenCalledWith('req-1'));
     // No review keeps the answer: the request does not say it is held.
     expect(reviewLine()).toBeNull();
@@ -88,7 +88,7 @@ describe('RequestWorkflowNote', () => {
     mount(couldNotRun);
     expect(note()!.getAttribute('aria-label')).toBe('Workflow could not run');
     expect(note()!.textContent).toContain(
-      "This key's workflow is switched on but could not run, so the request was stopped before a model was called.",
+      "This key's workflow could not run, so the request was stopped before a model was called.",
     );
     await Promise.resolve();
     expect(mockRun).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ describe('RequestWorkflowNote', () => {
       'Held for reviewWaitingWaiting for a person to release it or keep it back.',
     );
     expect(screen.getByText('Waiting').className).toContain('request-note__state--warning');
-    // The answer itself is read on the Workflow tab, never here.
+    // The answer itself is read on the Routing tab, never here.
     expect(note()!.textContent).not.toContain('secret answer');
   });
 

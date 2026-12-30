@@ -34,7 +34,6 @@ import {
   pruneUnreachable,
   removeNode,
   sameDefinition,
-  swapBranches,
   updateNode,
   type AddableNodeType,
 } from '../../src/services/workflow-graph';
@@ -47,16 +46,16 @@ const privacy = () => createPrivacyWorkflow({ standard: null, private: null });
 const gated = () =>
   workflow([
     startNode('gate'),
-    { ...createConditionNode('gate'), outputs: { true: 'refuse', false: 'model' } },
+    { ...createConditionNode('gate'), outputs: { b1: 'refuse', else: 'model' } },
     createBlockNode('refuse'),
-    createInferenceNode('model', null),
+    createInferenceNode('model'),
   ]);
 /** The default workflow with its model removed: the request leads nowhere. */
 const open = () => removeNode(createDefaultWorkflow(), 'model');
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('updateNode, swapBranches and the readers', () => {
+describe('updateNode and the readers', () => {
   it('patches one step and never its id or type', () => {
     const definition = createMaskingWorkflow();
     const patch = { label: 'New', id: 'x', type: 'block' } as Partial<WorkflowNode>;
@@ -64,25 +63,6 @@ describe('updateNode, swapBranches and the readers', () => {
     expect(node(next, 'mask')).toMatchObject({ id: 'mask', type: 'guard', label: 'New' });
     expect(node(next, 'model')).toBe(node(definition, 'model'));
     expect(node(definition, 'mask').label).toBe('Mask personal data');
-  });
-
-  it('swaps two branches, open ones included', () => {
-    const swapped = swapBranches(gated(), 'gate');
-    expect(node(swapped, 'gate').outputs).toEqual({ true: 'model', false: 'refuse' });
-    const { definition, nodeId } = insertNode(
-      createDefaultWorkflow(),
-      { nodeId: 'request', port: 'next' },
-      'condition',
-    );
-    const once = swapBranches(definition, nodeId);
-    expect(node(once, nodeId).outputs).toEqual({ true: 'model', false: null });
-    expect(sameDefinition(swapBranches(once, nodeId), definition)).toBe(true);
-  });
-
-  it('has nothing to swap on a step with one output, or a missing step', () => {
-    const definition = createMaskingWorkflow();
-    expect(swapBranches(definition, 'mask')).toBe(definition);
-    expect(swapBranches(definition, 'missing')).toBe(definition);
   });
 
   it('compares two workflows', () => {
@@ -138,9 +118,9 @@ describe('sending a branch to a step that exists, and cutting it', () => {
 
   it('lists the models and the Block steps a branch can go to, except its own target', () => {
     expect(connectableNodes(privacy(), no).map((n) => n.id)).toEqual(['private']);
-    const yes = { nodeId: 'gate', port: 'true' };
+    const yes = { nodeId: 'gate', port: 'b1' };
     expect(connectableNodes(gated(), yes).map((n) => n.id)).toEqual(['model']);
-    expect(connectableNodes(gated(), { nodeId: 'gate', port: 'false' }).map((n) => n.id)).toEqual([
+    expect(connectableNodes(gated(), { nodeId: 'gate', port: 'else' }).map((n) => n.id)).toEqual([
       'refuse',
     ]);
   });
@@ -155,8 +135,8 @@ describe('sending a branch to a step that exists, and cutting it', () => {
   });
 
   it('sends a branch to a Block step several branches share', () => {
-    const next = connectPort(gated(), { nodeId: 'gate', port: 'false' }, 'refuse');
-    expect(node(next, 'gate').outputs).toEqual({ true: 'refuse', false: 'refuse' });
+    const next = connectPort(gated(), { nodeId: 'gate', port: 'else' }, 'refuse');
+    expect(node(next, 'gate').outputs).toEqual({ b1: 'refuse', else: 'refuse' });
     expect(ids(next)).toEqual(['request', 'gate', 'refuse']);
   });
 

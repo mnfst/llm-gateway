@@ -23,8 +23,9 @@ export function agentPath(agentName: string | null, sub: string): string {
 
 /**
  * Maps a legacy /agents/* or /harnesses/* address to its /keys home in one
- * hop. The old /limits and /messages sub-paths go straight to their final
- * pages (the Guardrails and Requests tabs), so no address chains two redirects.
+ * hop. The old /limits, /messages and /workflow sub-paths go straight to their
+ * final pages (the Guardrails, Requests and Routing tabs), so no address
+ * chains two redirects.
  */
 export function legacyKeyPath(pathname: string, search: string, hash: string): string {
   const match = pathname.match(/^\/(?:agents|harnesses)\/([^/]+)(\/.*)?$/);
@@ -34,5 +35,6 @@ export function legacyKeyPath(pathname: string, search: string, hash: string): s
   const tab = sub.replace(/\/+$/, '');
   if (tab === '/messages') return `/keys/${encodedName}/requests${search}${hash}`;
   if (tab === '/limits') return `/keys/${encodedName}/guardrails${search}${hash}`;
+  if (tab === '/workflow') return `/keys/${encodedName}/routing${search}${hash}`;
   return `/keys/${encodedName}${sub}${search}${hash}`;
 }

@@ -94,10 +94,9 @@ describe('DuplicateAgentModal', () => {
     expect(list.some((t) => t === '6 model parameter overrides')).toBe(true);
     // 3 providers + 4 tiers + 2 specificity + 5 custom tiers + 6 params + 1 workflow + 1 tag
     expect(q('.duplicate-agent__badge')?.textContent).toBe('22');
-    // The copy gets the workflow of the source, switched on or off like it.
-    expect(screen.getByTestId('duplicate-copied-workflow').textContent).toContain('1 workflow (');
-    expect(screen.getByTestId('duplicate-copied-workflow').textContent).toContain(
-      'switched on or off like the original',
+    // The copy gets the steps of the source's Routing tab.
+    expect(screen.getByTestId('duplicate-copied-workflow').textContent).toBe(
+      '1 workflow (the steps of its Routing tab)',
     );
     // The copy carries the source's tags, so its requests count against the same tag limits.
     expect(screen.getByTestId('duplicate-copied-tags').textContent).toContain('1 tag (');

@@ -29,7 +29,7 @@ const decision: WorkflowDecisionNode = {
   decision: { id: 'd1', provider: 'vercel_ai_gateway', model: null, timeoutMs: 5000 },
   outputs: { yes: 'model', unsure: 'model', no: 'model' },
 };
-const model = createInferenceNode('model', null);
+const model = createInferenceNode('model');
 const flow = workflow([startNode('mask'), guard, decision, model]);
 
 describe('the connection of a step', () => {

@@ -34,7 +34,6 @@ import {
   pruneUnreachable,
   removeNode,
   sameDefinition,
-  swapBranches,
   updateNode,
   type AddableNodeType,
 } from '../../src/services/workflow-graph';
@@ -47,9 +46,9 @@ const privacy = () => createPrivacyWorkflow({ standard: null, private: null });
 const gated = () =>
   workflow([
     startNode('gate'),
-    { ...createConditionNode('gate'), outputs: { true: 'refuse', false: 'model' } },
+    { ...createConditionNode('gate'), outputs: { b1: 'refuse', else: 'model' } },
     createBlockNode('refuse'),
-    createInferenceNode('model', null),
+    createInferenceNode('model'),
   ]);
 /** The default workflow with its model removed: the request leads nowhere. */
 const open = () => removeNode(createDefaultWorkflow(), 'model');
@@ -147,7 +146,7 @@ describe('insertNode', () => {
   it.each<[AddableNodeType, string]>([
     ['guard', 'next'],
     ['decision', 'no'],
-    ['condition', 'false'],
+    ['condition', 'else'],
   ])('keeps what followed behind the "otherwise" output of a %s', (type, port) => {
     const before = createDefaultWorkflow();
     const { definition, nodeId } = insertNode(before, at, type);
@@ -169,7 +168,7 @@ describe('insertNode', () => {
 
   it("adds a model that follows the key's routing", () => {
     const { definition, nodeId } = insertNode(open(), at, 'inference');
-    expect(node(definition, nodeId)).toMatchObject({ source: 'routing', route: null });
+    expect(node(definition, nodeId)).toMatchObject({ source: 'routing', tier: null });
   });
 
   it('masks before the model, and only blocks after it', () => {
@@ -249,14 +248,14 @@ describe('removeNode', () => {
 
   it('opens every branch that led to a removed model or Block step', () => {
     const shared = removeNode(privacy(), 'private');
-    expect(node(shared, 'already-private').outputs.true).toBeNull();
+    expect(node(shared, 'already-private').outputs.marked).toBeNull();
     expect(node(shared, 'privacy-check').outputs).toEqual({
       yes: null,
       unsure: null,
       no: 'standard',
     });
     const refused = removeNode(gated(), 'refuse');
-    expect(node(refused, 'gate').outputs).toEqual({ true: null, false: 'model' });
+    expect(node(refused, 'gate').outputs).toEqual({ b1: null, else: 'model' });
   });
 
   it('never removes the request step, nor a step that does not exist', () => {
@@ -273,9 +272,9 @@ describe('pruneUnreachable', () => {
       start: 'request',
       nodes: [
         { id: 'request', type: 'start', label: 'Request', outputs: { next: 'if' } },
-        { ...createConditionNode('if'), outputs: { true: 'gone', false: 'guard' } },
+        { ...createConditionNode('if'), outputs: { b1: 'gone', else: 'guard' } },
         { ...createGuardNode('guard'), outputs: { next: 'if' } },
-        { ...createInferenceNode('orphan', null), outputs: { next: 'behind' } },
+        { ...createInferenceNode('orphan'), outputs: { next: 'behind' } },
         createRestoreNode('behind'),
       ],
     };

@@ -11,7 +11,7 @@ import { ResponseMark } from '../../../src/components/workflow/WorkflowResponseM
 const onChange = vi.fn();
 const mount = (metadata: Record<string, string> = {}) =>
   render(() => (
-    <ResponseMark node={{ ...createInferenceNode('m', null), metadata }} onChange={onChange} />
+    <ResponseMark node={{ ...createInferenceNode('m'), metadata }} onChange={onChange} />
   ));
 const toggle = () => screen.getByRole('switch', { name: 'Keep the conversation on this model' });
 const key = () => screen.getByLabelText('Metadata key') as HTMLInputElement;

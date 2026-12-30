@@ -4,6 +4,7 @@ import { createSignal } from 'solid-js';
 import {
   createBlockNode,
   createConditionNode,
+  createDecisionWorkflow,
   createInferenceNode,
   startNode,
   workflow,
@@ -13,6 +14,7 @@ import WorkflowCanvas from '../../../src/components/workflow/WorkflowCanvas';
 import { branchActionLabel } from '../../../src/services/workflow-display';
 import type { PortRef } from '../../../src/services/workflow-graph';
 import { layoutWorkflow } from '../../../src/services/workflow-layout';
+import { twoRoutes } from '../../services/workflow-route.fixtures';
 
 const actions = {
   onSelect: vi.fn(),
@@ -21,16 +23,16 @@ const actions = {
   onDisconnect: vi.fn(),
 };
 
-/** An If step whose "true" branch is open, or goes to a Block step. */
+/** An If step whose branch is open, or goes to a Block step. */
 const gated = (open = true): WorkflowDefinition =>
   workflow([
     startNode('gate'),
-    { ...createConditionNode('gate'), outputs: { true: open ? null : 'refuse', false: 'model' } },
+    { ...createConditionNode('gate'), outputs: { b1: open ? null : 'refuse', else: 'model' } },
     ...(open ? [] : [createBlockNode('refuse')]),
-    createInferenceNode('model', { provider: 'anthropic', authType: 'api_key', model: 'claude-x' }),
+    createInferenceNode('model'),
   ]);
-const TRUE: PortRef = { nodeId: 'gate', port: 'true' };
-const FALSE: PortRef = { nodeId: 'gate', port: 'false' };
+const TRUE: PortRef = { nodeId: 'gate', port: 'b1' };
+const FALSE: PortRef = { nodeId: 'gate', port: 'else' };
 
 interface Setup {
   definition?: WorkflowDefinition;
@@ -51,8 +53,7 @@ function mount(setup: Setup = {}) {
       connections={[]}
       highlight={{ nodes: new Set(), edges: new Set(setup.traced ?? []) }}
       steps={[]}
-      models={[]}
-      customProviders={[]}
+      catalog={twoRoutes()}
       panelWidth={panelWidth()}
       insetBottom={64}
       openBranch={openBranch()}
@@ -97,15 +98,22 @@ describe('WorkflowCanvas: the flow', () => {
   it('names each branch next to the step it leaves, for the eye only', () => {
     mount();
     const labels = [...document.querySelectorAll('.wf-edge-label')];
-    expect(labels.map((el) => el.textContent)).toEqual(expect.arrayContaining(['true', 'false']));
+    expect(labels.map((el) => el.textContent)).toEqual(['New branch', 'Otherwise']);
     expect(labels.every((el) => el.getAttribute('aria-hidden') === 'true')).toBe(true);
-    const positive = labels.find((el) => el.textContent === 'true')!;
-    expect(positive.className).toContain('wf-edge-label--positive');
+    // A long name is cut on the canvas: the whole of it is in the tooltip.
+    expect(labels[0]!.getAttribute('title')).toBe('New branch');
+    expect(document.querySelector('.wf-edge-label--positive')).toBeNull();
+  });
+
+  it('draws the "yes" of a Decision step in the colour of a match', () => {
+    mount({ definition: createDecisionWorkflow() });
+    const positive = document.querySelectorAll('.wf-edge-label--positive');
+    expect([...positive].map((el) => el.textContent)).toEqual(['yes']);
   });
 
   it('lights the branches a run went through', () => {
-    const { definition } = mount({ traced: ['gate:false'] });
-    const traced = layoutWorkflow(definition).edges.filter((edge) => edge.id === 'gate:false');
+    const { definition } = mount({ traced: ['gate:else'] });
+    const traced = layoutWorkflow(definition).edges.filter((edge) => edge.id === 'gate:else');
     expect(traced).toHaveLength(1);
     expect(document.querySelectorAll('path.wf-edge--traced')).toHaveLength(1);
     expect(document.querySelector('path.wf-edge--traced')!.getAttribute('marker-end')).toBe(
@@ -125,7 +133,7 @@ describe('WorkflowCanvas: the flow', () => {
     expect(canvas().className).not.toContain('wf-canvas--dragging');
   });
 
-  it('zooms from its buttons and fits the flow again', () => {
+  it('zooms from its buttons and fits the whole flow', () => {
     mount();
     const fitted = stage().style.transform;
     expect(fitted).toContain('scale(0.9)');
@@ -134,8 +142,11 @@ describe('WorkflowCanvas: the flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     expect(stage().style.transform).toContain('scale(0.75');
+    // The button shows the whole flow, smaller than the canvas opens it when it has to.
     fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }));
-    expect(stage().style.transform).toBe(fitted);
+    const scale = Number(/scale\(([\d.]+)\)/.exec(stage().style.transform)?.[1]);
+    expect(scale).toBeLessThan(0.9);
+    expect(scale).toBeGreaterThanOrEqual(0.3);
   });
 });
 

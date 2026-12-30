@@ -7,7 +7,6 @@ import {
   createRestoreNode,
   WORKFLOW_MAX_NODES,
   workflowPassthroughPort,
-  workflowPorts,
   type WorkflowDefinition,
   type WorkflowNode,
 } from 'manifest-shared';
@@ -77,7 +76,7 @@ function createNode(type: AddableNodeType, id: string, onAnswer: boolean): Workf
   if (type === 'decision') return createDecisionNode(id, onAnswer ? 'response' : 'request');
   if (type === 'block') return { ...createBlockNode(id), label: NEW_BLOCK_LABEL };
   if (type === 'restore') return createRestoreNode(id);
-  return createInferenceNode(id, null);
+  return createInferenceNode(id);
 }
 
 /**
@@ -227,8 +226,8 @@ export function removeNode(definition: WorkflowDefinition, id: string): Workflow
 }
 
 /**
- * Changes the settings of a step. A change of its branches (a Decision step
- * that loses an option) drops the steps nothing leads to any more.
+ * Changes the settings of a step. A change of its branches (an If step or a
+ * Decision step that loses one) drops the steps nothing leads to any more.
  */
 export function updateNode(
   definition: WorkflowDefinition,
@@ -242,17 +241,6 @@ export function updateNode(
     ),
   };
   return patch.outputs ? pruneUnreachable(next) : next;
-}
-
-/** Swaps the two outputs of a step with two branches (an If step). */
-export function swapBranches(definition: WorkflowDefinition, id: string): WorkflowDefinition {
-  const node = nodeById(definition, id);
-  if (!node) return definition;
-  const ports = workflowPorts(node);
-  const [first, second] = ports;
-  if (ports.length !== 2 || !first || !second) return definition;
-  const outputs = { [first]: node.outputs[second] ?? null, [second]: node.outputs[first] ?? null };
-  return updateNode(definition, id, { outputs });
 }
 
 /**

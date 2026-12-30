@@ -168,13 +168,13 @@ describe('keepInView', () => {
 describe('openRequestedBranch', () => {
   const branch = item('add:gate:true', {
     kind: 'add',
-    parent: { nodeId: 'gate', port: 'true' },
+    parent: { nodeId: 'gate', port: 'b1' },
   });
 
   it('opens the menu of the open branch it is asked for, under its "Add step"', () => {
     const { setLayout, setOpenBranch, openMenu } = follow();
     setLayout(layoutOf(800, [item('gate'), branch]));
-    const at = { nodeId: 'gate', port: 'true' };
+    const at = { nodeId: 'gate', port: 'b1' };
     setOpenBranch(at);
     expect(view.reveal).toHaveBeenCalledWith(branch);
     expect(openMenu).toHaveBeenCalledExactlyOnceWith(at, 100, 128);
@@ -186,8 +186,8 @@ describe('openRequestedBranch', () => {
   it('opens nothing for a branch that is not open on the canvas, or for no branch', () => {
     const { setLayout, setOpenBranch, openMenu } = follow();
     setLayout(layoutOf(800, [item('gate'), branch]));
-    setOpenBranch({ nodeId: 'gate', port: 'false' });
-    setOpenBranch({ nodeId: 'other', port: 'true' });
+    setOpenBranch({ nodeId: 'gate', port: 'else' });
+    setOpenBranch({ nodeId: 'other', port: 'b1' });
     setOpenBranch(null);
     expect(openMenu).not.toHaveBeenCalled();
   });

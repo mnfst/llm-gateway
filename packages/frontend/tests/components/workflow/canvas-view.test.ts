@@ -65,6 +65,17 @@ describe('canvas view: fit', () => {
     expect(view.pan()).toEqual({ x: 16, y: 16 });
   });
 
+  // Good test: the button shows the whole of a long flow, which opening the canvas never does.
+  it('shows a whole long flow when asked to, down to the smallest zoom', () => {
+    const view = open({ content: { width: 1000, height: 1000 } });
+    view.fitAll();
+    expect(view.zoom()).toBeCloseTo(0.536);
+    const huge = open({ content: { width: 4000, height: 4000 } });
+    huge.fitAll();
+    expect(huge.zoom()).toBe(0.3);
+    expect(huge.pan()).toEqual({ x: 16, y: 16 });
+  });
+
   it('counts on a small canvas while it has no size yet', () => {
     const view = open({ viewport: false, content: { width: 100, height: 100 } });
     view.fit();
@@ -87,7 +98,7 @@ describe('canvas view: zoom', () => {
     view.zoomBy(10);
     expect(view.zoom()).toBe(1.5);
     view.zoomBy(0.01);
-    expect(view.zoom()).toBe(0.45);
+    expect(view.zoom()).toBe(0.3);
   });
 
   it('zooms with the wheel only while Ctrl or Cmd is held', () => {

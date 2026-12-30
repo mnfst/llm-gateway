@@ -14,7 +14,8 @@ interface Props {
   onInsert: (at: PortRef, edge: LayoutEdge) => void;
 }
 
-const POSITIVE_PORTS = new Set(['true', 'yes']);
+/** The branch a Decision step takes on "yes": drawn in the colour of a match. */
+const POSITIVE_PORT = 'yes';
 
 const Arrow: Component<{ id: string; traced?: boolean }> = (props) => (
   <marker id={props.id} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7">
@@ -23,7 +24,7 @@ const Arrow: Component<{ id: string; traced?: boolean }> = (props) => (
 );
 
 /** The lines themselves, drawn under the steps. */
-const EdgeLines: Component<Pick<Props, 'layout' | 'traced'>> = (props) => (
+export const EdgeLines: Component<Pick<Props, 'layout' | 'traced'>> = (props) => (
   <svg class="wf-edges" width={props.layout.width} height={props.layout.height} aria-hidden="true">
     <defs>
       <Arrow id="wf-arrow" />
@@ -62,10 +63,11 @@ const EdgeExtras: Component<{
         <span
           class="wf-edge-label"
           classList={{
-            'wf-edge-label--positive': POSITIVE_PORTS.has(props.edge.label!),
+            'wf-edge-label--positive': props.edge.port === POSITIVE_PORT,
             'wf-edge-label--traced': props.traced,
           }}
           style={{ left: `${props.edge.sx + 12}px`, top: `${props.edge.sy}px` }}
+          title={props.edge.label ?? undefined}
           aria-hidden="true"
         >
           {props.edge.label}
@@ -91,26 +93,24 @@ const EdgeExtras: Component<{
   );
 };
 
-/** Connectors between steps: curved lines, branch names and the "+" to insert a step. */
-const WorkflowEdges: Component<Props> = (props) => (
-  <>
-    <EdgeLines layout={props.layout} traced={props.traced} />
-    <For each={props.layout.edges}>
-      {(edge) => (
-        <EdgeExtras
-          edge={edge}
-          traced={props.traced.has(edge.id)}
-          insertable={
-            edge.kind !== 'open' &&
-            edge.port !== null &&
-            props.canInsert({ nodeId: edge.from, port: edge.port })
-          }
-          insertLabel={props.insertLabel}
-          onInsert={props.onInsert}
-        />
-      )}
-    </For>
-  </>
+/**
+ * The names of the branches and the "+" that inserts a step. They are written
+ * after the steps: the page then reads each step before what can be added to it.
+ */
+export const EdgeControls: Component<Omit<Props, 'traced'> & { traced: Set<string> }> = (props) => (
+  <For each={props.layout.edges}>
+    {(edge) => (
+      <EdgeExtras
+        edge={edge}
+        traced={props.traced.has(edge.id)}
+        insertable={
+          edge.kind !== 'open' &&
+          edge.port !== null &&
+          props.canInsert({ nodeId: edge.from, port: edge.port })
+        }
+        insertLabel={props.insertLabel}
+        onInsert={props.onInsert}
+      />
+    )}
+  </For>
 );
-
-export default WorkflowEdges;

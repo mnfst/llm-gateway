@@ -45,6 +45,5 @@ export const WORKFLOW_STOP_LABELS: Record<WorkflowStop, string> = {
 /** One line on what happened, for the hover of the status and the request's details. */
 export const WORKFLOW_STOP_HINTS: Record<WorkflowStop, string> = {
   stopped: "A step of this key's workflow stopped this request or its answer.",
-  could_not_run:
-    "This key's workflow is switched on but could not run, so the request was stopped.",
+  could_not_run: "This key's workflow could not run, so the request was stopped.",
 };

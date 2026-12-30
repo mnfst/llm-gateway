@@ -14,14 +14,16 @@ import {
   type WorkflowRunResult,
   type WorkflowState,
 } from 'manifest-shared';
-import { createWorkflowEditor } from '../../src/services/workflow-editor';
+import {
+  createWorkflowEditor,
+  type WorkflowEditorOptions,
+} from '../../src/services/workflow-editor';
 import { api } from './workflow-editor.mocks';
 
 export { api, toast } from './workflow-editor.mocks';
 
 export const LOADED = '2026-01-02T03:04:05.006Z';
 export const state = (over: Partial<WorkflowState> = {}): WorkflowState => ({
-  enabled: false,
   saved: true,
   definition: createDefaultWorkflow(),
   issues: [],
@@ -33,12 +35,12 @@ export const state = (over: Partial<WorkflowState> = {}): WorkflowState => ({
 export const gated = (): WorkflowDefinition =>
   workflow([
     startNode('gate'),
-    { ...createConditionNode('gate'), outputs: { true: 'refuse', false: 'model' } },
+    { ...createConditionNode('gate'), outputs: { b1: 'refuse', else: 'model' } },
     createBlockNode('refuse'),
-    createInferenceNode('model', null),
+    createInferenceNode('model'),
   ]);
 
-/** The masking template, whose Guardrail step has no guardrail yet: it cannot be switched on. */
+/** Masking steps whose Guardrail step has no guardrail yet: they cannot be saved. */
 export const unfinished = createMaskingWorkflow;
 
 export const connection = (id: string): GuardrailConnection => ({
@@ -56,7 +58,7 @@ export const result = (over: Partial<WorkflowRunResult> = {}): WorkflowRunResult
     steps: [{ nodeId: 'request', output: 'next' }],
     outcome: 'model',
     inferenceNodeId: 'model',
-    route: null,
+    tier: null,
     blocked: null,
     metadata: {},
     masked: 0,
@@ -86,19 +88,23 @@ const disposers: Array<() => void> = [];
 export const closeEditors = () => disposers.splice(0).forEach((dispose) => dispose());
 
 /** The editor of a key, and the way to open another key on the same page. */
-export function openEditor(key = 'demo') {
+export function openEditor(key = 'demo', options: WorkflowEditorOptions = {}) {
   const [name, openKey] = createSignal(key);
   const editor = createRoot((dispose) => {
     disposers.push(dispose);
-    return createWorkflowEditor(name);
+    return createWorkflowEditor(name, options);
   });
   return { editor, openKey };
 }
 
 /** The editor of a key once its workflow is on the canvas. */
-export async function loadedEditor(saved: WorkflowState = state(), key = 'demo') {
+export async function loadedEditor(
+  saved: WorkflowState = state(),
+  key = 'demo',
+  options: WorkflowEditorOptions = {},
+) {
   api.get.mockResolvedValue(saved);
-  const opened = openEditor(key);
+  const opened = openEditor(key, options);
   await vi.waitFor(() => expect(opened.editor.draft()).not.toBeNull());
   return opened;
 }

@@ -209,8 +209,7 @@ const DuplicateAgentModal: Component<Props> = (props) => {
                 </li>
                 <li data-testid="duplicate-copied-workflow">
                   <strong>{preview()!.copied.workflow}</strong> workflow
-                  {preview()!.copied.workflow === 1 ? '' : 's'} (its steps, switched on or off like
-                  the original)
+                  {preview()!.copied.workflow === 1 ? '' : 's'} (the steps of its Routing tab)
                 </li>
                 <li data-testid="duplicate-copied-tags">
                   <strong>{preview()!.copied.tags}</strong> tag

@@ -2,25 +2,34 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import {
   createConditionNode,
+  createConditionRule,
   createDecisionWorkflow,
+  type WorkflowConditionNode,
+  type WorkflowConditionRule,
   type WorkflowDefinition,
   type WorkflowTestResult,
 } from 'manifest-shared';
 import WorkflowTestPanel from '../../../src/components/workflow/WorkflowTestPanel';
+import { NO_RUN_NAMES } from '../../../src/services/workflow-run-names';
 
 const onRun = vi.fn();
 const onClose = vi.fn();
 const onResize = vi.fn();
 const base = createDecisionWorkflow();
+/** An If step with one branch. */
+const ifStep = (id: string, rule: Partial<WorkflowConditionRule>): WorkflowConditionNode => ({
+  ...createConditionNode(id),
+  rules: [{ ...createConditionRule('b1'), ...rule }],
+});
 const withMarks: WorkflowDefinition = {
   ...base,
   nodes: [
     ...base.nodes,
-    { ...createConditionNode('c1'), key: 'private', value: 'true' },
-    { ...createConditionNode('c2'), key: 'private', value: 'true' },
-    { ...createConditionNode('c3'), key: 'plan', operator: 'exists' as const },
-    { ...createConditionNode('c4'), key: 'team', value: '' },
-    { ...createConditionNode('c5'), source: 'header' as const, key: 'x-team', value: 'a' },
+    ifStep('c1', { source: 'metadata', key: 'private', value: 'true' }),
+    ifStep('c2', { source: 'metadata', key: 'private', value: 'true' }),
+    ifStep('c3', { source: 'metadata', key: 'plan', operator: 'exists' }),
+    ifStep('c4', { source: 'metadata', key: 'team', value: '' }),
+    ifStep('c5', { key: 'x-team', value: 'a' }),
     createConditionNode('c6'),
   ],
 };
@@ -57,7 +66,7 @@ const mount = (
   render(() => (
     <WorkflowTestPanel
       definition={definition}
-      models={[]}
+      names={NO_RUN_NAMES}
       result={shown}
       running={running}
       onRun={onRun}
@@ -132,16 +141,7 @@ describe('WorkflowTestPanel: running a test', () => {
   it('says a header is not sent until it has a value, when the step only asks for one', () => {
     const definition: WorkflowDefinition = {
       ...base,
-      nodes: [
-        ...base.nodes,
-        {
-          ...createConditionNode('h'),
-          source: 'header',
-          key: 'x-team',
-          operator: 'contains',
-          value: '',
-        },
-      ],
+      nodes: [...base.nodes, ifStep('h', { key: 'x-team', operator: 'contains', value: '' })],
     };
     mount(null, false, definition);
     expect((screen.getByLabelText('x-team header') as HTMLInputElement).placeholder).toBe(
@@ -152,10 +152,7 @@ describe('WorkflowTestPanel: running a test', () => {
   it('says a condition on a key tag cannot be tried from here', () => {
     const tagged: WorkflowDefinition = {
       ...base,
-      nodes: [
-        ...base.nodes,
-        { ...createConditionNode('t'), source: 'tag', key: 'team', value: 'x' },
-      ],
+      nodes: [...base.nodes, ifStep('t', { source: 'tag', key: 'team', value: 'x' })],
     };
     mount(null, false, tagged);
     expect(screen.getByText(/A condition on a key tag reads the tags this key has/)).toBeDefined();
@@ -237,7 +234,7 @@ describe('WorkflowTestPanel: the result', () => {
       }),
     );
     expect(box().className).toBe('wf-test__result');
-    expect(screen.getByText("Model · This key's routing")).toBeDefined();
+    expect(screen.getByText('Model · Default route')).toBeDefined();
     expect(screen.getByText('steps: $0.00030')).toBeDefined();
     expect(screen.getByText('2 masked')).toBeDefined();
     expect(screen.getByText('Email [EMAIL_1]')).toBeDefined();

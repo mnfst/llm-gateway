@@ -58,6 +58,19 @@ describe('header-tiers API client', () => {
     expect(JSON.parse(init.body)).toEqual(input);
   });
 
+  it('createHeaderTier can create a tier that is off', async () => {
+    const fetchMock = setupFetch({ id: 'ht-new', enabled: false });
+    const input = {
+      name: 'Route 1',
+      header_key: 'x-manifest-tier',
+      header_value: 'Route 1',
+      badge_color: 'indigo' as const,
+      enabled: false,
+    };
+    await api.createHeaderTier('my-agent', input);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(input);
+  });
+
   it('updateHeaderTier PUTs the patch', async () => {
     const fetchMock = setupFetch({ id: 'ht-1' });
     await api.updateHeaderTier('my-agent', 'ht-1', { name: 'New' });

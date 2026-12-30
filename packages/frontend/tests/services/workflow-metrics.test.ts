@@ -8,6 +8,8 @@ import {
 import {
   COL_GAP,
   LABEL_MAX_W,
+  LABEL_X,
+  MODEL_H,
   NODE_H,
   PORT_GAP,
   gapAfter,
@@ -22,14 +24,16 @@ const choice = (...names: string[]): WorkflowDecisionNode => ({
   kind: 'choice',
   choices: names.map((value) => ({ value, description: '' })),
 });
-const model = createInferenceNode('m', null);
+const model = createInferenceNode('m');
 const condition = createConditionNode('c');
 const predicate = createDecisionNode('d');
 const five = choice('a', 'b', 'c', 'd', 'e');
 
 describe('nodeHeight and nodeRows', () => {
   it('keeps a step one row tall up to three branches', () => {
-    expect(nodeHeight(model)).toBe(NODE_H);
+    // A Model step says three things: it is a little taller.
+    expect(nodeHeight(model)).toBe(MODEL_H);
+    expect(nodeRows(model)).toBe(1);
     expect(nodeHeight(condition)).toBe(NODE_H);
     expect(nodeHeight(predicate)).toBe(NODE_H);
     expect(nodeRows(predicate)).toBe(1);
@@ -43,12 +47,12 @@ describe('nodeHeight and nodeRows', () => {
 
 describe('portOffset', () => {
   it('centres the one way out of a step', () => {
-    expect(portOffset(model, 'next')).toBe(NODE_H / 2);
+    expect(portOffset(model, 'next')).toBe(MODEL_H / 2);
   });
 
   it('spreads two branches on the card', () => {
-    expect(portOffset(condition, 'true')).toBe(22);
-    expect(portOffset(condition, 'false')).toBe(50);
+    expect(portOffset(condition, 'b1')).toBe(22);
+    expect(portOffset(condition, 'else')).toBe(50);
   });
 
   it('puts three branches or more one gap apart, centred on the card', () => {
@@ -72,8 +76,16 @@ describe('labelWidth and gapAfter', () => {
   it('leaves more room after a step whose branch names are long', () => {
     expect(gapAfter(undefined)).toBe(COL_GAP);
     expect(gapAfter(model)).toBe(COL_GAP);
-    expect(gapAfter(condition)).toBe(COL_GAP);
     expect(gapAfter(predicate)).toBe(87);
-    expect(gapAfter(choice('technical-support-requests'))).toBe(137);
+    expect(gapAfter(choice('technical-support-requests'))).toBe(LABEL_X + LABEL_MAX_W + 37);
+  });
+
+  it('measures the branches of an If step by the names the canvas shows', () => {
+    // "New branch" until the branch says what it checks, then its own name.
+    expect(gapAfter(condition)).toBe(LABEL_X + labelWidth('New branch') + 37);
+    const named = { ...condition, rules: [{ ...condition.rules[0]!, label: 'Enterprise plan' }] };
+    expect(gapAfter(named)).toBe(LABEL_X + labelWidth('Enterprise plan') + 37);
+    const short = { ...condition, rules: [{ ...condition.rules[0]!, label: 'a' }] };
+    expect(gapAfter(short)).toBe(LABEL_X + labelWidth('Otherwise') + 37);
   });
 });

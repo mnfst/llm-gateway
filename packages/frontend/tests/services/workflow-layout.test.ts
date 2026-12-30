@@ -6,6 +6,7 @@ import {
   createDefaultWorkflow,
   createInferenceNode,
   createMaskingWorkflow,
+  createTierWorkflow,
   startNode,
   workflow,
   type WorkflowDefinition,
@@ -20,7 +21,15 @@ import {
   highlightForRun,
   layoutWorkflow,
 } from '../../src/services/workflow-layout';
-import { COL_GAP, NODE_H, NODE_W, ROW_GAP } from '../../src/services/workflow-metrics';
+import {
+  COL_GAP,
+  LABEL_MAX_W,
+  MODEL_H,
+  NODE_H,
+  NODE_W,
+  PORT_GAP,
+  ROW_GAP,
+} from '../../src/services/workflow-metrics';
 
 const itemsOf = (definition: WorkflowDefinition) =>
   new Map(layoutWorkflow(definition).items.map((item) => [item.id, item]));
@@ -47,7 +56,12 @@ describe('layoutWorkflow', () => {
     const layout = layoutWorkflow(createDefaultWorkflow());
     const [start, model, end] = layout.items;
     expect(start).toMatchObject({ kind: 'node', x: CANVAS_PAD, y: CANVAS_PAD + ZONE_HEAD });
-    expect(model).toMatchObject({ x: CANVAS_PAD + NODE_W + COL_GAP, height: NODE_H });
+    // A Model step is a little taller than its row: it is centred on it.
+    expect(model).toMatchObject({
+      x: CANVAS_PAD + NODE_W + COL_GAP,
+      y: start!.y - (MODEL_H - NODE_H) / 2,
+      height: MODEL_H,
+    });
     expect(end).toMatchObject({ id: END_ID, kind: 'end', x: model!.x + NODE_W + END_GAP });
     expect(layout.zones.map((zone) => zone.id)).toEqual(['before', 'model']);
     expect(layout.width).toBe(end!.x + END_W + CANVAS_PAD);
@@ -58,9 +72,9 @@ describe('layoutWorkflow', () => {
   it('says the middle zone also holds the Block steps that sit in it', () => {
     const refusing = workflow([
       startNode('gate'),
-      { ...createConditionNode('gate'), outputs: { true: 'refuse', false: 'model' } },
+      { ...createConditionNode('gate'), outputs: { b1: 'refuse', else: 'model' } },
       createBlockNode('refuse'),
-      createInferenceNode('model', null),
+      createInferenceNode('model'),
     ]);
     const zone = layoutWorkflow(refusing).zones.find((z) => z.id === 'model');
     expect(zone?.label).toBe('Model or block');
@@ -84,7 +98,7 @@ describe('layoutWorkflow', () => {
     // "unsure" is longer than the default gap between two columns.
     expect(items.get('review')!.x - (risk.x + NODE_W)).toBe(87);
     // The response follows the model, the only step that leads to it.
-    expect(items.get(END_ID)!.y + 24).toBe(items.get('model')!.y + NODE_H / 2);
+    expect(items.get(END_ID)!.y + 24).toBe(items.get('model')!.y + MODEL_H / 2);
     expect(layoutWorkflow(createDecisionWorkflow()).height).toBe(
       CANVAS_PAD * 2 + ZONE_HEAD + 3 * NODE_H + 2 * ROW_GAP,
     );
@@ -122,12 +136,56 @@ describe('layoutWorkflow', () => {
   });
 });
 
+describe('layoutWorkflow: a key with many custom tiers', () => {
+  /** What a key with 15 custom tiers shows before anything is saved: one branch per tier. */
+  const tiers = Array.from({ length: 15 }, (_, index) => ({
+    id: `tier-${index + 1}`,
+    name: index === 3 ? 'Enterprise customers on the long-term plan' : `Plan ${index + 1}`,
+    header_key: 'x-manifest-tier',
+    header_value: `plan-${index + 1}`,
+  }));
+  const definition = createTierWorkflow(tiers);
+  const layout = layoutWorkflow(definition);
+  const gate = definition.nodes.find((node) => node.type === 'condition')!;
+  const models = layout.items.filter(
+    (item) => definition.nodes.find((node) => node.id === item.id)?.type === 'inference',
+  );
+
+  it('gives every branch its own handle on a taller If step', () => {
+    const card = layout.items.find((item) => item.id === gate.id)!;
+    expect(Object.keys(gate.outputs)).toHaveLength(16);
+    expect(card.height).toBe(17 * PORT_GAP);
+    const leaving = layout.edges.filter((edge) => edge.from === gate.id);
+    expect(leaving.map((edge) => edge.label)).toEqual([
+      ...tiers.map((tier) => tier.name),
+      'Otherwise',
+    ]);
+    // One handle per branch, in the order the branches are checked.
+    const handles = leaving.map((edge) => edge.sy);
+    expect(handles).toEqual([...handles].sort((a, b) => a - b));
+    expect(new Set(handles).size).toBe(16);
+  });
+
+  it('puts each route on its own row, without two steps on one another', () => {
+    expect(models).toHaveLength(16);
+    const tops = models.map((item) => item.y).sort((a, b) => a - b);
+    tops.slice(1).forEach((top, index) => {
+      expect(top - tops[index]!).toBeGreaterThanOrEqual(MODEL_H + ROW_GAP / 2);
+    });
+    // All in the column right of the If step, past the longest branch name.
+    const card = layout.items.find((item) => item.id === gate.id)!;
+    expect(new Set(models.map((item) => item.x)).size).toBe(1);
+    expect(models[0]!.x - (card.x + NODE_W)).toBeGreaterThanOrEqual(LABEL_MAX_W);
+    expect(layout.height).toBe(CANVAS_PAD * 2 + ZONE_HEAD + 16 * NODE_H + 15 * ROW_GAP);
+  });
+});
+
 describe('highlightForRun', () => {
   const run = (over: Partial<WorkflowRunResult>): WorkflowRunResult => ({
     steps: [],
     outcome: 'model',
     inferenceNodeId: 'model',
-    route: null,
+    tier: null,
     blocked: null,
     metadata: {},
     masked: 0,

@@ -1,4 +1,4 @@
-/* ── Workflow page (request workflow canvas) ───────────────────────── */
+/* ── Routing tab of a key (the canvas of steps) ───────────────────────── */
 @import './workflow-canvas.css';
 @import './workflow-steps.css';
 @import './workflow-ends.css';
@@ -9,6 +9,8 @@
 @import './workflow-runs.css';
 @import './workflow-decision.css';
 @import './workflow-notices.css';
+@import './workflow-routes.css';
+@import './workflow-branches.css';
 
 /* Tokens the canvas needs on top of the dashboard theme. On :root because the
    step drawer is rendered outside the page element. */
@@ -67,46 +69,6 @@
   flex: 1;
 }
 
-/* ── Templates ── */
-.wf-templates {
-  position: relative;
-}
-
-.wf-menu.wf-templates__menu {
-  top: calc(100% + 6px);
-  right: 0;
-  left: auto;
-  width: 340px;
-}
-
-.wf-menu__hint.wf-menu__hint--wrap {
-  white-space: normal;
-}
-
-.wf-toolbar__heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.wf-toolbar__title {
-  margin: 0;
-  font-family: var(--font-heading);
-  font-size: var(--font-size-xl);
-  font-weight: 700;
-  line-height: 1.2;
-  color: hsl(var(--foreground));
-}
-
-.wf-toolbar__desc {
-  margin: 6px 0 0;
-  max-width: 640px;
-  font-size: var(--font-size-sm);
-  line-height: 1.5;
-  color: hsl(var(--muted-foreground));
-}
-
 .wf-toolbar__right {
   display: flex;
   align-items: center;
@@ -116,18 +78,6 @@
 
 .wf-toolbar__right .btn {
   gap: 6px;
-}
-
-.wf-toolbar__switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: 6px;
-  padding-left: 14px;
-  border-left: 1px solid hsl(var(--border));
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  color: hsl(var(--foreground));
 }
 
 .wf-status {
@@ -208,6 +158,14 @@
   display: inline-block;
   margin-right: 10px;
   text-decoration: none;
+}
+
+/* A note and the button that shows its step stay together when the bar wraps. */
+.wf-issues__note {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .wf-issues__more {

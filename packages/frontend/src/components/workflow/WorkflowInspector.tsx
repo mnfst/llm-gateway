@@ -2,16 +2,15 @@ import { type Component, For, type JSX, Show, createEffect, onCleanup, onMount }
 import { Portal } from 'solid-js/web';
 import {
   WORKFLOW_LIMITS,
-  workflowPorts,
   type WorkflowIssue,
   type WorkflowNode,
   type WorkflowWarning,
 } from 'manifest-shared';
-import type { CustomProviderData } from '../../services/api.js';
 import { useFocusTrap } from '../../services/use-focus-trap.js';
 import { NODE_KIND_LABELS, nodeKindHint } from '../../services/workflow-display.js';
-import { routeIcon } from './RouteLabel.js';
+import type { RouteCatalog } from '../../services/workflow-route-view.js';
 import { Field } from './WorkflowFields.js';
+import { modelTile } from './WorkflowModelCard.js';
 import WorkflowInspectorForm, { type InspectorFormProps } from './WorkflowInspectorForm.js';
 import {
   IconAlert,
@@ -20,10 +19,8 @@ import {
   IconClose,
   IconDecision,
   IconMask,
-  IconModel,
   IconRequest,
   IconRestore,
-  IconSwap,
   IconTrash,
 } from './icons.js';
 
@@ -34,9 +31,10 @@ interface Props extends InspectorFormProps {
   /** True while the canvas holds changes that were not saved. */
   dirty: boolean;
   saving: boolean;
+  /** True while a step of the canvas has something left to finish: nothing can be saved. */
+  blocked: boolean;
   /** True while a dialog is open above the drawer: Escape is for that one. */
   suspended?: boolean;
-  onSwap: () => void;
   onDelete: () => void;
   onClose: () => void;
   onSave: () => void;
@@ -50,14 +48,8 @@ function sentence(message: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function tile(node: WorkflowNode, customProviders: CustomProviderData[]): JSX.Element {
-  if (node.type === 'inference') {
-    return node.source === 'routing' ? (
-      <IconModel size={18} />
-    ) : (
-      routeIcon(node.route, customProviders, 20)
-    );
-  }
+function tile(node: WorkflowNode, catalog: RouteCatalog): JSX.Element {
+  if (node.type === 'inference') return modelTile({ node, catalog });
   if (node.type === 'condition') return <IconBranch size={18} />;
   if (node.type === 'guard') return <IconMask size={18} />;
   if (node.type === 'decision') return <IconDecision size={18} />;
@@ -66,12 +58,12 @@ function tile(node: WorkflowNode, customProviders: CustomProviderData[]): JSX.El
   return <IconRequest size={18} />;
 }
 
-const InspectorHeader: Component<
-  Pick<Props, 'node' | 'onAnswer' | 'customProviders' | 'onClose'>
-> = (props) => (
+const InspectorHeader: Component<Pick<Props, 'node' | 'onAnswer' | 'routes' | 'onClose'>> = (
+  props,
+) => (
   <header class="wf-inspector__header">
     <span class={`wf-inspector__tile wf-inspector__tile--${props.node.type}`}>
-      {tile(props.node, props.customProviders)}
+      {tile(props.node, props.routes.catalog())}
     </span>
     <div class="wf-inspector__heading">
       <h2 class="wf-inspector__kind" id="wf-inspector-title">
@@ -117,47 +109,37 @@ const InspectorNotices: Component<Pick<Props, 'issues' | 'warnings'>> = (props) 
 
 /** What can be done with the step itself, and the Save the drawer may be hiding. */
 const InspectorFooter: Component<
-  Pick<Props, 'node' | 'dirty' | 'saving' | 'onSwap' | 'onDelete' | 'onSave'>
-> = (props) => {
-  const ports = () => workflowPorts(props.node);
-  // The branches of a decision are its answers: swapping two of them would only mislabel them.
-  const swappable = () => ports().length === 2 && props.node.type !== 'decision';
-  return (
-    <footer class="wf-inspector__footer">
-      <div class="wf-inspector__step-actions">
-        <Show when={swappable()}>
-          <button type="button" class="wf-text-button" onClick={props.onSwap}>
-            <IconSwap size={14} />
-            Swap {ports().join(' and ')}
-          </button>
-        </Show>
-        <Show when={props.node.type !== 'start'}>
-          <button
-            type="button"
-            class="wf-text-button wf-text-button--danger"
-            onClick={props.onDelete}
-          >
-            <IconTrash size={14} />
-            Delete step
-          </button>
-        </Show>
-      </div>
-      <div class="wf-inspector__save">
-        <Show when={props.dirty}>
-          <span class="wf-status wf-status--draft">Unsaved changes</span>
-        </Show>
+  Pick<Props, 'node' | 'blocked' | 'dirty' | 'saving' | 'onDelete' | 'onSave'>
+> = (props) => (
+  <footer class="wf-inspector__footer">
+    <div class="wf-inspector__step-actions">
+      <Show when={props.node.type !== 'start'}>
         <button
           type="button"
-          class="btn btn--primary btn--sm"
-          disabled={!props.dirty || props.saving}
-          onClick={props.onSave}
+          class="wf-text-button wf-text-button--danger"
+          onClick={props.onDelete}
         >
-          {props.saving ? 'Saving…' : 'Save'}
+          <IconTrash size={14} />
+          Delete step
         </button>
-      </div>
-    </footer>
-  );
-};
+      </Show>
+    </div>
+    <div class="wf-inspector__save">
+      <Show when={props.dirty}>
+        <span class="wf-status wf-status--draft">Unsaved changes</span>
+      </Show>
+      <button
+        type="button"
+        class="btn btn--primary btn--sm"
+        disabled={!props.dirty || props.saving || props.blocked}
+        title={props.blocked ? 'Finish the steps marked on the canvas first' : undefined}
+        onClick={props.onSave}
+      >
+        {props.saving ? 'Saving…' : 'Save'}
+      </button>
+    </div>
+  </footer>
+);
 
 /** Tells the page how wide the drawer is, so the canvas keeps the edited step beside it. */
 function reportWidth(drawer: () => HTMLElement | undefined, props: Props): void {
@@ -173,11 +155,17 @@ function reportWidth(drawer: () => HTMLElement | undefined, props: Props): void 
   onCleanup(() => props.onWidth?.(0));
 }
 
+/** True for a key pressed in a dialog opened above the drawer (model parameters, a key to pick). */
+function inAnotherDialog(event: KeyboardEvent): boolean {
+  const target = event.target instanceof Element ? event.target : null;
+  return target?.closest('.modal-overlay') != null;
+}
+
 /** Escape closes the drawer, unless a field used the key or a dialog is open above it. */
 function closeOnEscape(props: Props): void {
   const onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.cancelBubble) return;
-    if (!props.suspended) props.onClose();
+    if (!props.suspended && !inAnotherDialog(event)) props.onClose();
   };
   onMount(() => document.addEventListener('keydown', onKey));
   onCleanup(() => document.removeEventListener('keydown', onKey));
@@ -234,21 +222,22 @@ const WorkflowInspector: Component<Props> = (props) => {
         <InspectorHeader
           node={props.node}
           onAnswer={props.onAnswer}
-          customProviders={props.customProviders}
+          routes={props.routes}
           onClose={props.onClose}
         />
         <div class="wf-inspector__body">
           <InspectorNotices issues={props.issues} warnings={props.warnings} />
-          <Show when={props.node.type !== 'start'}>
+          {/* A Model step goes by the name of its route. */}
+          <Show when={props.node.type !== 'start' && props.node.type !== 'inference'}>
             <StepName node={props.node} onChange={props.onChange} />
           </Show>
           <WorkflowInspectorForm {...props} />
         </div>
         <InspectorFooter
           node={props.node}
+          blocked={props.blocked}
           dirty={props.dirty}
           saving={props.saving}
-          onSwap={props.onSwap}
           onDelete={props.onDelete}
           onSave={props.onSave}
         />

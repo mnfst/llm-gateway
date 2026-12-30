@@ -2,38 +2,42 @@ import { describe, expect, it } from 'vitest';
 import {
   createBlockNode,
   createConditionNode,
+  createConditionRule,
   createDecisionNode,
   createDefaultWorkflow,
   createGuardNode,
   createInferenceNode,
   createRestoreNode,
   type GuardrailProviderId,
-  type ModelRoute,
-  type WorkflowConditionNode,
+  type WorkflowConditionRule,
   type WorkflowGuardNode,
 } from 'manifest-shared';
 import {
   ANSWER_GUARD_HINT,
+  ANSWER_IN_ONE_PIECE,
   NODE_KIND_HINTS,
   NODE_KIND_LABELS,
   CONNECTION_GONE,
   branchActionLabel,
   conditionSummary,
   guardSummary,
+  modelStepNote,
+  modelStepSummary,
+  modelStepTitle,
   nodeKindHint,
   nodeLabel,
   nodeSummary,
-  routeModelLabel,
+  stepTitle,
 } from '../../src/services/workflow-display';
-import type { AvailableModel } from '../../src/services/api';
+import { EMPTY_CATALOG } from '../../src/services/workflow-route-view';
+import {
+  catalogOf,
+  customRoute,
+  defaultRoute,
+  modelRoute,
+  twoRoutes,
+} from './workflow-route.fixtures';
 
-const route = (model: string, provider = 'openai'): ModelRoute => ({
-  provider,
-  authType: 'api_key',
-  model,
-});
-const model = (model_name: string, provider: string, display_name?: string) =>
-  ({ model_name, provider, display_name }) as AvailableModel;
 const guard = (over: Partial<WorkflowGuardNode> = {}): WorkflowGuardNode => ({
   ...createGuardNode('g'),
   ...over,
@@ -61,19 +65,26 @@ describe('labels and hints', () => {
 });
 
 describe('conditionSummary', () => {
-  const condition = (over: Partial<WorkflowConditionNode>) =>
-    conditionSummary({ ...createConditionNode('c'), ...over });
+  const rule = (over: Partial<WorkflowConditionRule>): WorkflowConditionRule => ({
+    ...createConditionRule('b1'),
+    ...over,
+  });
+  const condition = (...rules: WorkflowConditionRule[]) =>
+    conditionSummary({ ...createConditionNode('c'), rules });
 
-  it('reads like the test it runs', () => {
-    expect(condition({})).toBe('Not set up yet');
-    expect(condition({ key: 'private', value: 'true' })).toBe('private = true');
-    expect(condition({ key: 'private' })).toBe('private = …');
-    expect(condition({ key: 'plan', operator: 'contains', value: 'pro' })).toBe(
-      'plan contains pro',
+  it('reads like the test of its only branch', () => {
+    expect(conditionSummary(createConditionNode('c'))).toBe('New branch');
+    expect(condition(rule({ key: 'x-plan', value: 'pro' }))).toBe('x-plan = pro');
+    expect(condition(rule({ source: 'tag', key: 'team', operator: 'exists' }))).toBe(
+      'tag team is set',
     );
-    expect(condition({ source: 'header', key: 'x-team', operator: 'exists', value: 'old' })).toBe(
-      'header x-team is set',
+  });
+
+  it('counts the branches once there are several, and says when there is none', () => {
+    expect(condition(rule({ key: 'a' }), rule({ key: 'b' }), rule({ key: 'c' }))).toBe(
+      '3 branches, the first match wins',
     );
+    expect(condition()).toBe('No branch yet');
   });
 });
 
@@ -105,32 +116,57 @@ describe('guardSummary', () => {
   });
 });
 
-describe('routeModelLabel and nodeSummary', () => {
-  const models = [
-    model('gpt-x', 'openrouter', 'GPT X (router)'),
-    model('gpt-x', 'OpenAI', 'GPT X'),
-    model('bare', 'openai'),
-  ];
+describe('a Model step', () => {
+  const catalog = twoRoutes();
+  const onDefault = createInferenceNode('m');
+  const onTier = createInferenceNode('m', 'tier-1');
+  const onGone = { ...createInferenceNode('m', 'tier-9'), label: 'Old model' };
+  const unset = { ...createInferenceNode('m'), source: 'tier' as const, label: '' };
 
-  it('prefers the same provider, then the same model, then the id', () => {
-    expect(routeModelLabel(route('gpt-x'), models)).toBe('GPT X');
-    expect(routeModelLabel(route('gpt-x', 'azure'), models)).toBe('GPT X (router)');
-    expect(routeModelLabel(route('bare'), models)).toBe('bare');
-    expect(routeModelLabel(route('custom:1234/qwen'), models)).toBe('qwen');
-    expect(routeModelLabel(null, models)).toBe('Choose a model');
+  it('goes by the name of its route', () => {
+    expect(modelStepTitle(onDefault, catalog)).toBe('Default');
+    expect(modelStepTitle(onTier, catalog)).toBe('Premium');
+    expect(modelStepTitle(onGone, catalog)).toBe('Old model');
+    expect(modelStepTitle(unset, catalog)).toBe('Model');
+    expect(stepTitle(onTier, catalog)).toBe('Premium');
+    expect(stepTitle(createBlockNode('b'), catalog)).toBe('Block');
   });
 
+  it('names the model that answers, or says why there is none', () => {
+    expect(modelStepSummary(onDefault, catalog)).toBe('GPT X');
+    expect(modelStepSummary(onTier, catalog)).toBe('No model yet');
+    expect(modelStepSummary(onGone, catalog)).toBe('This route no longer exists');
+    expect(modelStepSummary(unset, catalog)).toBe('Choose a route');
+  });
+
+  it('says how many fallbacks the route has, and how the answer leaves', () => {
+    expect(modelStepNote(onDefault, catalog, false)).toBe('No fallback');
+    expect(modelStepNote(onDefault, catalog, true)).toBe(`No fallback · ${ANSWER_IN_ONE_PIECE}`);
+    const backed = catalogOf([defaultRoute({ fallbacks: [modelRoute('a'), modelRoute('b')] })]);
+    expect(modelStepNote(onDefault, backed, false)).toBe('+2 fallbacks');
+    expect(modelStepNote(onDefault, backed, true)).toBe(
+      '+2 fallbacks · sent in one piece once checked',
+    );
+  });
+
+  it('says what happens while a route has no model, and nothing for a route that is gone', () => {
+    const empty = catalogOf([defaultRoute({ primary: null }), customRoute('tier-1')]);
+    expect(modelStepNote(onDefault, empty, false)).toBe('Requests that name a model still work');
+    expect(modelStepNote(onTier, empty, true)).toBe('Uses the default route until then');
+    expect(modelStepNote(onGone, empty, false)).toBe('');
+  });
+});
+
+describe('nodeSummary', () => {
   it('sums up every type of step', () => {
-    expect(nodeSummary(createDefaultWorkflow().nodes[0]!, models)).toBe('Every request');
-    expect(nodeSummary(createConditionNode('c'), models)).toBe('Not set up yet');
-    expect(nodeSummary(connected('presidio', 'mask'), models)).toContain('Presidio');
-    expect(nodeSummary(createDecisionNode('d'), models)).toBe('Choose a decision model');
-    expect(nodeSummary(createRestoreNode('r'), models)).toBe('Masked values go back in');
-    expect(nodeSummary(createBlockNode('b'), models)).toBe('Answer with a message');
-    expect(nodeSummary(createInferenceNode('m', null), models)).toBe("This key's routing");
-    expect(nodeSummary(createInferenceNode('m', route('gpt-x')), models)).toBe('GPT X');
-    const unset = { ...createInferenceNode('m', null), source: 'model' as const };
-    expect(nodeSummary(unset, models)).toBe('Choose a model');
+    const catalog = twoRoutes();
+    expect(nodeSummary(createDefaultWorkflow().nodes[0]!, catalog)).toBe('Every request');
+    expect(nodeSummary(createConditionNode('c'), catalog)).toBe('New branch');
+    expect(nodeSummary(connected('presidio', 'mask'), catalog)).toContain('Presidio');
+    expect(nodeSummary(createDecisionNode('d'), catalog)).toBe('Choose a decision model');
+    expect(nodeSummary(createRestoreNode('r'), catalog)).toBe('Masked values go back in');
+    expect(nodeSummary(createBlockNode('b'), catalog)).toBe('Answer with a message');
+    expect(nodeSummary(createInferenceNode('m'), catalog)).toBe('GPT X');
   });
 });
 
@@ -142,17 +178,28 @@ describe('names', () => {
   });
 
   it('says a step lost its connection before anything else', () => {
-    expect(nodeSummary(connected('presidio', 'mask'), [], true)).toBe(CONNECTION_GONE);
+    expect(nodeSummary(connected('presidio', 'mask'), EMPTY_CATALOG, true)).toBe(CONNECTION_GONE);
     expect(CONNECTION_GONE).toBe('No longer connected');
   });
 
   it('says in full what the "+" of a branch does', () => {
-    const condition = { ...createConditionNode('c'), label: 'Private?' };
-    const model = { ...createInferenceNode('m', null), label: 'Model' };
+    const condition = {
+      ...createConditionNode('c'),
+      label: 'Private?',
+      rules: [{ ...createConditionRule('b1', 'Marked private'), key: 'x-private' }],
+    };
+    const model = { ...createInferenceNode('m'), label: 'Model' };
     const flow = { ...createDefaultWorkflow(), nodes: [condition, model] };
-    const yes = { nodeId: 'c', port: 'true' };
-    expect(branchActionLabel(flow, yes)).toBe('Add a step on the "true" branch of Private?');
-    expect(branchActionLabel(flow, yes, false)).toBe('Change the "true" branch of Private?');
+    const yes = { nodeId: 'c', port: 'b1' };
+    expect(branchActionLabel(flow, yes)).toBe(
+      'Add a step on the "Marked private" branch of Private?',
+    );
+    expect(branchActionLabel(flow, yes, false)).toBe(
+      'Change the "Marked private" branch of Private?',
+    );
+    expect(branchActionLabel(flow, { nodeId: 'c', port: 'else' })).toBe(
+      'Add a step on the "Otherwise" branch of Private?',
+    );
     const next = { nodeId: 'm', port: 'next' };
     expect(branchActionLabel(flow, next)).toBe('Add a step after Model');
     expect(branchActionLabel(flow, next, false)).toBe('Change what follows Model');

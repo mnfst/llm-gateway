@@ -5,13 +5,14 @@ import type {
   WorkflowTraceStep,
   WorkflowWarning,
 } from 'manifest-shared';
-import type { AvailableModel, CustomProviderData } from '../../services/api.js';
 import {
   stepConnectionGone,
   type WorkflowConnections,
 } from '../../services/workflow-connections.js';
 import type { PortRef } from '../../services/workflow-graph.js';
 import { END_ID, type LayoutItem, type WorkflowHighlight } from '../../services/workflow-layout.js';
+import { answerIsChecked, type RouteCatalog } from '../../services/workflow-route-view.js';
+import type { RunNames } from '../../services/workflow-run-names.js';
 import WorkflowNodeCard from './WorkflowNodeCard.js';
 import { IconPlus, IconResponse } from './icons.js';
 
@@ -24,9 +25,14 @@ interface Props {
   connections: WorkflowConnections;
   highlight: WorkflowHighlight;
   steps: WorkflowTraceStep[];
-  models: AvailableModel[];
-  customProviders: CustomProviderData[];
+  catalog: RouteCatalog;
+  /** What gives the run shown its names. */
+  names?: RunNames;
+  /** The route being written, when one is. */
+  busyRoute?: string | null;
   onSelect: (id: string | null) => void;
+  /** Opens the model picker for a route. */
+  onChangeModel?: (slot: string) => void;
   /** What the "Add step" of an open branch does, said in full. */
   addLabel: (at: PortRef) => string;
   onOpenAdd: (at: PortRef, item: LayoutItem) => void;
@@ -79,9 +85,12 @@ const WorkflowItem: Component<Props> = (props) => {
             traced={props.highlight.nodes.has(props.item.id)}
             step={props.steps.find((s) => s.nodeId === props.item.id)}
             steps={props.steps}
-            models={props.models}
-            customProviders={props.customProviders}
+            catalog={props.catalog}
+            names={props.names}
+            checked={answerIsChecked(props.definition, found())}
+            busyRoute={props.busyRoute}
             onSelect={props.onSelect}
+            onChangeModel={props.onChangeModel}
           />
         )}
       </Match>

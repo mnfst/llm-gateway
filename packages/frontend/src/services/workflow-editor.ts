@@ -17,6 +17,7 @@ import {
 } from './workflow-editor-actions.js';
 import { atStepLimit, sameDefinition } from './workflow-graph.js';
 import { highlightForRun, layoutWorkflow } from './workflow-layout.js';
+import { routeIssues } from './workflow-route-view.js';
 
 /** The most runs the API lists at once. The list shows a few and filters the rest here. */
 const RUNS_LOADED = 50;
@@ -26,6 +27,12 @@ export interface WorkflowUndo {
   definition: WorkflowDefinition;
   selectedId: string | null;
   message: string;
+}
+
+/** What the editor needs to know of the key's routes. */
+export interface WorkflowEditorOptions {
+  /** The ids of the key's custom tiers; undefined while they are not known. */
+  tierIds?: () => readonly string[] | undefined;
 }
 
 /** The guardrails and decision models of the account; null when they could not be read. */
@@ -122,10 +129,18 @@ function createEditorState(agentName: () => string) {
 
 export type EditorState = ReturnType<typeof createEditorState>;
 
-/** Everything that keeps a workflow from being switched on, a lost connection included. */
-function issuesOf(definition: WorkflowDefinition | null | undefined, s: EditorState) {
+/** Everything that keeps the steps from being saved, a lost connection or route included. */
+function issuesOf(
+  definition: WorkflowDefinition | null,
+  s: EditorState,
+  options: WorkflowEditorOptions,
+) {
   if (!definition) return [];
-  return [...workflowIssues(definition), ...connectionIssues(definition, s.connections())];
+  return [
+    ...workflowIssues(definition),
+    ...connectionIssues(definition, s.connections()),
+    ...routeIssues(definition, options.tierIds?.()),
+  ];
 }
 
 /** The recent requests of the key on screen, and where their loading stands. */
@@ -144,11 +159,8 @@ function createRunViews(s: EditorState, agentName: () => string) {
 }
 
 /** Values worked out from the state: issues, layout, what is selected or lit. */
-function createEditorViews(s: EditorState) {
-  const enabled = () => s.saved()?.enabled ?? false;
-  const issues = createMemo(() => issuesOf(s.draft(), s));
-  /** What keeps the workflow as it was last saved from being switched on. */
-  const savedIssues = createMemo(() => issuesOf(s.saved()?.definition, s));
+function createEditorViews(s: EditorState, options: WorkflowEditorOptions) {
+  const issues = createMemo(() => issuesOf(s.draft(), s, options));
   const warnings = createMemo(() => (s.draft() ? workflowWarnings(s.draft()!) : []));
   const layout = createMemo(() => (s.draft() ? layoutWorkflow(s.draft()!) : null));
   const selectedNode = createMemo((): WorkflowNode | undefined =>
@@ -167,9 +179,7 @@ function createEditorViews(s: EditorState) {
   /** True once the workflow holds as many steps as it may. */
   const full = () => !!s.draft() && atStepLimit(s.draft()!);
   return {
-    enabled,
     issues,
-    savedIssues,
     warnings,
     layout,
     selectedNode,
@@ -183,12 +193,12 @@ function createEditorViews(s: EditorState) {
 export type EditorViews = ReturnType<typeof createEditorViews>;
 
 /**
- * State of the workflow page: the saved workflow, the draft being edited on
+ * State of the Routing page: the saved workflow, the draft being edited on
  * the canvas, the selection and the run whose path is lit up.
  */
-export function createWorkflowEditor(agentName: () => string) {
+export function createWorkflowEditor(agentName: () => string, options: WorkflowEditorOptions = {}) {
   const s = createEditorState(agentName);
-  const views = createEditorViews(s);
+  const views = createEditorViews(s, options);
   return {
     state: s.state,
     saved: s.saved,

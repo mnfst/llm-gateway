@@ -6,7 +6,6 @@ import {
   createDecisionNode,
   createDefaultWorkflow,
   createGuardNode,
-  createInferenceNode,
   createRestoreNode,
   type WorkflowNode,
   type WorkflowTraceStep,
@@ -14,6 +13,7 @@ import {
 import WorkflowNodeCard from '../../../src/components/workflow/WorkflowNodeCard';
 import type { LayoutItem } from '../../../src/services/workflow-layout';
 import { nodeHeight } from '../../../src/services/workflow-metrics';
+import { twoRoutes } from '../../services/workflow-route.fixtures';
 
 const onSelect = vi.fn();
 /** The canvas behind the card: a press on it clears the selection. */
@@ -48,13 +48,12 @@ function mount(node: WorkflowNode, options: Options = {}) {
         traced={options.traced ?? false}
         step={options.step}
         steps={options.steps}
-        models={[]}
-        customProviders={[]}
+        catalog={twoRoutes()}
         onSelect={onSelect}
       />
     </div>
   ));
-  return screen.getByRole('button');
+  return document.querySelector<HTMLElement>('.wf-node')!;
 }
 const step = (over: Partial<WorkflowTraceStep>): WorkflowTraceStep => ({
   nodeId: 'd',
@@ -161,12 +160,13 @@ describe('WorkflowNodeCard: the other steps', () => {
     expect(card.querySelector('.wf-node__badge--issue')!.getAttribute('title')).toBe(
       'Needs attention',
     );
+    // One handle for its branch, one for "Otherwise".
     expect(tops(card)).toEqual(['22px', '50px']);
     expect(card.querySelector('.wf-node__outcome')).toBeNull();
   });
 
   it.each<[string, WorkflowNode, string]>([
-    ['If', createConditionNode('c'), 'Not set up yet'],
+    ['If', createConditionNode('c'), 'New branch'],
     ['Guardrail', createGuardNode('g'), 'Choose a guardrail'],
     [
       'Guardrail',
@@ -184,26 +184,10 @@ describe('WorkflowNodeCard: the other steps', () => {
     expect(card.querySelector('.wf-node__summary')!.textContent).toBe(summary);
   });
 
-  it('has no way in for the request, and draws a model in its own way', () => {
+  it('has no way in for the request', () => {
     const start = mount(createDefaultWorkflow().nodes[0]!);
     expect(start.querySelector('.wf-node__handle--in')).toBeNull();
     expect(start.getAttribute('aria-label')).toBe('Request step: Request, Every request');
-  });
-
-  it("draws the key's routing, a named model and the private model", () => {
-    const routing = mount(createInferenceNode('m', null), { selected: true });
-    expect(routing.getAttribute('aria-pressed')).toBe('true');
-    expect(routing.className).toContain('wf-node--selected');
-    expect(routing.className).not.toContain('wf-node--private');
-    expect(routing.querySelector('.wf-node__summary')!.textContent).toBe("This key's routing");
-  });
-
-  it('draws a model of its own, in the private color when it answers private requests', () => {
-    const route = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-x' };
-    const card = mount({ ...createInferenceNode('m', route), metadata: { private: 'true' } });
-    expect(card.className).toContain('wf-node--private');
-    expect(card.querySelector('.wf-node__summary')!.textContent).toBe('gpt-x');
-    expect(card.querySelector('.wf-node__tile')!.children.length).toBeGreaterThan(0);
   });
 
   it('selects the step, and keeps the press from reaching the canvas', () => {

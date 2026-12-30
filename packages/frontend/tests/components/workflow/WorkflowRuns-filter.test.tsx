@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import type { WorkflowRunRecord, WorkflowRunResult, WorkflowTraceStep } from 'manifest-shared';
+import {
+  createTierWorkflow,
+  type WorkflowRunRecord,
+  type WorkflowRunResult,
+  type WorkflowTraceStep,
+} from 'manifest-shared';
 
 vi.mock('@solidjs/router', () => ({
   A: (props: { href: string; class?: string; children?: unknown }) => (
@@ -11,6 +16,9 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 import WorkflowRuns, { RUNS_SHOWN } from '../../../src/components/workflow/WorkflowRuns';
+import { keyRoutes } from '../../../src/services/workflow-route-view';
+import { NO_RUN_NAMES, type RunNames } from '../../../src/services/workflow-run-names';
+import { headerTier } from '../../services/workflow-route.fixtures';
 
 const onSelect = vi.fn();
 const onRefresh = vi.fn();
@@ -65,7 +73,8 @@ const RUNS = [
 interface Extra {
   loading?: boolean;
   error?: unknown;
-  enabled?: boolean;
+  saved?: boolean;
+  names?: RunNames;
   stepIds?: string[];
 }
 const mount = (
@@ -78,8 +87,8 @@ const mount = (
       runs={runs}
       loading={extra.loading ?? false}
       error={extra.error}
-      enabled={extra.enabled ?? true}
-      models={[]}
+      saved={extra.saved ?? true}
+      names={extra.names ?? NO_RUN_NAMES}
       selectedId={selectedId}
       stepIds={new Set(extra.stepIds ?? ['n'])}
       requestsHref="/keys/demo/requests"
@@ -159,7 +168,7 @@ describe('WorkflowRuns: a selected request', () => {
   it('says a request ran on an earlier version when the canvas no longer has its steps', () => {
     mount(RUNS, 'held', { stepIds: ['other'] });
     expect(screen.getByRole('note').textContent).toContain(
-      'This request ran on an earlier version of the workflow.',
+      'This request ran on an earlier version of the steps.',
     );
     expect(detail()!.querySelectorAll('.wf-steps__row')).toHaveLength(3);
   });
@@ -171,5 +180,41 @@ describe('WorkflowRuns: a selected request', () => {
     expect(onOpenRequest).toHaveBeenCalledExactlyOnceWith('req-9');
     // Opening it does not let go of the selection.
     expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkflowRuns: the names of branches and routes', () => {
+  const tier = headerTier('tier-1', { name: 'Premium', header_value: 'premium' });
+  const definition = createTierWorkflow([tier]);
+  const gate = definition.nodes.find((node) => node.type === 'condition')!;
+  const [branch] = Object.keys(gate.outputs);
+  const names: RunNames = { definition, routes: keyRoutes([], [tier]) };
+  const took = (port: string) =>
+    step({
+      nodeId: gate.id,
+      type: 'condition',
+      label: 'If',
+      output: port,
+      detail: { branch: port },
+    });
+
+  it('names the branch an If step took and the route that answered', () => {
+    const routed = { ...model, detail: { source: 'tier', tier: 'tier-1' } };
+    const premium = run('premium', [start, took(branch!), routed], { tier: 'tier-1' });
+    const other = run('other', [start, took('else'), model], { tier: null });
+    mount([premium, other], 'premium', { names, stepIds: [gate.id, 'n'] });
+    expect(texts(rows()[0]!)).toEqual(['If: Premium']);
+    expect(modelOf(rows()[0]!).textContent).toBe('Premium');
+    expect(texts(rows()[1]!)).toEqual(['If: Otherwise']);
+    expect(modelOf(rows()[1]!).textContent).toBe('Default route');
+    // The steps listed under the selected request go by the same names.
+    const outcomes = [...document.querySelectorAll('.wf-steps__outcome')];
+    expect(outcomes.map((element) => element.textContent)).toEqual(['', 'Premium', 'Premium']);
+  });
+
+  it('keeps the ids of a branch and a route that are gone', () => {
+    mount([run('old', [start, took('b9'), model], { tier: 'tier-9' })], null, { names });
+    expect(texts(rows()[0]!)).toEqual(['If: b9']);
+    expect(modelOf(rows()[0]!).textContent).toBe('tier-9');
   });
 });

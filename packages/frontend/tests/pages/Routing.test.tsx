@@ -95,7 +95,11 @@ vi.mock('@solidjs/router', () => ({
   useSearchParams: () => useSearchParams(),
   // NoConnectionsPrompt (the empty-providers state) renders <A> links to the
   // provider pages. Provide a passthrough so it mounts in tests.
-  A: (props: any) => props.children,
+  A: (props: any) => (
+    <a href={props.href} class={props.class}>
+      {props.children}
+    </a>
+  ),
 }));
 
 // Component / section mocks — keep them minimal so we exercise Routing.tsx logic.
@@ -756,6 +760,12 @@ describe('Routing page', () => {
       expect(screen.getByTestId('default-section')).toBeDefined();
     });
     expect(container.querySelector('h1')).toBeNull();
+  });
+
+  it('links back to the routing canvas, since the page has no tab of its own', () => {
+    render(() => <Routing />);
+    const back = screen.getByRole('link', { name: 'Back to the routing canvas' });
+    expect(back.getAttribute('href')).toBe('/keys/demo/routing');
   });
 
   it('renders the empty providers state when no providers are connected', async () => {

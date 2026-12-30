@@ -47,14 +47,14 @@ beforeEach(() => {
 });
 
 describe('WorkflowRunSteps: what a run says beside its steps', () => {
-  it("names the key's routing, and says why a run broke", async () => {
+  it('names the default route, and says why a run broke', async () => {
     await mount(
-      record([step({ type: 'inference', detail: { source: 'routing', model: 'gpt-x' } })], {
+      record([step({ type: 'inference', detail: { source: 'routing', tier: null } })], {
         outcome: 'error',
         error: 'The workflow did not reach a model.',
       }),
     );
-    expect(column('outcome')).toEqual(["This key's routing"]);
+    expect(column('outcome')).toEqual(['Default route']);
     expect(meta()).toBe('1 step · 1.5 s in steps');
     expect(screen.getByText('The workflow did not reach a model.')).toBeDefined();
   });

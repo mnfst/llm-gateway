@@ -7,7 +7,7 @@ import {
   Show,
   type Component,
 } from 'solid-js';
-import { useLocation, useParams, useSearchParams } from '@solidjs/router';
+import { A, useLocation, useParams, useSearchParams } from '@solidjs/router';
 import { Title, Meta } from '@solidjs/meta';
 import ErrorState from '../components/ErrorState.jsx';
 import RoutingModals from '../components/RoutingModals.js';
@@ -45,22 +45,18 @@ import {
   getPricingHealth,
   getComplexityStatus,
   toggleComplexity,
-  listModelParams,
-  setModelParams as setModelParamsApi,
-  deleteModelParams,
-  modelParamsKey,
-  type AgentModelParamsRow,
-  type AuthType,
-  type RequestParamDefaults,
   type ResponseMode,
 } from '../services/api.js';
 import { parseCustomProviderParams, parseProviderDeepLink } from '../services/routing-params.js';
 import { effectiveTierRoute } from '../services/effective-tier-route.js';
+import { keyRoutingPath } from '../services/key-paths.js';
+import { createModelParamsStore } from '../services/model-params-store.js';
 import { DEFAULT_STAGE, STAGES } from '../services/providers.js';
 // Route-scoped: keep the large routing stylesheet (and its sub-imports) out
 // of the global theme bundle so login/overview/etc. don't download it.
 import NoConnectionsPrompt from '../components/NoConnectionsPrompt.jsx';
 import '../styles/routing.css';
+import '../styles/routing-legacy.css';
 
 const Routing: Component = () => {
   const params = useParams<{ agentName: string }>();
@@ -140,71 +136,9 @@ const Routing: Component = () => {
   // Per-route model params, fetched once and threaded down. Scope separates
   // default/complexity tiers, task-specific tiers, and custom header tiers so
   // the same model can have different values in different routing surfaces.
-  const [modelParams, { mutate: mutateModelParams }] = createResource(
-    () => agentName(),
-    (name) => listModelParams(name).catch(() => [] as AgentModelParamsRow[]),
-  );
-  const modelParamsMap = createMemo(() => {
-    const map = new Map<string, RequestParamDefaults>();
-    for (const row of modelParams() ?? []) {
-      map.set(modelParamsKey(row.scope, row.provider, row.authType, row.model), row.params);
-    }
-    return map;
-  });
-  const getModelParamsFor = (
-    scope: string,
-    provider: string,
-    authType: AuthType,
-    model: string,
-  ): RequestParamDefaults | null =>
-    modelParamsMap().get(modelParamsKey(scope, provider, authType, model)) ?? null;
-
-  const setModelParamsFor = async (
-    scope: string,
-    provider: string,
-    authType: AuthType,
-    model: string,
-    next: RequestParamDefaults | null,
-  ): Promise<void> => {
-    if (next === null) {
-      // Dialog returns null when the user collapses back to the provider's
-      // natural default. Delete the row so the table stays clean and the
-      // dashboard snapshot reflects the provider default, not an explicit
-      // override.
-      await deleteModelParams(agentName(), { scope, provider, authType, model });
-      mutateModelParams((rows) =>
-        (rows ?? []).filter(
-          (r) =>
-            !(
-              r.scope === scope &&
-              r.provider.toLowerCase() === provider.toLowerCase() &&
-              r.authType === authType &&
-              r.model === model
-            ),
-        ),
-      );
-      return;
-    }
-    const saved = await setModelParamsApi(agentName(), {
-      scope,
-      provider,
-      authType,
-      model,
-      params: next,
-    });
-    mutateModelParams((rows) => {
-      const without = (rows ?? []).filter(
-        (r) =>
-          !(
-            r.scope === scope &&
-            r.provider.toLowerCase() === provider.toLowerCase() &&
-            r.authType === authType &&
-            r.model === model
-          ),
-      );
-      return [...without, saved];
-    });
-  };
+  const modelParamsStore = createModelParamsStore(agentName);
+  const getModelParamsFor = modelParamsStore.get;
+  const setModelParamsFor = modelParamsStore.set;
 
   const handleToggleComplexity = async () => {
     const shouldInheritStreaming = defaultResponseMode() === 'stream';
@@ -517,6 +451,20 @@ const Routing: Component = () => {
         name="description"
         content={`Configure model routing for ${agentDisplayName() ?? agentName()}.`}
       />
+
+      {/* This page has no tab of its own any more: the way back to the canvas. */}
+      <A class="routing-legacy-back" href={keyRoutingPath(agentName())}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M15 6l-6 6 6 6"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        Back to the routing canvas
+      </A>
 
       <Show
         when={

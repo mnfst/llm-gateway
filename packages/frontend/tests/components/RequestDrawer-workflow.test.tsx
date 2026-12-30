@@ -98,8 +98,8 @@ describe('RequestDrawer: a request its workflow ended', () => {
     expect(screen.getByTestId('drawer-review-state').textContent).toContain('Held for review');
     expect(screen.getByTestId('drawer-review-state').textContent).toContain('Waiting');
     expect(
-      screen.getByRole('link', { name: 'Open the Workflow tab of support' }).getAttribute('href'),
-    ).toBe('/keys/support/workflow');
+      screen.getByRole('link', { name: 'Open the Routing tab of support' }).getAttribute('href'),
+    ).toBe('/keys/support/routing');
   });
 
   it('says a step stopped a request no model was called for', async () => {

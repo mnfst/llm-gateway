@@ -19,26 +19,34 @@ export type {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-/** The key's request workflow. Never cached: the canvas edits what it reads. */
+/** The steps of a key's routing. Never cached: the canvas edits what it reads. */
 export function getWorkflow(agentName: string) {
   return fetchJson<WorkflowState>(routingPath(agentName, 'workflow'), undefined, { cache: false });
 }
 
 /**
+ * Saves the steps of a key: from then on its requests go through them.
  * `loadedAt` is the `updated_at` of the workflow as it was loaded (null: never
  * saved). The server refuses the save, with a 409, when someone saved since.
  */
 export function saveWorkflow(
   agentName: string,
   definition: WorkflowDefinition,
-  enabled: boolean,
   loadedAt: string | null,
 ) {
   return fetchMutate<WorkflowState>(routingPath(agentName, 'workflow'), {
     method: 'PUT',
     headers: JSON_HEADERS,
-    body: JSON.stringify({ definition, enabled, updated_at: loadedAt }),
+    body: JSON.stringify({ definition, updated_at: loadedAt }),
   });
+}
+
+/**
+ * Deletes the saved steps of a key. It answers what the key is left with: its
+ * default route, and one branch per custom tier that is on.
+ */
+export function resetWorkflow(agentName: string) {
+  return fetchMutate<WorkflowState>(routingPath(agentName, 'workflow'), { method: 'DELETE' });
 }
 
 /** Runs the steps before the model on a sample message. The model itself is not called. */

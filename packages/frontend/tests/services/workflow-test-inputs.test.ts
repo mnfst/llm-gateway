@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   createConditionNode,
+  createConditionRule,
   createDefaultWorkflow,
   type WorkflowConditionNode,
+  type WorkflowConditionRule,
   type WorkflowDefinition,
 } from 'manifest-shared';
 import {
@@ -11,9 +13,10 @@ import {
   testableMarks,
 } from '../../src/services/workflow-test-inputs';
 
-const condition = (id: string, over: Partial<WorkflowConditionNode>): WorkflowConditionNode => ({
+/** An If step with one branch, which reads metadata unless told otherwise. */
+const condition = (id: string, over: Partial<WorkflowConditionRule>): WorkflowConditionNode => ({
   ...createConditionNode(id),
-  ...over,
+  rules: [{ ...createConditionRule('b1'), source: 'metadata', ...over }],
 });
 const flow = (...nodes: WorkflowConditionNode[]): WorkflowDefinition => {
   const base = createDefaultWorkflow();
@@ -35,6 +38,22 @@ describe('testableMarks', () => {
       { key: 'plan', value: 'true' },
     ]);
     expect(testableMarks(createDefaultWorkflow())).toEqual([]);
+  });
+
+  it('reads every branch of an If step', () => {
+    const step: WorkflowConditionNode = {
+      ...createConditionNode('plans'),
+      rules: [
+        { ...createConditionRule('b1'), source: 'metadata', key: 'plan', value: 'pro' },
+        { ...createConditionRule('b2'), source: 'metadata', key: 'plan', value: 'team' },
+        { ...createConditionRule('b3'), key: 'x-team', value: 'legal' },
+      ],
+    };
+    expect(testableMarks(flow(step))).toEqual([
+      { key: 'plan', value: 'pro' },
+      { key: 'plan', value: 'team' },
+    ]);
+    expect(testableHeaders(flow(step))).toEqual([{ name: 'x-team', example: 'legal' }]);
   });
 });
 

@@ -55,7 +55,7 @@ describe('WorkflowRunSteps', () => {
           label: 'Mask',
           detail: { guardrail: 'presidio', flagged: true, found: 2, action: 'mask' },
         }),
-        step({ type: 'inference', label: 'Main', detail: { source: 'model', model: 'gpt-x' } }),
+        step({ type: 'inference', label: 'Main', detail: { source: 'routing', tier: null } }),
         step({
           phase: 'response',
           label: 'Safety',
@@ -83,7 +83,13 @@ describe('WorkflowRunSteps', () => {
       'Guardrail · Llama Guard',
       'Restore data',
     ]);
-    expect(column('outcome')).toEqual(['', '2 masked', 'gpt-x', 'nothing flagged', '2 restored']);
+    expect(column('outcome')).toEqual([
+      '',
+      '2 masked',
+      'Default route',
+      'nothing flagged',
+      '2 restored',
+    ]);
     expect(meta()).toBe('5 steps · 1.5 s in steps');
     expect(document.querySelector('.wf-steps__error')).toBeNull();
   });

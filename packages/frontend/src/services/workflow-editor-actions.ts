@@ -1,12 +1,11 @@
 import {
-  createWorkflowFromTemplate,
   findWorkflowNode,
   type WorkflowDefinition,
   type WorkflowNode,
   type WorkflowRunRecord,
-  type WorkflowTemplateId,
+  type WorkflowState,
 } from 'manifest-shared';
-import { saveWorkflow, testWorkflow } from './api.js';
+import { resetWorkflow, saveWorkflow, testWorkflow } from './api.js';
 import { toast } from './toast-store.js';
 import { nodeLabel } from './workflow-display.js';
 import type { EditorState, EditorViews } from './workflow-editor.js';
@@ -15,7 +14,6 @@ import {
   disconnectPort,
   insertNode,
   removeNode,
-  swapBranches,
   updateNode,
   type AddableNodeType,
   type PortRef,
@@ -60,9 +58,9 @@ export function createEditActions(s: EditorState) {
       withDraft((draft) => reshape(draft, connectPort(draft, at, targetId))),
     disconnect: (at: PortRef) =>
       withDraft((draft) => reshape(draft, disconnectPort(draft, at), 'Branch disconnected.')),
-    change: (id: string, patch: Partial<WorkflowNode>) =>
-      withDraft((draft) => reshape(draft, updateNode(draft, id, patch))),
-    swap: (id: string) => withDraft((draft) => s.edit(swapBranches(draft, id))),
+    /** `said` names a change worth taking back (a branch removed), whatever it dropped. */
+    change: (id: string, patch: Partial<WorkflowNode>, said = '') =>
+      withDraft((draft) => reshape(draft, updateNode(draft, id, patch), said)),
     remove: (id: string) =>
       withDraft((draft) => {
         const node = findWorkflowNode(draft, id);
@@ -85,14 +83,6 @@ function createCanvasActions(s: EditorState) {
       s.edit(saved.definition, 'Your changes were discarded.');
       s.setSelectedId(null);
     },
-    /** Replaces the draft with a ready-made workflow. Nothing is saved yet. */
-    applyTemplate(id: WorkflowTemplateId) {
-      s.edit(
-        createWorkflowFromTemplate(id),
-        'The template replaced the steps on the canvas. Nothing is saved yet.',
-      );
-      s.setSelectedId(null);
-    },
     /** Takes the last change back, when it said it could be. */
     undo() {
       const last = s.undo();
@@ -104,20 +94,20 @@ function createCanvasActions(s: EditorState) {
   };
 }
 
-const UNFINISHED = 'Finish the steps marked on the canvas';
+const UNFINISHED = 'Finish the steps marked on the canvas before you save.';
 
-/** Writes a workflow for the key on screen. Undefined when nothing was written. */
-function createPersist(s: EditorState, agentName: () => string) {
-  return async (definition: WorkflowDefinition, turnOn: boolean) => {
+/**
+ * Runs one write for the key on screen. Undefined when nothing was written, or
+ * when the page has left the key since: its answer belongs to no canvas.
+ */
+function createWrite(s: EditorState, agentName: () => string) {
+  return async (write: (name: string) => Promise<WorkflowState>) => {
     if (s.busy() || s.loading()) return undefined;
     const name = agentName();
     s.setBusy('save');
     try {
-      // The date the workflow was loaded with: a save someone else made since is not overwritten.
-      const loadedAt = s.saved()?.updated_at ?? null;
-      const saved = await saveWorkflow(name, definition, turnOn, loadedAt);
-      // The answer of a key the page has left since belongs to no canvas.
-      return name === agentName() ? saved : undefined;
+      const state = await write(name);
+      return name === agentName() ? state : undefined;
     } catch {
       // fetchMutate already showed the error (a 409 says to reload): the draft stays.
       return undefined;
@@ -127,78 +117,38 @@ function createPersist(s: EditorState, agentName: () => string) {
   };
 }
 
-/** The two things a save can write: the draft, or the saved workflow with its switch moved. */
-function createWriters(s: EditorState, agentName: () => string) {
-  const persist = createPersist(s, agentName);
+/** Saving the steps on the canvas, and going back to the routing without steps. */
+export function createSaveActions(s: EditorState, agentName: () => string, views: EditorViews) {
+  const write = createWrite(s, agentName);
+  /** What the server answered is what the canvas shows from now on. */
+  const show = (state: WorkflowState, message: string) => {
+    s.mutate(state);
+    s.setDraft(state.definition);
+    s.setUndo(null);
+    toast.success(message);
+  };
   return {
-    /** Saves the draft, with the switch where `turnOn` puts it. */
-    async saveDraft(turnOn: boolean, message: string) {
+    /** Saves the draft: the requests of the key follow it from then on. */
+    async save() {
       const current = s.draft();
       if (!current) return;
-      const saved = await persist(current, turnOn);
-      if (!saved) return;
-      s.mutate(saved);
-      s.setDraft(saved.definition);
-      s.setUndo(null);
-      toast.success(message);
-    },
-    /** Moves the switch for the workflow as it was last saved. The draft is left alone. */
-    async switchSaved(turnOn: boolean, message: string) {
-      const current = s.saved();
-      if (!current) return;
-      const kept = s.draft();
-      const saved = await persist(current.definition, turnOn);
-      if (!saved) return;
-      s.mutate(saved);
-      // Loading a saved workflow replaces the draft: unsaved changes stay on the canvas.
-      s.setDraft(kept);
-      toast.success(message);
-    },
-  };
-}
-
-/** Saving the draft and switching the workflow on or off. */
-export function createSaveActions(s: EditorState, agentName: () => string, views: EditorViews) {
-  const { saveDraft, switchSaved } = createWriters(s, agentName);
-  return {
-    // Saving keeps the switch where it is. A workflow that is on must stay complete.
-    save: () => {
-      if (views.enabled() && views.issues().length > 0) {
-        toast.error(`${UNFINISHED}, or switch the workflow off first.`);
-        return;
-      }
-      return saveDraft(views.enabled(), 'Workflow saved');
-    },
-    /** Saves the draft and switches it on in one go. */
-    saveAndEnable: () => {
       if (views.issues().length > 0) {
-        toast.error(`${UNFINISHED} before switching the workflow on.`);
+        toast.error(UNFINISHED);
         return;
       }
-      return saveDraft(true, 'Workflow saved and switched on');
+      // The date the steps were loaded with: a save someone else made since is not overwritten.
+      const loadedAt = s.saved()?.updated_at ?? null;
+      const state = await write((name) => saveWorkflow(name, current, loadedAt));
+      if (state) show(state, 'Routing saved');
     },
-    /** The switch never saves the draft: it turns the saved workflow on or off. */
-    toggle: () => {
-      if (views.enabled()) return switchSaved(false, 'Workflow switched off');
-      if (s.saved()?.problem) {
-        toast.error('The saved workflow cannot be read. Save the steps on the canvas first.');
-        return;
-      }
-      const dirty = views.dirty();
-      if (views.savedIssues().length > 0) {
-        toast.error(
-          dirty
-            ? 'The saved workflow is not complete. Finish your changes, then save and switch on.'
-            : `${UNFINISHED} before switching the workflow on.`,
-        );
-        return;
-      }
-      return switchSaved(
-        true,
-        dirty
-          ? 'The saved workflow is on. Your unsaved changes are not live yet.'
-          : 'Workflow switched on',
-      );
+    /** Deletes the saved steps. The canvas shows what the key is left with. */
+    async reset() {
+      if (!s.saved()?.saved) return;
+      const state = await write(resetWorkflow);
+      if (!state) return;
+      s.setSelectedId(null);
+      s.clearRun();
+      show(state, 'Routing reset');
     },
   };
 }

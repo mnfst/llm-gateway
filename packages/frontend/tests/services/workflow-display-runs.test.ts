@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { WorkflowTraceDetail, WorkflowTraceStep } from 'manifest-shared';
+import {
+  createConditionNode,
+  createConditionRule,
+  startNode,
+  workflow,
+  type WorkflowTraceDetail,
+  type WorkflowTraceStep,
+} from 'manifest-shared';
 import {
   stepBlocked,
   stepFailed,
@@ -107,8 +114,22 @@ describe('stepOutcome of the other steps', () => {
     expect(stepOutcome(step('restore', { restored: 2 }))).toBe('2 restored');
     expect(stepOutcome(step('restore'))).toBe('0 restored');
     expect(stepOutcome(step('start'))).toBeNull();
-    expect(stepOutcome(step('condition'))).toBeNull();
+    expect(stepOutcome(step('inference'))).toBeNull();
     expect(stepOutcome(undefined)).toBeNull();
+  });
+
+  it('names the branch an If step took, as the canvas names it today', () => {
+    const gate = {
+      ...createConditionNode('n'),
+      rules: [{ ...createConditionRule('b1', 'Premium plan'), key: 'x-plan' }],
+    };
+    const names = { definition: workflow([startNode('n'), gate]), routes: [] };
+    const taken = step('condition', { matched: true, branch: 'b1' }, 'b1');
+    expect(stepOutcome(taken, [taken], names)).toBe('Premium plan');
+    expect(stepOutcome(step('condition', { branch: 'else' }, 'else'), [], names)).toBe('Otherwise');
+    // Without the steps of the key, the id of the branch is all there is.
+    expect(stepOutcome(taken)).toBe('b1');
+    expect(stepOutcome(step('condition', {}, null))).toBeNull();
   });
 });
 

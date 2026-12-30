@@ -1,91 +1,202 @@
+import { createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { createConditionNode, type WorkflowConditionNode } from 'manifest-shared';
-import WorkflowConditionForm, {
-  sanitizeConditionKey,
-} from '../../../src/components/workflow/WorkflowConditionForm';
+import { fireEvent, render, screen, within } from '@solidjs/testing-library';
+import {
+  WORKFLOW_CONDITION_MAX_RULES,
+  createConditionNode,
+  createConditionRule,
+  type WorkflowConditionNode,
+  type WorkflowConditionRule,
+} from 'manifest-shared';
+import WorkflowConditionForm from '../../../src/components/workflow/WorkflowConditionForm';
 
-const onChange = vi.fn();
-const mount = (node: Partial<WorkflowConditionNode> = {}) =>
+const rule = (id: string, over: Partial<WorkflowConditionRule> = {}): WorkflowConditionRule => ({
+  ...createConditionRule(id),
+  ...over,
+});
+/** An If step with three branches. */
+const three = (): WorkflowConditionNode => ({
+  ...createConditionNode('gate'),
+  rules: [
+    rule('b1', { label: 'Pro', key: 'x-plan', value: 'pro' }),
+    rule('b2', { key: 'x-plan', value: 'team' }),
+    rule('b3', { source: 'tag', key: 'team', operator: 'exists' }),
+  ],
+  outputs: { b1: 'pro', b2: 'team', b3: null, else: 'model' },
+});
+
+const said = vi.fn();
+/** The form on a step that takes its changes, as the editor does. */
+function mount(start: WorkflowConditionNode = three()) {
+  const [node, setNode] = createSignal(start);
   render(() => (
-    <WorkflowConditionForm node={{ ...createConditionNode('if'), ...node }} onChange={onChange} />
+    <WorkflowConditionForm
+      node={node()}
+      onChange={(patch, note) => {
+        said(note);
+        setNode({ ...node(), ...patch });
+      }}
+    />
   ));
-const keyField = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
-const hint = () => document.querySelector('#wf-condition-key')!.parentElement!.textContent;
+  return { node };
+}
+const rows = () => [...document.querySelectorAll<HTMLElement>('.wf-branches > li')];
+const names = () => rows().map((row) => row.querySelector('.wf-branch__name')!.textContent);
+/** The button that opens a branch: its number is decoration, its name is the branch's. */
+const toggle = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 
 beforeEach(() => vi.clearAllMocks());
 
-describe('sanitizeConditionKey', () => {
-  it('keeps what a metadata key, a header name or a tag name may contain', () => {
-    expect(sanitizeConditionKey('My_Key.1', 'metadata')).toBe('my_key1');
-    expect(sanitizeConditionKey('X_Plan-A', 'header')).toBe('xplan-a');
-    expect(sanitizeConditionKey('Team_A-1', 'tag')).toBe('team_a-1');
-    expect(sanitizeConditionKey('a'.repeat(80), 'metadata')).toHaveLength(32);
-    expect(sanitizeConditionKey('a'.repeat(80), 'header')).toHaveLength(64);
-    expect(sanitizeConditionKey('a'.repeat(80), 'tag')).toHaveLength(40);
+describe('WorkflowConditionForm: the list of branches', () => {
+  it('lists the branches in the order they are checked, then "Otherwise"', () => {
+    mount();
+    expect(screen.getByRole('list', { name: 'Branches' })).toBeDefined();
+    expect(names()).toEqual(['Pro', 'x-plan = team', 'tag team is set', 'Otherwise']);
+    expect(document.body.textContent).toContain('The first branch that matches wins.');
+    const last = rows().at(-1)!;
+    expect(last.className).toContain('wf-branch--otherwise');
+    expect(last.textContent).toContain('When no branch matches');
+    // "Otherwise" cannot be moved, removed or opened.
+    expect(within(last).queryByRole('button')).toBeNull();
   });
 
-  // Good test: the API refuses a tag name that starts with "-" or "_"; the field never holds one.
-  it('drops what a tag name cannot start with', () => {
-    expect(sanitizeConditionKey('_-team', 'tag')).toBe('team');
-    expect(sanitizeConditionKey('_team', 'metadata')).toBe('_team');
+  it('keeps a long list short: branches are closed until one is opened, one at a time', () => {
+    mount();
+    expect(screen.queryByLabelText('Branch name')).toBeNull();
+    expect(toggle('Pro').getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle('Pro'));
+    expect(toggle('Pro').getAttribute('aria-expanded')).toBe('true');
+    expect(field('Branch name').value).toBe('Pro');
+    fireEvent.click(toggle('x-plan = team'));
+    expect(toggle('Pro').getAttribute('aria-expanded')).toBe('false');
+    expect(field('Branch name').value).toBe('');
+    fireEvent.click(toggle('x-plan = team'));
+    expect(screen.queryByLabelText('Branch name')).toBeNull();
+  });
+
+  it('opens the only branch of a new If step, which reads a header', () => {
+    mount(createConditionNode('gate'));
+    expect(names()).toEqual(['New branch', 'Otherwise']);
+    expect(field('Header name').value).toBe('');
+    expect(screen.getByRole('radio', { name: 'Header' }).getAttribute('aria-checked')).toBe('true');
   });
 });
 
-describe('WorkflowConditionForm', () => {
-  it('offers the three places a condition reads from', () => {
-    mount();
-    const sources = screen.getByRole('radiogroup', { name: 'Look at' });
-    expect([...sources.querySelectorAll('button')].map((option) => option.textContent)).toEqual([
-      'Metadata',
-      'Header',
-      'Key tag',
-    ]);
-    expect(screen.getByRole('radio', { name: 'Metadata' }).getAttribute('aria-checked')).toBe(
-      'true',
+describe('WorkflowConditionForm: adding, moving and removing', () => {
+  it('adds a branch before "Otherwise" and opens it', () => {
+    const { node } = mount();
+    fireEvent.click(button('Add a branch'));
+    expect(names()).toEqual(['Pro', 'x-plan = team', 'tag team is set', 'New branch', 'Otherwise']);
+    expect(node().outputs).toEqual({ b1: 'pro', b2: 'team', b3: null, b4: null, else: 'model' });
+    expect(toggle('New branch').getAttribute('aria-expanded')).toBe('true');
+    expect(said).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
+  it('stops at the most branches a step can hold', () => {
+    const rules = Array.from({ length: WORKFLOW_CONDITION_MAX_RULES }, (_, i) => rule(`b${i + 1}`));
+    mount({ ...three(), rules });
+    expect(screen.queryByRole('button', { name: 'Add a branch' })).toBeNull();
+    expect(document.body.textContent).toContain(
+      `An If step has at most ${WORKFLOW_CONDITION_MAX_RULES} branches.`,
     );
   });
 
-  it.each([
-    ['metadata', 'Metadata key', 'private', 'Read from metadata.private in the request body'],
-    ['header', 'Header name', 'x-plan', 'Read from the x-plan header of the request.'],
-    ['tag', 'Tag name', 'team', 'Read from the team tag of this key. A request cannot change it.'],
-  ] as const)('names the key of a condition on a %s', (source, label, example, text) => {
-    mount({ source });
-    expect(keyField(label).placeholder).toBe(example);
-    expect(hint()).toContain(text);
+  it('moves a branch with the keyboard, and keeps the focus on it', () => {
+    const { node } = mount();
+    const down = button('Move the "Pro" branch down');
+    down.focus();
+    fireEvent.click(down);
+    expect(names().slice(0, 3)).toEqual(['x-plan = team', 'Pro', 'tag team is set']);
+    expect(Object.keys(node().outputs)).toEqual(['b2', 'b1', 'b3', 'else']);
+    expect(document.activeElement).toBe(button('Move the "Pro" branch down'));
+    fireEvent.click(button('Move the "Pro" branch down'));
+    // Last now: it cannot go further down, so the focus goes to the way back up.
+    expect(button('Move the "Pro" branch down').disabled).toBe(true);
+    expect(document.activeElement).toBe(button('Move the "Pro" branch up'));
+    fireEvent.click(button('Move the "Pro" branch up'));
+    expect(names().slice(0, 3)).toEqual(['x-plan = team', 'Pro', 'tag team is set']);
+    expect(button('Move the "x-plan = team" branch up').disabled).toBe(true);
   });
 
-  it('spells the hint out with the key being typed', () => {
-    mount({ source: 'tag', key: 'plan' });
-    expect(hint()).toContain('Read from the plan tag of this key.');
+  it('removes a branch with its output, and says so for the undo bar', () => {
+    const { node } = mount();
+    fireEvent.click(button('Remove the "x-plan = team" branch'));
+    expect(names()).toEqual(['Pro', 'tag team is set', 'Otherwise']);
+    expect(node().outputs).toEqual({ b1: 'pro', b3: null, else: 'model' });
+    expect(said).toHaveBeenCalledExactlyOnceWith('The "x-plan = team" branch was removed.');
+  });
+});
+
+describe('WorkflowConditionForm: what a branch checks', () => {
+  it('names a branch, which is what the canvas shows', () => {
+    const { node } = mount();
+    fireEvent.click(toggle('x-plan = team'));
+    const name = field('Branch name');
+    expect(name.placeholder).toBe('x-plan = team');
+    fireEvent.input(name, { target: { value: 'Team plan' } });
+    expect(node().rules[1]!.label).toBe('Team plan');
+    expect(names()[1]).toBe('Team plan');
+    // The field is still the same one: typing does not lose the focus.
+    expect(field('Branch name')).toBe(name);
   });
 
-  it('cleans the key as it is typed, by the rules of its source', () => {
-    mount({ source: 'tag' });
-    fireEvent.input(keyField('Tag name'), { target: { value: '-My Team' } });
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ key: 'myteam' });
-  });
-
-  // Good test: a key typed for one source is cleaned again when the source changes.
-  it('cleans the key again when the source changes', () => {
-    mount({ key: '_my_key' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Key tag' }));
-    expect(onChange).toHaveBeenLastCalledWith({ source: 'tag', key: 'my_key' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Header' }));
-    expect(onChange).toHaveBeenLastCalledWith({ source: 'header', key: 'mykey' });
-  });
-
-  it('asks for a value unless the condition only checks that the key is set', () => {
+  it('says who sets a header, a metadata key and a tag', () => {
     mount();
-    fireEvent.input(screen.getByLabelText('Value'), { target: { value: 'Yes' } });
-    expect(onChange).toHaveBeenLastCalledWith({ value: 'Yes' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Is set' }));
-    expect(onChange).toHaveBeenLastCalledWith({ operator: 'exists' });
+    fireEvent.click(toggle('Pro'));
+    const hint = () => document.querySelector('.wf-branch__fields')!.textContent!;
+    expect(hint()).toContain('Read from the x-plan header of the request. The caller sets it.');
+    fireEvent.click(screen.getByRole('radio', { name: 'Metadata' }));
+    expect(field('Metadata key').value).toBe('x-plan');
+    expect(hint()).toContain('Read from metadata.x-plan in the request body');
+    expect(hint()).toContain('x-manifest-metadata-x-plan header. The caller sets it.');
+    fireEvent.click(screen.getByRole('radio', { name: 'Key tag' }));
+    expect(hint()).toContain(
+      'Read from the x-plan tag of this key. Whoever manages the key sets it: a request cannot change it.',
+    );
   });
 
-  it('shows no value for a condition that only checks that the key is set', () => {
-    mount({ operator: 'exists' });
+  it('shows an example while the branch reads nothing yet', () => {
+    mount(createConditionNode('gate'));
+    expect(document.querySelector('.wf-branch__fields')!.textContent).toContain(
+      'Read from the x-plan header',
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'Key tag' }));
+    expect(field('Tag name').placeholder).toBe('team');
+  });
+
+  it('takes out of the name the characters it cannot hold, as they are typed', () => {
+    const { node } = mount();
+    fireEvent.click(toggle('Pro'));
+    const key = field('Header name');
+    fireEvent.input(key, { target: { value: 'X-Team Name!' } });
+    expect(key.value).toBe('x-teamname');
+    expect(node().rules[0]!.key).toBe('x-teamname');
+    fireEvent.input(key, { target: { value: 'x-team' } });
+    expect(node().rules[0]!.key).toBe('x-team');
+  });
+
+  it('cleans the name again when the branch reads something else', () => {
+    const { node } = mount({
+      ...three(),
+      rules: [rule('b1', { source: 'metadata', key: '_private' })],
+    });
+    // The only branch of a step is open.
+    expect(names()[0]).toBe('metadata _private = …');
+    fireEvent.click(screen.getByRole('radio', { name: 'Key tag' }));
+    expect(node().rules[0]).toMatchObject({ source: 'tag', key: 'private' });
+  });
+
+  it('compares with a value, unless the branch only asks that one is set', () => {
+    const { node } = mount();
+    fireEvent.click(toggle('Pro'));
+    fireEvent.input(field('Value'), { target: { value: 'enterprise' } });
+    expect(node().rules[0]!.value).toBe('enterprise');
+    fireEvent.click(screen.getByRole('radio', { name: 'Contains' }));
+    expect(node().rules[0]!.operator).toBe('contains');
+    fireEvent.click(screen.getByRole('radio', { name: 'Is set' }));
     expect(screen.queryByLabelText('Value')).toBeNull();
+    expect(names()[0]).toBe('Pro');
   });
 });

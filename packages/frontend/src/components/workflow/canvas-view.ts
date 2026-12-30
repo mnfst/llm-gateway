@@ -1,6 +1,6 @@
 import { createSignal, type Accessor, type Setter } from 'solid-js';
 
-const ZOOM_MIN = 0.45;
+const ZOOM_MIN = 0.3;
 const ZOOM_MAX = 1.5;
 /** A long flow is never shrunk under this to fit: its text would be too small to read. */
 const FIT_MIN = 0.9;
@@ -54,13 +54,13 @@ function visibleArea(options: ViewOptions): Size {
  * Zoom and offset that show the content centred: all of it when it fits at a
  * readable size, else its start, and the rest is reached by moving the canvas.
  */
-function fitted(area: Size, content: Size): { zoom: number; pan: Point } {
+function fitted(area: Size, content: Size, floor = FIT_MIN): { zoom: number; pan: Point } {
   const scale = Math.min(
     1,
     (area.width - FIT_MARGIN * 2) / content.width,
     (area.height - FIT_MARGIN * 2) / content.height,
   );
-  const zoom = Math.max(FIT_MIN, scale);
+  const zoom = Math.max(floor, scale);
   return {
     zoom,
     pan: {
@@ -131,6 +131,13 @@ export function createCanvasView(options: ViewOptions) {
     setPan(next.pan);
   };
 
+  /** The whole flow, however small: what the "Fit to view" button asks for. */
+  const fitAll = () => {
+    const next = fitted(wholeArea(options), options.content(), ZOOM_MIN);
+    setZoom(next.zoom);
+    setPan(next.pan);
+  };
+
   const zoomBy = (factor: number) => {
     const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom() * factor));
     setPan(panAround(visibleArea(options), pan(), next / zoom()));
@@ -160,6 +167,7 @@ export function createCanvasView(options: ViewOptions) {
     zoom,
     dragging,
     fit,
+    fitAll,
     reveal,
     zoomBy,
     toScreen,

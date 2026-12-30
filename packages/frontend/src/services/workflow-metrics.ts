@@ -1,4 +1,5 @@
 import { workflowPorts, type WorkflowNode } from 'manifest-shared';
+import { portLabel } from './workflow-branches.js';
 
 /**
  * Sizes of the steps on the workflow canvas, and the room their branches need.
@@ -7,6 +8,8 @@ import { workflowPorts, type WorkflowNode } from 'manifest-shared';
  */
 export const NODE_W = 252;
 export const NODE_H = 72;
+/** A Model step says three things: its route, its model, and how the answer leaves. */
+export const MODEL_H = 84;
 export const COL_GAP = 80;
 export const ROW_GAP = 44;
 /** Room one branch takes on the side of a step that has three or more. */
@@ -14,7 +17,7 @@ export const PORT_GAP = 18;
 /** Where the name of a branch starts, right of its step. */
 export const LABEL_X = 12;
 /** The widest a branch name is drawn: `.wf-edge-label` cuts the rest. */
-export const LABEL_MAX_W = 88;
+export const LABEL_MAX_W = 140;
 /** Half the "+" that inserts a step on a connector. */
 export const INSERT_R = 11;
 /** Past a branch name: a breath, the "+", and the arrow of the connector. */
@@ -24,7 +27,8 @@ const LABEL_CHAR_W = 6.2;
 
 /** Height of a step: one row, and more once it has more than three branches. */
 export function nodeHeight(node: WorkflowNode): number {
-  return Math.max(NODE_H, (workflowPorts(node).length + 1) * PORT_GAP);
+  const base = node.type === 'inference' ? MODEL_H : NODE_H;
+  return Math.max(base, (workflowPorts(node).length + 1) * PORT_GAP);
 }
 
 /** How many rows a step is tall. Up to half a gap above and below it is its own. */
@@ -52,6 +56,6 @@ export function labelWidth(label: string | null): number {
 export function gapAfter(node: WorkflowNode | undefined): number {
   const ports = node ? workflowPorts(node) : [];
   if (ports.length < 2) return COL_GAP;
-  const widest = Math.max(...ports.map(labelWidth));
+  const widest = Math.max(...ports.map((port) => labelWidth(portLabel(node, port))));
   return Math.max(COL_GAP, LABEL_X + widest + AFTER_LABEL);
 }

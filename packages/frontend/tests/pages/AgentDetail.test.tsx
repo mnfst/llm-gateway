@@ -62,29 +62,20 @@ describe('AgentDetail', () => {
     expect(container.querySelector('h1')?.textContent?.trim()).toBe('my-agent');
   });
 
-  it('renders tabs labeled Overview, Requests, Routing, Workflow, Providers, Limits, Settings in order', () => {
+  it('renders tabs labeled Overview, Requests, Routing, Providers, Limits, Settings in order', () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tablist"] [role="tab"]');
     const labels = Array.from(tabs).map((t) => t.textContent);
-    expect(labels).toEqual([
-      'Overview',
-      'Requests',
-      'Routing',
-      'Workflow',
-      'Providers',
-      'Limits',
-      'Settings',
-    ]);
+    expect(labels).toEqual(['Overview', 'Requests', 'Routing', 'Providers', 'Limits', 'Settings']);
   });
 
   it.each([
     ['Overview', 0, '/keys/my-agent'],
     ['Requests', 1, '/keys/my-agent/requests'],
     ['Routing', 2, '/keys/my-agent/routing'],
-    ['Workflow', 3, '/keys/my-agent/workflow'],
-    ['Providers', 4, '/keys/my-agent/providers'],
-    ['Limits', 5, '/keys/my-agent/guardrails'],
-    ['Settings', 6, '/keys/my-agent/settings'],
+    ['Providers', 3, '/keys/my-agent/providers'],
+    ['Limits', 4, '/keys/my-agent/guardrails'],
+    ['Settings', 5, '/keys/my-agent/settings'],
   ])('%s tab links to its page', (_label, index, href) => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     expect(container.querySelectorAll('[role="tab"]')[index].getAttribute('href')).toBe(href);
@@ -94,6 +85,8 @@ describe('AgentDetail', () => {
     ['Overview', '/overview'],
     ['Requests', '/requests'],
     ['Routing', '/routing'],
+    // The former routing page has no tab of its own: it stays under Routing.
+    ['Routing', '/routing/legacy'],
     ['Providers', '/providers'],
     ['Limits', '/guardrails'],
     ['Settings', '/settings/advanced'],

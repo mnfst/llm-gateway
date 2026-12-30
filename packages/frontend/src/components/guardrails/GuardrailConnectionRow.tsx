@@ -8,7 +8,7 @@ import {
   guardrailUsedBy,
   type GuardrailServiceKind,
 } from '../../services/guardrail-display.js';
-import { keyWorkflowPath } from '../../services/key-paths.js';
+import { keyRoutingPath } from '../../services/key-paths.js';
 import GuardrailMark from './GuardrailMark.jsx';
 
 export interface GuardrailConnectionActions {
@@ -66,7 +66,7 @@ interface UsedByProps {
   onNavigate?: () => void;
 }
 
-/** The keys whose workflow calls the connection, each a link to its Workflow tab. */
+/** The keys whose workflow calls the connection, each a link to its Routing tab. */
 export const GuardrailUsedBy: Component<UsedByProps> = (props) => {
   const shown = () => (props.all ? props.keys : props.keys.slice(0, USED_BY_SHOWN));
   const rest = () => props.keys.slice(shown().length);
@@ -81,7 +81,7 @@ export const GuardrailUsedBy: Component<UsedByProps> = (props) => {
             <li>
               <A
                 class="guardrail-used-by__key"
-                href={keyWorkflowPath(name)}
+                href={keyRoutingPath(name)}
                 title={`Open the workflow of ${name}`}
                 onClick={() => props.onNavigate?.()}
               >

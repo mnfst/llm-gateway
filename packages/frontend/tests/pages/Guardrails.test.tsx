@@ -37,7 +37,7 @@ describe('Guardrails page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Guardrails' })).toBeDefined();
     expect(document.title).toBe('Guardrails - Manifest');
     expect(screen.getByText(/check a request before it reaches a model/)).toBeDefined();
-    expect(screen.getByText(/add it as a step in a key's Workflow tab\.$/)).toBeDefined();
+    expect(screen.getByText(/add it as a step in a key's Routing tab\.$/)).toBeDefined();
   });
 
   it('shows loading rows, then an empty state when nothing is connected', async () => {

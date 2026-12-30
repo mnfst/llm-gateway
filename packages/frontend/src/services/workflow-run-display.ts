@@ -1,7 +1,9 @@
 import type { WorkflowOutcome, WorkflowRunResult } from 'manifest-shared';
-import type { AvailableModel } from './api.js';
-import { NODE_KIND_LABELS, routeModelLabel } from './workflow-display.js';
+import { NODE_KIND_LABELS } from './workflow-display.js';
 import { failureWords } from './workflow-failures.js';
+import { runRouteName, type RunNames } from './workflow-run-names.js';
+
+export { NO_RUN_NAMES, type RunNames } from './workflow-run-names.js';
 
 /** How a run of a workflow reads in the list of recent requests, the test box and a request's details. */
 
@@ -59,24 +61,23 @@ export function reviewNote(result: Pick<WorkflowRunResult, 'outcome' | 'reviewId
     : 'Nothing was kept for this request: the caller got the message of the step.';
 }
 
-/** The model a run ended on, in words. */
-export function runModelLabel(result: WorkflowRunResult, models: AvailableModel[]): string {
+/** The route a run ended on, in words. */
+export function runModelLabel(result: WorkflowRunResult, names: RunNames): string {
   if (result.outcome === 'blocked') return 'Blocked';
   if (result.outcome === 'review') return 'Held for review';
   if (result.error) return runErrorText(result.error)!;
-  return result.route ? routeModelLabel(result.route, models) : "This key's routing";
+  return runRouteName(result.tier ?? null, names);
 }
 
 /** One line describing where a run ended. */
-export function runSummary(result: WorkflowRunResult, models: AvailableModel[]): string {
+export function runSummary(result: WorkflowRunResult, names: RunNames): string {
   if (result.error) return runErrorText(result.error)!;
   if (result.outcome === 'blocked' || result.outcome === 'review') {
     const step = result.steps.find((s) => s.nodeId === result.blocked?.nodeId);
     const what = result.outcome === 'review' ? 'Held for review' : 'Blocked';
     return `${what} by ${step?.label || 'a step'}`;
   }
-  const model = result.steps.find((s) => s.nodeId === result.inferenceNodeId);
-  return `${model?.label || NODE_KIND_LABELS.inference} · ${runModelLabel(result, models)}`;
+  return `${NODE_KIND_LABELS.inference} · ${runModelLabel(result, names)}`;
 }
 
 /** What the steps' own model calls cost, e.g. "$0.00012"; null when they made none. */

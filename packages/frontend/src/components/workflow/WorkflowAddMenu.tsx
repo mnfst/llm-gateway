@@ -1,8 +1,8 @@
 import { For, Show, createSignal, onMount, type Component, type JSX } from 'solid-js';
 import { WORKFLOW_MAX_NODES, type WorkflowNode } from 'manifest-shared';
-import type { AvailableModel } from '../../services/api.js';
-import { nodeLabel, nodeSummary } from '../../services/workflow-display.js';
+import { nodeSummary, stepTitle } from '../../services/workflow-display.js';
 import type { AddableNodeType } from '../../services/workflow-graph.js';
+import type { RouteCatalog } from '../../services/workflow-route-view.js';
 import { menuKeyDown, useMenu } from './menu-keys.js';
 import {
   IconBlock,
@@ -28,7 +28,8 @@ interface Props {
   canDisconnect: boolean;
   /** True when the workflow holds as many steps as it may. */
   full: boolean;
-  models: AvailableModel[];
+  /** The routes of the key: a Model step goes by the name of its route. */
+  catalog: RouteCatalog;
   onPick: (type: AddableNodeType) => void;
   onConnect: (nodeId: string) => void;
   onDisconnect: () => void;
@@ -121,8 +122,8 @@ const BranchTargets: Component<Props & { alone: boolean }> = (props) => (
           <MenuItem
             tile={node.type === 'block' ? 'block' : 'link'}
             icon={node.type === 'block' ? <IconBlock size={16} /> : <IconLink size={15} />}
-            title={nodeLabel(node)}
-            hint={nodeSummary(node, props.models)}
+            title={stepTitle(node, props.catalog)}
+            hint={nodeSummary(node, props.catalog)}
             onClick={() => props.onConnect(node.id)}
           />
         )}

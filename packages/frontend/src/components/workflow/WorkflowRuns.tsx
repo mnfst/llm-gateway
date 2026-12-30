@@ -1,7 +1,7 @@
 import { A } from '@solidjs/router';
 import { For, Match, Show, Switch, createMemo, createSignal, type Component } from 'solid-js';
 import type { WorkflowOutcome, WorkflowRunRecord } from 'manifest-shared';
-import type { AvailableModel } from '../../services/api.js';
+import type { RunNames } from '../../services/workflow-run-display.js';
 import ErrorState from '../ErrorState.jsx';
 import SkeletonRows from '../SkeletonRows.jsx';
 import { Segmented } from './WorkflowFields.js';
@@ -14,9 +14,10 @@ interface Props {
   loading: boolean;
   /** Set when the list could not be read. */
   error?: unknown;
-  /** True when the workflow is switched on. */
-  enabled: boolean;
-  models: AvailableModel[];
+  /** True once the steps of the key were saved: its requests are listed from then on. */
+  saved: boolean;
+  /** What gives a run its names: the steps on the canvas and the routes of the key. */
+  names: RunNames;
   selectedId: string | null;
   /** The ids of the steps on the canvas. */
   stepIds: ReadonlySet<string>;
@@ -58,7 +59,7 @@ const RunsHead: Component = () => (
       <th>Status</th>
       <th>Date</th>
       <th>Steps</th>
-      <th>Model</th>
+      <th>Route</th>
       <th class="wf-runs__num">Time in steps</th>
     </tr>
   </thead>
@@ -81,7 +82,7 @@ const RunsTable: Component<TableProps> = (props) => (
             {(run) => (
               <WorkflowRunRow
                 run={run}
-                models={props.models}
+                names={props.names}
                 selected={props.selectedId === run.id}
                 stale={isStale(run, props.stepIds)}
                 onSelect={props.onSelect}
@@ -96,10 +97,10 @@ const RunsTable: Component<TableProps> = (props) => (
 );
 
 /** What the list says when it has no request to show. */
-function emptyCopy(enabled: boolean): string {
-  return enabled
-    ? 'No request has gone through this workflow yet. Send one with this key to see it here.'
-    : 'No request has gone through this workflow yet. Switch it on, then send a request with this key.';
+function emptyCopy(saved: boolean): string {
+  return saved
+    ? 'No request has gone through these steps yet. Send one with this key to see it here.'
+    : 'Requests are listed here once the steps are saved. Until then they are in the Requests log.';
 }
 
 /** The rest of the list, and the way to every request of the key. */
@@ -116,7 +117,7 @@ const RunsFooter: Component<{ hidden: number; href: string; onMore: () => void }
   </footer>
 );
 
-/** The latest real requests and what the workflow did with each. */
+/** The latest real requests and what the steps did with each. */
 const WorkflowRuns: Component<Props> = (props) => {
   const [filter, setFilter] = createSignal<RunFilter>('all');
   const [more, setMore] = createSignal(false);
@@ -157,7 +158,7 @@ const WorkflowRuns: Component<Props> = (props) => {
           />
         </Match>
         <Match when={!props.loading && props.runs.length === 0}>
-          <p class="wf-runs__empty">{emptyCopy(props.enabled)}</p>
+          <p class="wf-runs__empty">{emptyCopy(props.saved)}</p>
         </Match>
         <Match when={!props.loading && matching().length === 0}>
           <p class="wf-runs__empty">{EMPTY_FILTER[filter() as WorkflowOutcome]}</p>

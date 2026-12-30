@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkflowRunResult, WorkflowTraceStep } from 'manifest-shared';
 import {
+  NO_RUN_NAMES,
   answerNotSent,
   formatMs,
   plural,
@@ -11,6 +12,7 @@ import {
   runSummary,
   stepsCost,
 } from '../../src/services/workflow-run-display';
+import { customRoute, defaultRoute } from './workflow-route.fixtures';
 
 const step = (type: WorkflowTraceStep['type']): WorkflowTraceStep => ({
   nodeId: 'n',
@@ -25,7 +27,7 @@ const run = (over: Partial<WorkflowRunResult> = {}): WorkflowRunResult => ({
   steps: [],
   outcome: 'model',
   inferenceNodeId: 'n',
-  route: null,
+  tier: null,
   blocked: null,
   metadata: {},
   masked: 0,
@@ -81,14 +83,17 @@ describe('reviewNote', () => {
 });
 
 describe('runModelLabel and runSummary', () => {
-  const route = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-x' };
+  const names = { definition: null, routes: [defaultRoute(), customRoute('tier-1')] };
 
-  it('names the model a run ended on', () => {
-    expect(runModelLabel(run(), [])).toBe("This key's routing");
-    expect(runModelLabel(run({ route }), [])).toBe('gpt-x');
-    const steps = [{ ...step('inference'), label: 'Private model' }];
-    expect(runSummary(run({ route, steps }), [])).toBe('Private model · gpt-x');
-    expect(runSummary(run(), [])).toBe("Model · This key's routing");
+  it('names the route a run ended on', () => {
+    expect(runModelLabel(run(), NO_RUN_NAMES)).toBe('Default route');
+    expect(runModelLabel(run({ tier: 'tier-1' }), names)).toBe('Route tier-1');
+    // A route that was deleted since keeps its id.
+    expect(runModelLabel(run({ tier: 'tier-9' }), names)).toBe('tier-9');
+    // A run kept from before routes existed says nothing of a tier.
+    expect(runModelLabel({ ...run(), tier: undefined } as never, names)).toBe('Default route');
+    expect(runSummary(run({ tier: 'tier-1' }), names)).toBe('Model · Route tier-1');
+    expect(runSummary(run(), names)).toBe('Model · Default route');
   });
 
   it('names the step that refused the request', () => {
@@ -97,9 +102,9 @@ describe('runModelLabel and runSummary', () => {
       steps: [step('block')],
       blocked: { nodeId: 'n', message: 'No' },
     });
-    expect(runModelLabel(blocked, [])).toBe('Blocked');
-    expect(runSummary(blocked, [])).toBe('Blocked by Step');
-    expect(runSummary({ ...blocked, blocked: null }, [])).toBe('Blocked by a step');
+    expect(runModelLabel(blocked, NO_RUN_NAMES)).toBe('Blocked');
+    expect(runSummary(blocked, NO_RUN_NAMES)).toBe('Blocked by Step');
+    expect(runSummary({ ...blocked, blocked: null }, NO_RUN_NAMES)).toBe('Blocked by a step');
   });
 
   it('names the step that holds the request for review', () => {
@@ -108,15 +113,19 @@ describe('runModelLabel and runSummary', () => {
       steps: [step('block')],
       blocked: { nodeId: 'n', message: 'A person will look' },
     });
-    expect(runModelLabel(held, [])).toBe('Held for review');
-    expect(runSummary(held, [])).toBe('Held for review by Step');
-    expect(runSummary({ ...held, blocked: null }, [])).toBe('Held for review by a step');
+    expect(runModelLabel(held, NO_RUN_NAMES)).toBe('Held for review');
+    expect(runSummary(held, NO_RUN_NAMES)).toBe('Held for review by Step');
+    expect(runSummary({ ...held, blocked: null }, NO_RUN_NAMES)).toBe('Held for review by a step');
   });
 
   it('gives the reason of a run that broke, in words', () => {
     const broken = run({ outcome: 'error', error: 'answer_check_failed' });
-    expect(runModelLabel(broken, [])).toBe('The answer could not be checked, so it was not sent.');
-    expect(runSummary(broken, [])).toBe('The answer could not be checked, so it was not sent.');
+    expect(runModelLabel(broken, NO_RUN_NAMES)).toBe(
+      'The answer could not be checked, so it was not sent.',
+    );
+    expect(runSummary(broken, NO_RUN_NAMES)).toBe(
+      'The answer could not be checked, so it was not sent.',
+    );
   });
 });
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultWorkflow, createWorkflowFromTemplate } from 'manifest-shared';
+import { createDefaultWorkflow } from 'manifest-shared';
 import {
   api,
   closeEditors,
@@ -32,27 +32,26 @@ describe('workflow editor: changes on the canvas', () => {
     api.get.mockReturnValue(new Promise(() => {}));
     const { editor } = openEditor();
     editor.add({ nodeId: 'request', port: 'next' }, 'block');
-    editor.connect({ nodeId: 'gate', port: 'true' }, 'model');
-    editor.disconnect({ nodeId: 'gate', port: 'true' });
+    editor.connect({ nodeId: 'gate', port: 'b1' }, 'model');
+    editor.disconnect({ nodeId: 'gate', port: 'b1' });
     editor.change('gate', { label: 'Renamed' });
-    editor.swap('gate');
     editor.remove('gate');
     editor.discard();
     editor.undo();
     await editor.test('Hello', {});
     await editor.save();
-    await editor.saveAndEnable();
-    await editor.toggle();
+    await editor.reset();
     expect(editor.draft()).toBeNull();
     expect(editor.undoNotice()).toBeNull();
     expect(api.save).not.toHaveBeenCalled();
+    expect(api.reset).not.toHaveBeenCalled();
     expect(api.test).not.toHaveBeenCalled();
   });
 
   it('adds a step on a branch and opens its settings', async () => {
     const { editor } = await gatedEditor();
     editor.showRun(run('run-1'));
-    editor.add({ nodeId: 'gate', port: 'false' }, 'guard');
+    editor.add({ nodeId: 'gate', port: 'else' }, 'guard');
     expect(editor.draft()!.nodes).toHaveLength(5);
     expect(editor.selectedNode()).toMatchObject({ type: 'guard', label: 'New guardrail' });
     expect(editor.undoNotice()).toBeNull();
@@ -63,7 +62,7 @@ describe('workflow editor: changes on the canvas', () => {
   it('sends a branch to a step that is there, and says what that removed', async () => {
     const { editor } = await gatedEditor();
     editor.select('gate');
-    editor.connect({ nodeId: 'gate', port: 'true' }, 'model');
+    editor.connect({ nodeId: 'gate', port: 'b1' }, 'model');
     expect(ids(editor)).toEqual(['request', 'gate', 'model']);
     expect(editor.undoNotice()!.message).toBe('1 step nothing leads to any more was deleted.');
     editor.undo();
@@ -84,9 +83,9 @@ describe('workflow editor: changes on the canvas', () => {
 
   it('disconnects a branch, which can be taken back', async () => {
     const { editor } = await gatedEditor();
-    editor.disconnect({ nodeId: 'gate', port: 'true' });
+    editor.disconnect({ nodeId: 'gate', port: 'b1' });
     expect(ids(editor)).toEqual(['request', 'gate', 'model']);
-    expect(editor.draft()!.nodes[1]!.outputs.true).toBeNull();
+    expect(editor.draft()!.nodes[1]!.outputs.b1).toBeNull();
     expect(editor.undoNotice()!.message).toBe(
       'Branch disconnected. 1 step nothing leads to any more was deleted.',
     );
@@ -95,11 +94,19 @@ describe('workflow editor: changes on the canvas', () => {
     expect(ids(editor)).toEqual(['request', 'gate', 'model']);
   });
 
-  it('swaps the branches of a step', async () => {
+  it('says what a change did when the change names it, and takes it back', async () => {
     const { editor } = await gatedEditor();
-    editor.swap('gate');
-    expect(editor.draft()!.nodes[1]!.outputs).toEqual({ true: 'model', false: 'refuse' });
-    expect(editor.undoNotice()).toBeNull();
+    editor.change(
+      'gate',
+      { rules: [], outputs: { else: 'model' } },
+      'The "Private" branch was removed.',
+    );
+    expect(ids(editor)).toEqual(['request', 'gate', 'model']);
+    expect(editor.undoNotice()!.message).toBe(
+      'The "Private" branch was removed. 1 step nothing leads to any more was deleted.',
+    );
+    editor.undo();
+    expect(editor.draft()).toEqual(gated());
   });
 
   it('deletes a step and says what went with it', async () => {
@@ -140,19 +147,6 @@ describe('workflow editor: changes on the canvas', () => {
     editor.undo();
     expect(editor.draft()!.nodes[1]!.label).toBe('Private?');
     expect(editor.selectedId()).toBe('gate');
-  });
-
-  it('replaces the canvas with a template, which can be taken back', async () => {
-    const { editor } = await gatedEditor();
-    editor.select('gate');
-    editor.applyTemplate('masking');
-    expect(editor.draft()).toEqual(createWorkflowFromTemplate('masking'));
-    expect(editor.selectedId()).toBeNull();
-    expect(editor.undoNotice()!.message).toBe(
-      'The template replaced the steps on the canvas. Nothing is saved yet.',
-    );
-    editor.undo();
-    expect(editor.draft()).toEqual(gated());
   });
 });
 
@@ -195,15 +189,17 @@ describe('workflow editor: test runs', () => {
 describe('workflow editor: a draft with nothing saved to go back to', () => {
   it('keeps the draft when the saved workflow is being read again', async () => {
     const { editor } = await loadedEditor();
-    editor.applyTemplate('masking');
+    editor.add({ nodeId: 'request', port: 'next' }, 'block');
+    const draft = editor.draft();
     api.get.mockReturnValue(new Promise(() => {}));
     void editor.refetch();
     expect(editor.loading()).toBe(true);
     editor.discard();
     await editor.save();
-    await editor.toggle();
-    expect(editor.draft()).toEqual(createWorkflowFromTemplate('masking'));
+    await editor.reset();
+    expect(editor.draft()).toBe(draft);
     expect(api.save).not.toHaveBeenCalled();
+    expect(api.reset).not.toHaveBeenCalled();
     expect(editor.draft()).not.toEqual(createDefaultWorkflow());
   });
 });

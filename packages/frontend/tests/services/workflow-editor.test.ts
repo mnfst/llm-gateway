@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import {
   WORKFLOW_MAX_NODES,
   createBlockNode,
   createDefaultWorkflow,
+  createInferenceNode,
+  startNode,
+  workflow,
   type WorkflowDefinition,
 } from 'manifest-shared';
 import {
@@ -50,7 +54,6 @@ describe('workflow editor: loading', () => {
     expect(editor.warnings()).toEqual([]);
     expect(editor.dirty()).toBe(false);
     expect(editor.full()).toBe(false);
-    expect(editor.enabled()).toBe(false);
     await vi.waitFor(() => expect(editor.draft()).toEqual(createDefaultWorkflow()));
     expect(api.get).toHaveBeenCalledWith('my key', expect.anything());
     expect(editor.loading()).toBe(false);
@@ -68,11 +71,6 @@ describe('workflow editor: loading', () => {
     expect(editor.dirty()).toBe(false);
   });
 
-  it('knows a workflow that is switched on', async () => {
-    const { editor } = await loadedEditor(state({ enabled: true }));
-    expect(editor.enabled()).toBe(true);
-  });
-
   it('counts saved steps that cannot be read as something to save', async () => {
     const { editor } = await loadedEditor(state({ problem: 'Cannot be read' }));
     expect(editor.dirty()).toBe(true);
@@ -80,13 +78,26 @@ describe('workflow editor: loading', () => {
 });
 
 describe('workflow editor: what must be fixed', () => {
-  it('lists what the draft lacks, apart from what the saved workflow lacks', async () => {
+  it('lists what the draft lacks', async () => {
     const { editor } = await loadedEditor();
     expect(editor.issues()).toEqual([]);
-    editor.applyTemplate('masking');
+    editor.add({ nodeId: 'request', port: 'next' }, 'guard');
     expect(editor.issues().map((issue) => issue.code)).toContain('missing_guardrail');
-    expect(editor.savedIssues()).toEqual([]);
     expect(editor.dirty()).toBe(true);
+  });
+
+  it('says a Model step lost its route once the routes of the key are known', async () => {
+    const [tierIds, setTierIds] = createSignal<string[] | undefined>(undefined);
+    const definition = workflow([startNode('model'), createInferenceNode('model', 'tier-1')]);
+    const { editor } = await loadedEditor(state({ definition }), 'demo', { tierIds });
+    expect(editor.issues()).toEqual([]);
+    setTierIds(['tier-1']);
+    expect(editor.issues()).toEqual([]);
+    setTierIds([]);
+    expect(editor.issues()).toMatchObject([{ nodeId: 'model', code: 'missing_model' }]);
+    expect(editor.issues()[0]!.message).toBe(
+      'Model: its route no longer exists, choose another one',
+    );
   });
 
   it('says a step lost its connection once the connections are known', async () => {
@@ -99,7 +110,6 @@ describe('workflow editor: what must be fixed', () => {
     await vi.waitFor(() => expect(editor.issues()).toHaveLength(1));
     expect(editor.issues()[0]).toMatchObject({ nodeId: 'mask', code: 'missing_guardrail' });
     expect(editor.issues()[0]!.message).toContain('no longer connected');
-    expect(editor.savedIssues()).toEqual(editor.issues());
   });
 
   it('claims no lost connection when the connections could not be read', async () => {

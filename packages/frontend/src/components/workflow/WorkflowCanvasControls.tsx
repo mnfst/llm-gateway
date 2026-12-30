@@ -21,7 +21,7 @@ const WorkflowCanvasControls: Component<{ view: CanvasView }> = (props) => (
     >
       <IconPlus size={14} />
     </button>
-    <button type="button" onClick={props.view.fit} aria-label="Fit to view" title="Fit to view">
+    <button type="button" onClick={props.view.fitAll} aria-label="Fit to view" title="Fit to view">
       <IconFit size={14} />
     </button>
   </div>

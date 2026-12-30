@@ -14,6 +14,7 @@ import {
   getWorkflow,
   getWorkflowRunOfRequest,
   getWorkflowRuns,
+  resetWorkflow,
   saveWorkflow,
   testWorkflow,
 } from '../../../src/services/api/workflow';
@@ -25,27 +26,33 @@ describe('workflow API', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('reads the workflow of a key, never from the cache', async () => {
-    mockFetchJson.mockResolvedValue({ enabled: false });
-    await expect(getWorkflow('my key')).resolves.toEqual({ enabled: false });
+    mockFetchJson.mockResolvedValue({ saved: false });
+    await expect(getWorkflow('my key')).resolves.toEqual({ saved: false });
     expect(mockFetchJson).toHaveBeenCalledWith('/routing/my%20key/workflow', undefined, {
       cache: false,
     });
   });
 
   it.each([['2026-01-02T03:04:05.006Z'], [null]])(
-    'saves the workflow with the updated_at it was loaded with (%s)',
+    'saves the steps with the updated_at they were loaded with (%s)',
     async (loadedAt) => {
-      mockFetchMutate.mockResolvedValue({ enabled: true });
-      await expect(saveWorkflow('demo', definition, true, loadedAt)).resolves.toEqual({
-        enabled: true,
-      });
+      mockFetchMutate.mockResolvedValue({ saved: true });
+      await expect(saveWorkflow('demo', definition, loadedAt)).resolves.toEqual({ saved: true });
       expect(mockFetchMutate).toHaveBeenCalledWith('/routing/demo/workflow', {
         method: 'PUT',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ definition, enabled: true, updated_at: loadedAt }),
+        body: JSON.stringify({ definition, updated_at: loadedAt }),
       });
     },
   );
+
+  it('deletes the saved steps of a key and answers what it is left with', async () => {
+    mockFetchMutate.mockResolvedValue({ saved: false });
+    await expect(resetWorkflow('my key')).resolves.toEqual({ saved: false });
+    expect(mockFetchMutate).toHaveBeenCalledWith('/routing/my%20key/workflow', {
+      method: 'DELETE',
+    });
+  });
 
   it('tests a draft on a message', async () => {
     const input = { definition, message: 'hi' };

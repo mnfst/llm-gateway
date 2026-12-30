@@ -5,7 +5,6 @@ import type {
   WorkflowTraceStep,
   WorkflowWarning,
 } from 'manifest-shared';
-import type { AvailableModel, CustomProviderData } from '../../services/api.js';
 import type { WorkflowConnections } from '../../services/workflow-connections.js';
 import { branchActionLabel } from '../../services/workflow-display.js';
 import {
@@ -17,11 +16,13 @@ import {
   type PortRef,
 } from '../../services/workflow-graph.js';
 import type { WorkflowHighlight, WorkflowLayout } from '../../services/workflow-layout.js';
+import { stepOrder, type RouteCatalog } from '../../services/workflow-route-view.js';
+import type { RunNames } from '../../services/workflow-run-names.js';
 import { coveredWidth, keepInView, openRequestedBranch, type OpenMenu } from './canvas-follow.js';
 import { createCanvasView, type CanvasView } from './canvas-view.js';
 import WorkflowCanvasControls from './WorkflowCanvasControls.js';
 import WorkflowAddMenu from './WorkflowAddMenu.js';
-import WorkflowEdges from './WorkflowEdges.js';
+import { EdgeControls, EdgeLines } from './WorkflowEdges.js';
 import WorkflowItem from './WorkflowItem.js';
 
 interface Props {
@@ -33,8 +34,12 @@ interface Props {
   connections: WorkflowConnections;
   highlight: WorkflowHighlight;
   steps: WorkflowTraceStep[];
-  models: AvailableModel[];
-  customProviders: CustomProviderData[];
+  /** The routes of the key, and what names their models. */
+  catalog: RouteCatalog;
+  /** What gives the run shown its names. */
+  names?: RunNames;
+  /** The route being written, when one is. */
+  busyRoute?: string | null;
   /** Width of the side panel, 0 when it is closed. It sits at the right edge of the window. */
   panelWidth: number;
   /** Height covered at the bottom by the test box or its button. */
@@ -45,6 +50,8 @@ interface Props {
   onAdd: (at: PortRef, type: AddableNodeType) => void;
   onConnect: (at: PortRef, targetId: string) => void;
   onDisconnect: (at: PortRef) => void;
+  /** Opens the model picker for a route. */
+  onChangeModel?: (slot: string) => void;
   children?: JSX.Element;
 }
 
@@ -106,51 +113,67 @@ const CanvasZones: Component<{ layout: WorkflowLayout }> = (props) => (
   </For>
 );
 
-/** The flow itself, moved and scaled by the view: connectors and everything placed on it. */
-const CanvasStage: Component<Props & { view: CanvasView; onOpenMenu: OpenMenu }> = (props) => {
-  const label = (at: PortRef) =>
-    branchActionLabel(props.definition, at, addableTypes(props.definition, at).length > 0);
+type StageProps = Props & { view: CanvasView; onOpenMenu: OpenMenu };
+
+/** Says what the "+" of a branch does, or why it does nothing. */
+const addLabelOf = (props: Props) => (at: PortRef) =>
+  branchActionLabel(props.definition, at, addableTypes(props.definition, at).length > 0);
+
+/** The steps and the open branches, in the order the keyboard goes through them. */
+const StageItems: Component<StageProps> = (props) => {
+  const ids = (open: boolean) =>
+    props.layout.items.filter((item) => (item.kind === 'add') === open).map((item) => item.id);
   // Keyed by id so a step keeps its element (and only new steps animate in).
-  const itemIds = createMemo(() => props.layout.items.map((item) => item.id));
+  // The open branches come after the steps, like the "+" of the connectors.
+  const itemIds = createMemo(() => [...stepOrder(props.definition, ids(false)), ...ids(true)]);
   const itemById = (id: string) => props.layout.items.find((item) => item.id === id);
   return (
-    <div class="wf-stage" style={stageStyle(props.layout, props.view)}>
-      <CanvasZones layout={props.layout} />
-      <WorkflowEdges
-        layout={props.layout}
-        traced={props.highlight.edges}
-        canInsert={(at) => branchHasChoices(props.definition, at)}
-        insertLabel={label}
-        onInsert={(at, edge) => props.onOpenMenu(at, edge.mid.x + 16, edge.mid.y + 12)}
-      />
-      <For each={itemIds()}>
-        {(id) => (
-          <Show when={itemById(id)}>
-            {(item) => (
-              <WorkflowItem
-                item={item()}
-                definition={props.definition}
-                selectedId={props.selectedId}
-                issues={props.issues}
-                warnings={props.warnings}
-                connections={props.connections}
-                highlight={props.highlight}
-                steps={props.steps}
-                models={props.models}
-                customProviders={props.customProviders}
-                onSelect={props.onSelect}
-                addLabel={label}
-                onOpenAdd={(at, target) =>
-                  props.onOpenMenu(at, target.x, target.y + target.height + 8)
-                }
-              />
-            )}
-          </Show>
-        )}
-      </For>
-    </div>
+    <For each={itemIds()}>
+      {(id) => (
+        <Show when={itemById(id)}>
+          {(item) => (
+            <WorkflowItem
+              item={item()}
+              definition={props.definition}
+              selectedId={props.selectedId}
+              issues={props.issues}
+              warnings={props.warnings}
+              connections={props.connections}
+              highlight={props.highlight}
+              steps={props.steps}
+              catalog={props.catalog}
+              names={props.names}
+              busyRoute={props.busyRoute}
+              onSelect={props.onSelect}
+              onChangeModel={props.onChangeModel}
+              addLabel={addLabelOf(props)}
+              onOpenAdd={(at, target) =>
+                props.onOpenMenu(at, target.x, target.y + target.height + 8)
+              }
+            />
+          )}
+        </Show>
+      )}
+    </For>
   );
 };
+
+/** The flow itself, moved and scaled by the view: connectors and everything placed on it. */
+const CanvasStage: Component<StageProps> = (props) => (
+  <div class="wf-stage" style={stageStyle(props.layout, props.view)}>
+    <CanvasZones layout={props.layout} />
+    <EdgeLines layout={props.layout} traced={props.highlight.edges} />
+    <StageItems {...props} />
+    {/* After the steps in the page: the button of a step comes before the "+" of its connector. */}
+    <EdgeControls
+      layout={props.layout}
+      traced={props.highlight.edges}
+      canInsert={(at) => branchHasChoices(props.definition, at)}
+      insertLabel={addLabelOf(props)}
+      onInsert={(at, edge) => props.onOpenMenu(at, edge.mid.x + 16, edge.mid.y + 12)}
+    />
+  </div>
+);
 
 interface MenuProps extends Props {
   state: MenuState;
@@ -173,7 +196,7 @@ const BranchMenu: Component<MenuProps> = (props) => {
       targets={connectableNodes(props.definition, props.state.at)}
       canDisconnect={canDisconnect(props.definition, props.state.at)}
       full={atStepLimit(props.definition)}
-      models={props.models}
+      catalog={props.catalog}
       onPick={(type) => choose((at) => props.onAdd(at, type))}
       onConnect={(id) => choose((at) => props.onConnect(at, id))}
       onDisconnect={() => choose(props.onDisconnect)}

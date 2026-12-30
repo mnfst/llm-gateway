@@ -134,6 +134,13 @@ function createHeldBy(props: DialogProps) {
   return name;
 }
 
+/** The steps of the request the answer belongs to, named as the key names them. */
+const ReviewSteps: Component<{ review: DialogProps['review'] }> = (props) => (
+  <Show when={props.review.request_id}>
+    {(id) => <WorkflowRunSteps requestId={id()} agentName={props.review.agent_name} />}
+  </Show>
+);
+
 /**
  * One held answer, opened: its text, the steps of its request (which step held
  * it, and what its decision model said), and for one that still waits the two
@@ -167,7 +174,7 @@ const WorkflowReviewDialog: Component<DialogProps> = (props) => {
         <span>{reviewStateSentence(current())}</span>
       </p>
       <ReviewAnswer detail={detail} onRetry={() => void refetch()} />
-      <Show when={summary.request_id}>{(id) => <WorkflowRunSteps requestId={id()} />}</Show>
+      <ReviewSteps review={summary} />
       <Show when={waiting()}>
         <ReleaseNote reviewId={summary.id} />
       </Show>

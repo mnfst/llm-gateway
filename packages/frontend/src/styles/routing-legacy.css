@@ -1,0 +1,17 @@
+/* The former Routing page: its link back to the canvas of the Routing tab. */
+.routing-legacy-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 16px;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.routing-legacy-back:hover,
+.routing-legacy-back:focus-visible {
+  color: hsl(var(--foreground));
+}

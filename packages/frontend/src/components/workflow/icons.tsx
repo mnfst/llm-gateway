@@ -136,6 +136,10 @@ export const IconWand = icon(() => (
 
 export const IconChevron = icon(() => <path d="m9 18 6-6-6-6" />);
 
+export const IconUp = icon(() => <path d="m18 15-6-6-6 6" />);
+
+export const IconDown = icon(() => <path d="m6 9 6 6 6-6" />);
+
 export const IconCode = icon(() => (
   <>
     <path d="m16 18 6-6-6-6" />
@@ -177,14 +181,5 @@ export const IconBlock = icon(() => (
   <>
     <circle cx="12" cy="12" r="9" />
     <path d="m5.6 5.6 12.8 12.8" />
-  </>
-));
-
-export const IconTemplate = icon(() => (
-  <>
-    <rect x="3" y="3" width="7" height="9" rx="1" />
-    <rect x="14" y="3" width="7" height="5" rx="1" />
-    <rect x="14" y="12" width="7" height="9" rx="1" />
-    <rect x="3" y="16" width="7" height="5" rx="1" />
   </>
 ));
