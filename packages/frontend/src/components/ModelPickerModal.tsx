@@ -98,6 +98,9 @@ const ACTION_CAPABILITIES: readonly ModelCapability[] = ['stream', 'tools'];
 const MODALITY_ORDER: readonly ModelModality[] = ['text', 'image', 'audio', 'video'];
 const DEFAULT_MODALITIES: readonly ModelModality[] = ['text'];
 
+/** How old a list without a "Refresh models" button may be before the picker reads it again. */
+const UNATTENDED_LIST_MAX_AGE_MS = 10 * 60 * 1000;
+
 const wasFetchedToday = (fetchedAt: string | null | undefined, now: Date): boolean => {
   if (!fetchedAt) return false;
   const fetched = new Date(fetchedAt);
@@ -108,6 +111,9 @@ const wasFetchedToday = (fetchedAt: string | null | undefined, now: Date): boole
     fetched.getDate() === now.getDate()
   );
 };
+
+const wasFetchedRecently = (fetchedAt: string | null | undefined, now: Date): boolean =>
+  !!fetchedAt && now.getTime() - new Date(fetchedAt).getTime() < UNATTENDED_LIST_MAX_AGE_MS;
 
 const unavailableCapabilityLabel = (capability: ModelCapability): string => {
   if (capability === 'stream') return 'Stream unavailable';
@@ -175,20 +181,23 @@ const ModelPickerModal: Component<Props> = (props) => {
     const agentName = props.agentName;
     if (!agentName) return;
     const now = new Date();
-    // Lists Manifest's catalog keeps current never need the daily refresh.
-    const needsRefresh = (props.connectedProviders ?? []).some(
-      (provider) =>
-        provider.is_active &&
-        !provider.provider.startsWith('custom:') &&
-        !modelsFromCatalog(provider.provider, provider.auth_type) &&
-        !wasFetchedToday(provider.models_fetched_at, now),
+    const listed = (props.connectedProviders ?? []).filter(
+      (provider) => provider.is_active && !provider.provider.startsWith('custom:'),
     );
-    if (!needsRefresh) return;
+    // A list the catalog covers has no refresh button, so models only this key
+    // can use (a fine-tune, a deployment) show up through this one.
+    const stale = listed.some(
+      (provider) =>
+        modelsFromCatalog(provider.provider, provider.auth_type) &&
+        !wasFetchedRecently(provider.models_fetched_at, now),
+    );
+    const missedToday = listed.some((p) => !wasFetchedToday(p.models_fetched_at, now));
+    if (!stale && !missedToday) return;
 
     const refreshKey = `manifest:routing-model-refresh:${agentName}`;
-    const today = now.toDateString();
-    if (sessionStorage.getItem(refreshKey) === today) return;
-    sessionStorage.setItem(refreshKey, today);
+    const lastTry = sessionStorage.getItem(refreshKey);
+    if (stale ? wasFetchedRecently(lastTry, now) : wasFetchedToday(lastTry, now)) return;
+    sessionStorage.setItem(refreshKey, now.toISOString());
 
     void refreshModels(agentName)
       .then(() => notifyProviderRefreshed())

@@ -17,6 +17,7 @@ const catalog = (...models: Array<Record<string, unknown>>) =>
   parseModelCatalog({
     schema_version: 1,
     version: 1,
+    generated_at: '2026-12-15T00:00:00.000Z',
     providers: [
       { id: 'openai', name: 'OpenAI' },
       { id: 'moonshot', name: 'Moonshot' },

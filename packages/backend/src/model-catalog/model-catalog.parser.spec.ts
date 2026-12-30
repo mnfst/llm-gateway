@@ -218,8 +218,19 @@ describe('parseModelCatalog', () => {
     expect(catalog.models.get('openai|subscription')![0]!.capabilities).toEqual(['tools']);
   });
 
-  it('defaults a missing generation date to empty', () => {
-    const raw = { ...doc([]), generated_at: 5 };
-    expect(parseModelCatalog(raw).generatedAt).toBe('');
+  it('refuses a catalog without a usable date, since the date orders the copies', () => {
+    for (const generated_at of [5, undefined, 'soon']) {
+      expect(() => parseModelCatalog({ ...doc([]), generated_at })).toThrow('missing its version');
+    }
+  });
+
+  it('keeps only a real first seen date', () => {
+    const models = parseModelCatalog(
+      doc([
+        model({ id: 'a', first_seen_at: '2026-12-01T00:00:00Z' }),
+        model({ id: 'b', first_seen_at: 'soon' }),
+      ]),
+    ).models.get(catalogKey('openai', 'api_key'));
+    expect(models!.map((m) => m.firstSeenAt)).toEqual(['2026-12-01T00:00:00Z', null]);
   });
 });

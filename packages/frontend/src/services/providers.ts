@@ -17,7 +17,7 @@ export interface ProviderDef {
   name: string;
   /**
    * Set for a provider offered by Manifest's catalog without dedicated setup
-   * code: it connects with an API key (or plan token) against the catalog's
+   * code: it connects with an API key against the catalog's
    * OpenAI- or Anthropic-compatible URL. See services/provider-catalog-store.ts.
    */
   catalogCompatible?: boolean;
@@ -570,20 +570,6 @@ export const PROVIDERS: ProviderDef[] = PROVIDER_ORDER.map((id) => {
   }
   return buildProviderDef(shared);
 });
-
-/**
- * Providers a subscription catalog lists. One closed to new subscriptions
- * stays listed only where the workspace already has that subscription, so
- * existing connections remain reachable.
- */
-export function subscriptionCatalog(
-  providers: readonly ProviderDef[],
-  hasSubscription: (providerId: string) => boolean,
-): ProviderDef[] {
-  return providers.filter(
-    (p) => p.supportsSubscription && (!p.subscriptionClosedNote || hasSubscription(p.id)),
-  );
-}
 
 /* ── Pipeline stage definitions ────────────────────── */
 

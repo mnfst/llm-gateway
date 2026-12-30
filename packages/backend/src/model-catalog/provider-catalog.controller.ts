@@ -1,5 +1,6 @@
 import { Body, Controller, Get, NotFoundException, Param, Post } from '@nestjs/common';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
+import { ConnectCatalogProviderDto } from './dto/connect-catalog-provider.dto';
 import { ProviderCatalogService, type ProviderCatalogResponse } from './provider-catalog.service';
 
 /** The providers the dashboard offers, and the connect action for compatible ones. */
@@ -16,10 +17,10 @@ export class ProviderCatalogController {
   async connect(
     @TenantCtx() ctx: TenantContext,
     @Param('providerId') providerId: string,
-    @Body() body: { authType?: unknown; apiKey?: unknown },
+    @Body() body: ConnectCatalogProviderDto,
   ) {
-    if (!ctx.tenantId) throw new NotFoundException('Create a harness before connecting providers');
-    const cp = await this.providers.connect(ctx.tenantId, ctx.userId, providerId, body ?? {});
+    if (!ctx.tenantId) throw new NotFoundException('Create a key before connecting providers');
+    const cp = await this.providers.connect(ctx.tenantId, ctx.userId, providerId, body.apiKey);
     return { id: cp.id, name: cp.name, alias: cp.alias, provider: `custom:${cp.id}` };
   }
 }

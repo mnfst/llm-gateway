@@ -280,6 +280,42 @@ describe('ModelPickerModal', () => {
       expect(mockRefreshModels).not.toHaveBeenCalled();
     });
 
+    it('reads a list without a refresh button again after ten minutes', async () => {
+      const { getProviderCatalog } = await import('../../src/services/api/provider-catalog.js');
+      const { loadProviderCatalog, resetProviderCatalog } =
+        await import('../../src/services/provider-catalog-store.js');
+      const { defaultProviderCatalog } = await import('../helpers/provider-catalog');
+      const catalog = defaultProviderCatalog();
+      for (const p of catalog.providers) {
+        for (const c of p.connections) c.modelsFromCatalog = true;
+      }
+      resetProviderCatalog();
+      vi.mocked(getProviderCatalog).mockResolvedValueOnce(catalog);
+      await loadProviderCatalog();
+      const open = (minutes: number) =>
+        render(() => (
+          <ModelPickerModal
+            tierId="default"
+            agentName="demo-agent"
+            models={baseModels}
+            tiers={[]}
+            connectedProviders={apiKeyOnly.map((provider) => ({
+              ...provider,
+              models_fetched_at: new Date(Date.now() - minutes * 60_000).toISOString(),
+            }))}
+            onSelect={vi.fn()}
+            onClose={vi.fn()}
+          />
+        )).unmount();
+
+      open(5);
+      expect(mockRefreshModels).not.toHaveBeenCalled();
+      open(15);
+      open(15);
+      expect(mockRefreshModels).toHaveBeenCalledOnce();
+      resetProviderCatalog();
+    });
+
     it('does not retry a failed refresh when the picker reopens that day', async () => {
       mockRefreshModels.mockRejectedValueOnce(new Error('refresh failed'));
       const staleProviders = apiKeyOnly.map((provider) => ({

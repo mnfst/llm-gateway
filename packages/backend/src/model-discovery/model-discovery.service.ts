@@ -13,12 +13,13 @@ import {
   type ProviderModelFetchOptions,
 } from './provider-model-fetcher.service';
 import { ProviderModelRegistryService } from './provider-model-registry.service';
-import { DiscoveredModel, DEFAULT_CONTEXT_WINDOW } from './model-fetcher';
+import { DiscoveredModel, DEFAULT_CONTEXT_WINDOW, ownModelsFirst } from './model-fetcher';
 import { decryptWithAny, getDecryptionSecrets } from '../common/utils/crypto.util';
 import { computeQualityScore } from '../database/quality-score.util';
 import { PricingSyncService } from '../database/pricing-sync.service';
 import { ModelCatalogService } from '../model-catalog/model-catalog.service';
 import { catalogAdditions, withCatalogNames } from '../model-catalog/catalog-model-additions';
+import { stillServed } from '../model-catalog/catalog-connection';
 import {
   ModelsDevSyncService,
   type ModelsDevModelEntry,
@@ -738,8 +739,24 @@ export class ModelDiscoveryService {
       provider: p.provider,
       authType: p.auth_type,
       listedIds: cached.map((m) => m.id),
+      listedAt: p.models_fetched_at,
       blocked: PROVIDER_BLOCKLIST[p.auth_type === 'subscription' ? `${lower}-subscription` : lower],
     });
+  }
+
+  /**
+   * True when Manifest's catalog says the provider still serves this model on
+   * this kind of connection. A route keeps working on that word when the
+   * connection's list does not have the model: it may have come from the
+   * catalog, which stops offering a model as soon as it is deprecated.
+   */
+  catalogStillServes(provider: string, authType: AuthType, model: string): boolean {
+    const key = provider.toLowerCase();
+    if (PROVIDER_BLOCKLIST[authType === 'subscription' ? `${key}-subscription` : key]?.has(model)) {
+      return false;
+    }
+    const entries = this.modelCatalog?.modelsFor(provider, authType) ?? [];
+    return stillServed(entries, provider, authType, model);
   }
 
   private async filterProvidersForAgent(
@@ -759,7 +776,7 @@ export class ModelDiscoveryService {
     agentId?: string,
   ): Promise<DiscoveredModel | undefined> {
     const all = await this.getModelsForAgent(tenantId, agentId);
-    const matches = all.filter((m) => m.id === modelName);
+    const matches = ownModelsFirst(all.filter((m) => m.id === modelName));
     // Provider-less lookups are legacy fallbacks. Once multiple providers can
     // expose the same model ID, only a single matching route is safe to infer.
     return matches.length === 1 ? matches[0] : undefined;

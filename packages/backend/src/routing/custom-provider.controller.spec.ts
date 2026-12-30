@@ -166,6 +166,7 @@ describe('CustomProviderController', () => {
         base_url: 'https://api.groq.com/v1',
         has_api_key: true,
         models: [{ model_name: 'llama' }],
+        catalog_provider_id: null,
         created_at: '2026-03-04',
       });
     });

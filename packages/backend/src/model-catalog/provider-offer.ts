@@ -1,6 +1,7 @@
 import { SUBSCRIPTION_PROVIDER_CONFIGS, type AuthType } from 'manifest-shared';
 import { PROVIDER_BY_ID } from '../common/constants/providers';
 import { isProviderAvailableForDeployment } from '../common/utils/provider-availability';
+import { listsByRegion } from './catalog-connection';
 import type { CatalogConnectionEntry, CatalogProviderEntry } from './model-catalog.types';
 
 export const COMPATIBLE_SURFACES = ['openai-chat', 'anthropic-messages'] as const;
@@ -39,9 +40,10 @@ export interface OfferedProvider {
  * Gateway code never adds a provider: one the catalog does not list (or
  * hides) is not offered, even if the gateway can connect it. Gateway code
  * only decides how a listed connection connects: through the gateway's own
- * code when it has some (`builtin`), else through a compatible API when the
- * catalog gives an OpenAI- or Anthropic-compatible base URL. A connection
- * neither way can serve is dropped, and so is a provider left with none.
+ * code when it has some (`builtin`), else with an API key through a compatible
+ * API when the catalog gives an OpenAI- or Anthropic-compatible base URL and
+ * its models. A connection neither way can serve is dropped, and so is a provider left with
+ * none.
  */
 export function offeredProviders(
   providers: readonly CatalogProviderEntry[],
@@ -71,7 +73,8 @@ function offerConnection(
   c: CatalogConnectionEntry,
   hasCatalogModels: (providerId: string, authType: AuthType) => boolean,
 ): OfferedConnection | null {
-  const surface = compatibleSurface(c);
+  // Without the catalog's models, a compatible connection would list nothing.
+  const surface = hasCatalogModels(providerId, c.authType) ? compatibleSurface(c) : null;
   const connect: ConnectKind | null = gatewayConnects(providerId, c.authType)
     ? 'builtin'
     : surface
@@ -87,7 +90,10 @@ function offerConnection(
     keyUrl: c.keyUrl,
     connect,
     apiSurface: connect === 'compatible' ? surface : null,
-    modelsFromCatalog: c.authType !== 'local' && hasCatalogModels(providerId, c.authType),
+    modelsFromCatalog:
+      c.authType !== 'local' &&
+      !listsByRegion(providerId, c.authType) &&
+      hasCatalogModels(providerId, c.authType),
   };
 }
 
@@ -100,7 +106,8 @@ export function gatewayConnects(providerId: string, authType: AuthType): boolean
   return authType === 'local' ? local : !local;
 }
 
+/** The API a pay-per-token connection without gateway code can be reached through. */
 function compatibleSurface(c: CatalogConnectionEntry): CompatibleSurface | null {
-  if (c.builtin || !c.baseUrl || c.authType === 'local') return null;
+  if (c.builtin || !c.baseUrl || c.authType !== 'api_key') return null;
   return COMPATIBLE_SURFACES.find((s) => c.apiSurfaces.includes(s)) ?? null;
 }

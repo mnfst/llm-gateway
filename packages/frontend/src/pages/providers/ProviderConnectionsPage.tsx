@@ -34,20 +34,17 @@ import {
   offeredProviderDefs,
   providerCatalog,
   providerCatalogFailed,
+  savedCatalogProvider,
 } from '../../services/provider-catalog-store.js';
 import CatalogProviderConnect from '../../components/CatalogProviderConnect.jsx';
 import { providerDisplayName } from '../../services/provider-utils.js';
-import {
-  customProviderColor,
-  formatCost,
-  formatNumber,
-  formatTimeAgo,
-} from '../../services/formatters.js';
+import { formatCost, formatNumber, formatTimeAgo } from '../../services/formatters.js';
 import InfoTooltip from '../../components/InfoTooltip.jsx';
-import { providerIcon } from '../../components/ProviderIcon.jsx';
 import { toast } from '../../services/toast-store.js';
 import CatalogUpdateButton from '../../components/CatalogUpdateButton.js';
 import ProviderConnectionsSkeleton from '../../components/ProviderConnectionsSkeleton.jsx';
+import ProviderMark from '../../components/ProviderMark.jsx';
+import SupportedProvidersSkeleton from '../../components/SupportedProvidersSkeleton.jsx';
 import ProviderSelectModal from '../../components/ProviderSelectModal.jsx';
 import CustomProviderForm from '../../components/CustomProviderForm.jsx';
 import {
@@ -174,52 +171,6 @@ const StatusBadge: Component<{ active: boolean }> = (props) => (
     </span>
   </Show>
 );
-
-const ProviderMark: Component<{
-  providerId: string;
-  name: string;
-  size?: number;
-  logo?: string;
-}> = (props) => {
-  const size = () => props.size ?? 20;
-  // The bundled icon when there is one, else the logo from Manifest's catalog.
-  const icon = () =>
-    providerIcon(props.providerId, size()) ??
-    (props.logo ? (
-      <img src={props.logo} alt="" width={size()} height={size()} style="border-radius: 4px;" />
-    ) : null);
-  return (
-    <Show
-      when={icon()}
-      fallback={
-        <span
-          style={{
-            display: 'inline-flex',
-            'align-items': 'center',
-            'justify-content': 'center',
-            width: `${size()}px`,
-            height: `${size()}px`,
-            'border-radius': '4px',
-            'font-size': size() > 20 ? '12px' : '11px',
-            'font-weight': '600',
-            color: 'white',
-            background: customProviderColor(props.name || props.providerId),
-          }}
-        >
-          {(props.name || props.providerId).charAt(0).toUpperCase()}
-        </span>
-      }
-    >
-      {(resolved) => (
-        <span
-          style={`display: flex; align-items: center; width: ${size()}px; height: ${size()}px;`}
-        >
-          {resolved()}
-        </span>
-      )}
-    </Show>
-  );
-};
 
 const ListIcon: Component = () => (
   <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -456,17 +407,11 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
     return rows;
   };
 
-  // A compatible provider connected from the catalog is stored as a custom
-  // provider whose alias is the catalog id: count it on that tile.
-  const catalogTileId = (summary: TenantProviderSummary) => {
-    if (!summary.provider.startsWith('custom:')) return undefined;
-    const id = summary.provider.slice('custom:'.length);
-    const alias = (customProviders() ?? []).find((cp) => cp.id === id)?.alias;
-    const offered = providerCatalog()?.providers.find((p) => p.id === alias);
-    return alias && offered?.connections.some((c) => c.connect === 'compatible')
-      ? alias
-      : undefined;
-  };
+  // A provider connected through the catalog is stored as a custom provider
+  // linked to it: count it on that provider's tile.
+  const catalogTileId = (summary: TenantProviderSummary) =>
+    (customProviders() ?? []).find((cp) => `custom:${cp.id}` === summary.provider)
+      ?.catalog_provider_id;
 
   const activeConnectionsByProvider = createMemo(() => {
     const counts = new Map<string, number>();
@@ -485,7 +430,10 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
     providerListForKind(props.kind, (providerId) => activeConnectionCount(providerId) > 0);
 
   const catalogActionLabel = (provider: ProviderDef) =>
-    activeLocalServers().has(provider.id) ? 'Edit' : copy().addLabel;
+    activeLocalServers().has(provider.id) ||
+    (provider.catalogCompatible && activeConnectionCount(provider.id) > 0)
+      ? 'Edit'
+      : copy().addLabel;
 
   const totalApiCost = createMemo(() =>
     connectedSummaries().reduce((sum, summary) => sum + summary.consumption_cost, 0),
@@ -558,7 +506,9 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
   const openCatalogProvider = (providerId: string) => {
     const offered = catalogProviders().find((provider) => provider.id === providerId);
     if (offered?.catalogCompatible) {
-      setCompatibleProvider(offered);
+      const connected = savedCatalogProvider(providerId, customProviders() ?? []);
+      if (connected) openModal(`custom:${connected.id}`);
+      else setCompatibleProvider(offered);
       return;
     }
     const matches = activeLocalServers().get(providerId) ?? [];
@@ -1033,7 +983,11 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
         </div>
       </Show>
 
-      <Show when={viewMode() === 'list'}>
+      <Show when={!providerCatalog() && !providerCatalogFailed()}>
+        <SupportedProvidersSkeleton />
+      </Show>
+
+      <Show when={providerCatalog() && viewMode() === 'list'}>
         <div class="panel" style="padding: 0; overflow-x: auto;">
           <table class="data-table" style="width: 100%;">
             <thead>
@@ -1087,7 +1041,7 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
         </div>
       </Show>
 
-      <Show when={viewMode() === 'grid'}>
+      <Show when={providerCatalog() && viewMode() === 'grid'}>
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
           <For each={catalogProviders()}>
             {(provider) => {
@@ -1147,30 +1101,11 @@ const ProviderConnectionsPage: Component<ProviderConnectionsPageProps> = (props)
 
       <Show when={compatibleProvider()}>
         {(provider) => (
-          <div
-            class="modal-overlay"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setCompatibleProvider(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setCompatibleProvider(null);
-            }}
-          >
-            <div
-              class="modal-card routing-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Connect ${provider().name}`}
-              style="max-width: 520px;"
-            >
-              <CatalogProviderConnect
-                provider={provider()}
-                authType={copy().authType}
-                onConnected={handleCompatibleClose}
-                onClose={() => setCompatibleProvider(null)}
-              />
-            </div>
-          </div>
+          <CatalogProviderConnect
+            provider={provider()}
+            onConnected={handleCompatibleClose}
+            onClose={() => setCompatibleProvider(null)}
+          />
         )}
       </Show>
 

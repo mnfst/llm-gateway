@@ -2,6 +2,7 @@ import { getSubscriptionCapabilities, type AuthType, type ModelCapability } from
 import { computeQualityScore } from '../database/quality-score.util';
 import { DEFAULT_CONTEXT_WINDOW, type DiscoveredModel } from '../model-discovery/model-fetcher';
 import { isListedSubscriptionModel, isRegionRestricted } from '../model-discovery/model-fallback';
+import { catalogIds, listsByRegion } from './catalog-connection';
 import type { CatalogModelEntry } from './model-catalog.types';
 
 export interface ConnectionView {
@@ -10,6 +11,8 @@ export interface ConnectionView {
   authType: AuthType;
   /** Ids the connection already lists (its discovered or curated models). */
   listedIds: readonly string[];
+  /** When the provider last answered with that list. */
+  listedAt?: string | Date | null;
   /** Ids the gateway knows this connection refuses. */
   blocked?: ReadonlySet<string>;
 }
@@ -21,34 +24,37 @@ const CAPABILITY_MAP: Readonly<Record<string, ModelCapability>> = {
 };
 
 /**
- * Catalog models a connection should offer that it does not list yet. The
- * catalog is the model list for every connection it covers, so a model a
- * provider ships reaches users without a gateway release and without anyone
- * pressing "Refresh models", for subscriptions and pay-per-token alike.
+ * Catalog models a connection should offer that it does not list yet, so a
+ * model a provider ships reaches users without a gateway release and without
+ * anyone pressing "Refresh models".
+ *
+ * A pay-per-token provider answers with the list of this very key: what it
+ * leaves out, the key cannot use. The catalog therefore only adds what it first
+ * saw after that answer. A plan gives no such list, so the catalog completes it
+ * the way the curated plan lists do.
  *
  * Nothing the connection already lists is removed: models only the user's
  * key can see (fine-tunes, custom profiles) stay, and a model the provider
  * shut down stays on the routes that use it, flagged by the deprecation
- * notes. A catalog model the user's key cannot use fails at
- * request time and goes to the fallback chain.
+ * notes.
  *
- * Local connections get nothing: the catalog cannot see the user's machine.
- *
- * Never added: retired and deprecated models, ids the gateway blocks, models
- * that cannot hold a text conversation, and plan models some region does not
- * grant (the region is not known here; discovery lists them when it applies).
+ * Never added: anything on a local connection or one whose list depends on its
+ * region, retired and deprecated models, ids the gateway blocks, models that
+ * answer with anything but text, and plan models some region does not grant.
  */
 export function catalogAdditions(
   entries: readonly CatalogModelEntry[],
   conn: ConnectionView,
 ): DiscoveredModel[] {
   if (conn.authType === 'local' || entries.length === 0) return [];
+  if (listsByRegion(conn.provider, conn.authType)) return [];
   const listed = [...conn.listedIds];
   const out: DiscoveredModel[] = [];
   for (const entry of entries) {
-    const id = entry.wireId ?? entry.id;
+    const ids = catalogIds(entry);
+    const [id] = ids;
     if (!offerable(entry, id, conn)) continue;
-    if (isListed(listed, [id, entry.id], conn)) continue;
+    if (isListed(listed, ids, conn)) continue;
     listed.push(id);
     out.push(toDiscoveredModel(entry, id, conn));
   }
@@ -64,10 +70,9 @@ export function withCatalogNames<T extends { id: string; displayName: string }>(
   entries: readonly CatalogModelEntry[],
 ): T[] {
   const names = new Map<string, string>();
-  for (const { id, wireId, name } of entries) {
-    if (name === id) continue;
-    names.set(id.toLowerCase(), name);
-    if (wireId) names.set(wireId.toLowerCase(), name);
+  for (const entry of entries) {
+    if (entry.name === entry.id) continue;
+    for (const id of catalogIds(entry)) names.set(id.toLowerCase(), entry.name);
   }
   if (names.size === 0) return [...models];
   return models.map((m) => {
@@ -81,7 +86,15 @@ function offerable(entry: CatalogModelEntry, id: string, conn: ConnectionView): 
   if (entry.status === 'retired' || entry.status === 'deprecated') return false;
   if (conn.blocked?.has(id) || conn.blocked?.has(entry.id)) return false;
   if (conn.authType === 'subscription' && isRegionRestricted(conn.provider, id)) return false;
-  return carriesText(entry);
+  // Batch variants answer through an asynchronous API only.
+  if (id.endsWith(':batch')) return false;
+  return newerThanList(entry, conn) && answersInText(entry);
+}
+
+function newerThanList(entry: CatalogModelEntry, conn: ConnectionView): boolean {
+  if (conn.authType === 'subscription' || conn.listedIds.length === 0) return true;
+  if (!entry.firstSeenAt) return false;
+  return Date.parse(entry.firstSeenAt) > new Date(conn.listedAt ?? 0).getTime();
 }
 
 /**
@@ -98,9 +111,10 @@ function isListed(listed: readonly string[], ids: readonly string[], conn: Conne
   );
 }
 
-function carriesText(entry: CatalogModelEntry): boolean {
-  const ok = (m: readonly string[] | null) => m === null || m.includes('text');
-  return ok(entry.inputModalities) && ok(entry.outputModalities);
+/** False for a model that only takes, or also answers with, images or sound. */
+export function answersInText({ inputModalities, outputModalities }: CatalogModelEntry): boolean {
+  if (inputModalities && !inputModalities.includes('text')) return false;
+  return !outputModalities || outputModalities.every((m) => m === 'text');
 }
 
 function toDiscoveredModel(
@@ -135,6 +149,7 @@ function toDiscoveredModel(
     ...(entry.inputModalities ? { inputModalities: entry.inputModalities } : {}),
     ...(entry.outputModalities ? { outputModalities: entry.outputModalities } : {}),
     qualityScore: 3,
+    fromCatalog: true,
   };
   if (subscription) return model;
   return {

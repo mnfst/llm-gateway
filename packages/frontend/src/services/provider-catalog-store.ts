@@ -7,6 +7,7 @@ import {
   type OfferedProvider,
   type ProviderCatalogResponse,
 } from './api/provider-catalog.js';
+import type { CustomProviderData } from './api/routing.js';
 import { PROVIDERS, type ProviderDef } from './providers.js';
 
 /**
@@ -87,6 +88,14 @@ export function offeredProviderDefs(
   return out;
 }
 
+/** The saved connection of a provider that connects through the catalog, if any. */
+export function savedCatalogProvider(
+  providerId: string,
+  customProviders: readonly CustomProviderData[],
+): CustomProviderData | undefined {
+  return customProviders.find((cp) => cp.catalog_provider_id === providerId);
+}
+
 /** The catalog's view of one connection, when the provider is offered. */
 export function offeredConnection(
   providerId: string,
@@ -117,8 +126,6 @@ function toProviderDef(provider: OfferedProvider, conn: OfferedConnection): Prov
       : undefined;
     return { ...base, ...overlay, subscriptionClosedNote: closedNote };
   }
-  const hasKey = provider.connections.some((c) => c.authType === 'api_key');
-  const hasPlan = provider.connections.some((c) => c.authType === 'subscription');
   return {
     id: provider.id,
     catalogCompatible: true,
@@ -129,8 +136,6 @@ function toProviderDef(provider: OfferedProvider, conn: OfferedConnection): Prov
     keyPrefix: conn.keyPrefix ?? '',
     minKeyLength: 8,
     keyPlaceholder: conn.keyPrefix ? `${conn.keyPrefix}...` : 'Paste your API key',
-    supportsSubscription: hasPlan,
-    subscriptionOnly: hasPlan && !hasKey,
     ...overlay,
   };
 }

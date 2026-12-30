@@ -48,8 +48,8 @@ const COMPATIBLE: ProviderCatalogResponse = {
       sortOrder: 2,
       connections: [
         {
-          authType: 'subscription',
-          label: 'Coding Plan',
+          authType: 'api_key',
+          label: null,
           note: null,
           closed: false,
           keyPrefix: 'ak-',
@@ -111,7 +111,7 @@ describe('provider catalog', () => {
     expect(String(fetchMock.mock.calls[0]![0])).toContain('/api/v1/provider-catalog');
 
     const byok = store.offeredProviderDefs('byok', () => false);
-    expect(byok.map((p) => p.id)).toEqual(['openai']);
+    expect(byok.map((p) => p.id)).toEqual(['openai', 'acme']);
     expect(byok[0]).toMatchObject({
       name: 'OpenAI (catalog name)',
       subtitle: 'GPT from the catalog',
@@ -126,16 +126,14 @@ describe('provider catalog', () => {
     fetchMock.mockImplementation(() => respond(COMPATIBLE));
     const store = await import('../../src/services/provider-catalog-store');
     await store.loadProviderCatalog();
-    const plans = store.offeredProviderDefs('subscriptions', () => false);
-    expect(plans.map((p) => p.id)).toEqual(['acme']);
-    expect(plans[0]).toMatchObject({
+    expect(store.offeredProviderDefs('subscriptions', () => false)).toEqual([]);
+    expect(store.offeredProviderDefs('byok', () => false)[1]).toMatchObject({
+      id: 'acme',
       catalogCompatible: true,
       catalogLogo: 'data:image/png;base64,iVBORw0KGgo=',
       color: '#123456',
       initial: 'A',
       keyPlaceholder: 'ak-...',
-      supportsSubscription: true,
-      subscriptionOnly: true,
     });
     const withOpenai = store.offeredProviderDefs('subscriptions', (id) => id === 'openai');
     expect(withOpenai[0]).toMatchObject({
@@ -143,6 +141,14 @@ describe('provider catalog', () => {
       subscriptionClosedNote: expect.any(String),
     });
     expect(store.offeredProviderDefs('local', () => true)).toEqual([]);
+  });
+
+  it('finds the saved connection of a catalog provider by its link, not its name', async () => {
+    const store = await import('../../src/services/provider-catalog-store');
+    const linked = { id: 'cp-1', alias: 'renamed', catalog_provider_id: 'acme' };
+    const byHand = { id: 'cp-2', alias: 'acme', catalog_provider_id: null };
+    expect(store.savedCatalogProvider('acme', [byHand, linked] as never)?.id).toBe('cp-1');
+    expect(store.savedCatalogProvider('acme', [byHand] as never)).toBeUndefined();
   });
 
   it('flags a failed or malformed load and retries on demand', async () => {
@@ -162,9 +168,7 @@ describe('provider catalog', () => {
     fetchMock.mockImplementationOnce(() =>
       respond({ id: 'cp-1', name: 'Acme AI', provider: 'custom:cp-1' }),
     );
-    await expect(
-      api.connectCatalogProvider('acme', 'subscription', 'ak-123456789'),
-    ).resolves.toEqual({
+    await expect(api.connectCatalogProvider('acme', 'ak-123456789')).resolves.toEqual({
       id: 'cp-1',
       name: 'Acme AI',
       provider: 'custom:cp-1',
@@ -172,13 +176,10 @@ describe('provider catalog', () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe('/api/v1/provider-catalog/acme/connect');
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({
-      authType: 'subscription',
       apiKey: 'ak-123456789',
     });
     fetchMock.mockImplementationOnce(() => respond({ message: 'Enter the API key' }, 400));
-    await expect(api.connectCatalogProvider('acme', 'api_key', 'x')).rejects.toThrow(
-      'Enter the API key',
-    );
+    await expect(api.connectCatalogProvider('acme', 'x')).rejects.toThrow('Enter the API key');
   });
 
   it('checks the catalog for a new version and drops cached lists when one applies', async () => {

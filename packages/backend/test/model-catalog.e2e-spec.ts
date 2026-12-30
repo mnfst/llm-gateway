@@ -208,7 +208,7 @@ describe('Model catalog', () => {
 
   it('connects a compatible provider as a custom provider whose models follow the catalog', async () => {
     const res = await auth(api().post('/api/v1/provider-catalog/acme/connect'))
-      .send({ authType: 'api_key', apiKey: 'acme-secret-123456' })
+      .send({ apiKey: 'acme-secret-123456' })
       .expect(201);
     expect(res.body).toMatchObject({ name: 'Acme AI', alias: 'acme' });
     const [cp] = await ds.query(
@@ -225,14 +225,20 @@ describe('Model catalog', () => {
       input_price_per_million_tokens: 1,
     });
     await auth(api().post('/api/v1/provider-catalog/openai/connect'))
-      .send({ authType: 'subscription', apiKey: 'sk-12345678' })
-      .expect(400);
+      .send({ apiKey: 'sk-12345678' })
+      .expect(404);
+    // A second connection would list every model twice.
+    await auth(api().post('/api/v1/provider-catalog/acme/connect'))
+      .send({ apiKey: 'acme-secret-654321' })
+      .expect(409);
   });
+
   it('checks for a new version on demand, on a self-hosted install only', async () => {
     const originalFetch = global.fetch;
     const mode = process.env['MANIFEST_MODE'];
+    const next = { ...CATALOG, version: 13, generated_at: '2026-12-16T00:00:00.000Z' };
     process.env['MODEL_CATALOG_URL'] = CATALOG_URL;
-    global.fetch = (async () => signer.response({ ...CATALOG, version: 13 })) as typeof fetch;
+    global.fetch = (async () => signer.response(next)) as typeof fetch;
     try {
       await api().post('/api/v1/model-catalog/refresh').expect(401);
       process.env['MANIFEST_MODE'] = 'cloud';
@@ -240,6 +246,8 @@ describe('Model catalog', () => {
       process.env['MANIFEST_MODE'] = 'selfhosted';
       const res = await auth(api().post('/api/v1/model-catalog/refresh')).expect(200);
       expect(res.body).toMatchObject({ applied: true, enabled: true, version: 13 });
+      const kept = await ds.query(`SELECT url FROM model_catalog_snapshots`);
+      expect(kept).toEqual([{ url: CATALOG_URL }]);
     } finally {
       global.fetch = originalFetch;
       delete process.env['MODEL_CATALOG_URL'];

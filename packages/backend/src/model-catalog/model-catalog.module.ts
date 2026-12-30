@@ -2,12 +2,14 @@ import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CustomProvider } from '../entities/custom-provider.entity';
 import { InstallMetadata } from '../entities/install-metadata.entity';
+import { ModelCatalogSnapshot } from '../entities/model-catalog-snapshot.entity';
 import { CustomProviderModule } from '../routing/custom-provider/custom-provider.module';
 import { ProviderParamSpecModule } from '../routing/routing-core/provider-param-spec.module';
 import { CatalogCustomProviderSyncService } from './catalog-custom-provider-sync.service';
 import { CatalogParamSyncService } from './catalog-param-sync.service';
 import { ModelCatalogController } from './model-catalog.controller';
 import { ModelCatalogService } from './model-catalog.service';
+import { ModelCatalogStore } from './model-catalog.store';
 import { ProviderCatalogController } from './provider-catalog.controller';
 import { ProviderCatalogService } from './provider-catalog.service';
 
@@ -20,13 +22,14 @@ import { ProviderCatalogService } from './provider-catalog.service';
 @Global()
 @Module({
   imports: [
-    TypeOrmModule.forFeature([InstallMetadata, CustomProvider]),
+    TypeOrmModule.forFeature([InstallMetadata, CustomProvider, ModelCatalogSnapshot]),
     CustomProviderModule,
     ProviderParamSpecModule,
   ],
   controllers: [ModelCatalogController, ProviderCatalogController],
   providers: [
     ModelCatalogService,
+    ModelCatalogStore,
     ProviderCatalogService,
     CatalogCustomProviderSyncService,
     CatalogParamSyncService,

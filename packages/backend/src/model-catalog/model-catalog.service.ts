@@ -1,14 +1,16 @@
-import { Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InstallMetadata } from '../entities/install-metadata.entity';
+import { PROVIDER_BY_ID_OR_ALIAS } from '../common/constants/providers';
 import { isSelfHosted } from '../common/utils/detect-self-hosted';
 import { readCappedText } from '../model-deprecations/read-capped-text';
 import { buildTelemetryConfig, readManifestVersion } from '../telemetry/telemetry.config';
 import { SINGLETON_ID } from '../telemetry/install-id.service';
 import { catalogKey, parseModelCatalog } from './model-catalog.parser';
 import { assertSignedBy, trustedKeys } from './model-catalog-signature';
+import { ModelCatalogStore, type SignedCatalog } from './model-catalog.store';
 import type {
   CatalogModelEntry,
   CatalogProviderEntry,
@@ -30,9 +32,10 @@ const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
  * (an unchanged catalog costs a 304), so an edit in Manifest's catalog reaches
  * the gateway within minutes.
  *
- * Purely additive. Until a copy loads, when `MODEL_CATALOG_DISABLED=true`, or
- * when the catalog host is unreachable, every lookup answers empty and the
- * gateway runs on its built-in lists exactly as before.
+ * The last applied copy is kept in the database and read back at startup, so a
+ * restart while the catalog host is unreachable changes nothing. With no copy
+ * at all, or with `MODEL_CATALOG_DISABLED=true`, every lookup answers empty and
+ * the gateway runs on its built-in lists.
  *
  * A snapshot is applied only when its Ed25519 signature verifies against a
  * pinned key (see model-catalog-signature.ts).
@@ -56,11 +59,26 @@ export class ModelCatalogService implements OnModuleInit {
     @Optional()
     @InjectRepository(InstallMetadata)
     private readonly installs: Repository<InstallMetadata> | null = null,
+    // By token: `| null` hides the class from the injector, which then passes nothing.
+    @Inject(ModelCatalogStore)
+    private readonly store: ModelCatalogStore | null = null,
   ) {}
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
+    await this.restore();
     // Not awaited: a slow catalog host must never delay app.listen().
     void this.refresh();
+  }
+
+  /** Start from the copy the last run saved, checked like a fresh one. */
+  private async restore(): Promise<void> {
+    if (isDisabled() || !this.store) return;
+    try {
+      const saved = await this.store.load(catalogUrl(), MODEL_CATALOG_MAX_BYTES);
+      if (saved) this.apply(saved);
+    } catch (err) {
+      this.logger.warn(`Could not read the saved model catalog: ${String(err)}`);
+    }
   }
 
   @Cron('* * * * *')
@@ -104,24 +122,42 @@ export class ModelCatalogService implements OnModuleInit {
     });
     if (response.status === 304) return false;
     if (!response.ok) throw new Error(`the server answered ${response.status}`);
-    const body = await readCappedText(response, MODEL_CATALOG_MAX_BYTES);
-    assertSignedBy(body, response.headers.get('x-catalog-signature'), trustedKeys());
-    const catalog = parseModelCatalog(JSON.parse(body) as unknown);
-    if (this.catalog && catalog.version < this.catalog.version) return false;
-    this.catalog = catalog;
-    this.etag = response.headers.get('etag');
-    this.logger.log(`Model catalog v${catalog.version} loaded: ${catalog.modelCount} models`);
-    for (const listener of this.listeners) {
-      void Promise.resolve()
-        .then(() => listener(catalog))
-        .catch((err: unknown) => this.logger.warn(`Model catalog listener failed: ${String(err)}`));
-    }
+    const fetched: SignedCatalog = {
+      body: await readCappedText(response, MODEL_CATALOG_MAX_BYTES),
+      signature: response.headers.get('x-catalog-signature') ?? '',
+      etag: response.headers.get('etag'),
+    };
+    if (!this.apply(fetched)) return false;
+    await this.store?.save(catalogUrl(), fetched).catch((err: unknown) => {
+      this.logger.warn(`Could not save the model catalog: ${String(err)}`);
+    });
     return true;
   }
 
-  /** Called with every newly applied catalog version (not on a 304). */
+  /** Swap in a signed copy. Throws when it is not valid; false when it is not newer than the current one. */
+  private apply({ body, signature, etag }: SignedCatalog): boolean {
+    assertSignedBy(body, signature, trustedKeys());
+    const catalog = parseModelCatalog(JSON.parse(body) as unknown);
+    const age = this.catalog ? compareDates(catalog, this.catalog) : 1;
+    if (age < 0) return false;
+    this.etag = etag;
+    if (age === 0) return false;
+    this.catalog = catalog;
+    this.logger.log(`Model catalog v${catalog.version} loaded: ${catalog.modelCount} models`);
+    for (const listener of this.listeners) this.notify(listener, catalog);
+    return true;
+  }
+
+  private notify(listener: CatalogListener, catalog: ModelCatalog): void {
+    void Promise.resolve()
+      .then(() => listener(catalog))
+      .catch((err: unknown) => this.logger.warn(`Model catalog listener failed: ${String(err)}`));
+  }
+
+  /** Called with the loaded catalog, if any, and with every version applied after it (not on a 304). */
   onChange(listener: CatalogListener): void {
     this.listeners.add(listener);
+    if (this.catalog) this.notify(listener, this.catalog);
   }
 
   /** The catalog's providers, or null when no catalog is loaded. */
@@ -159,7 +195,8 @@ export class ModelCatalogService implements OnModuleInit {
 
   /** Models the catalog lists for a provider connection (empty when it has none). */
   modelsFor(providerId: string, authType: string): readonly CatalogModelEntry[] {
-    return this.catalog?.models.get(catalogKey(providerId, authType)) ?? [];
+    const id = PROVIDER_BY_ID_OR_ALIAS.get(providerId.toLowerCase())?.id ?? providerId;
+    return this.catalog?.models.get(catalogKey(id, authType)) ?? [];
   }
 
   status(): ModelCatalogStatus {
@@ -176,6 +213,15 @@ export class ModelCatalogService implements OnModuleInit {
       lastError: this.lastError,
     };
   }
+}
+
+/**
+ * Negative when `next` is older than `current`: a signed document can be served
+ * again later, so an older one is refused. The signed date decides; the version
+ * number would block a catalog that restarts its count.
+ */
+function compareDates(next: ModelCatalog, current: ModelCatalog): number {
+  return Date.parse(next.generatedAt) - Date.parse(current.generatedAt);
 }
 
 function catalogUrl(): string {

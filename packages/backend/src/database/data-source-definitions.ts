@@ -32,6 +32,7 @@ import { AgentUsageDaily } from '../entities/agent-usage-daily.entity';
 import { TenantTag } from '../entities/tenant-tag.entity';
 import { ListView } from '../entities/list-view.entity';
 import { PageLayout } from '../entities/page-layout.entity';
+import { ModelCatalogSnapshot } from '../entities/model-catalog-snapshot.entity';
 import { RenameWaitlistClaimsTable1800000000000 } from './migrations/1800000000000-RenameWaitlistClaimsTable';
 import { ReclassifyPlanRequestLimitMessages1800100000000 } from './migrations/1800100000000-ReclassifyPlanRequestLimitMessages';
 import { AddMessageErrorCode1800200000000 } from './migrations/1800200000000-AddMessageErrorCode';
@@ -71,6 +72,7 @@ import { CreateListViews1803900000000 } from './migrations/1803900000000-CreateL
 import { CreatePageLayouts1804000000000 } from './migrations/1804000000000-CreatePageLayouts';
 import { AddAlertEmailRetry1804100000000 } from './migrations/1804100000000-AddAlertEmailRetry';
 import { AddCustomProviderCatalogLink1804500000000 } from './migrations/1804500000000-AddCustomProviderCatalogLink';
+import { CreateModelCatalogSnapshots1804600000000 } from './migrations/1804600000000-CreateModelCatalogSnapshots';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
 import { ModelPricingImprovements1771600000000 } from './migrations/1771600000000-ModelPricingImprovements';
@@ -220,6 +222,7 @@ export const entities = [
   TenantTag,
   ListView,
   PageLayout,
+  ModelCatalogSnapshot,
 ];
 
 export const migrations = [
@@ -380,4 +383,5 @@ export const migrations = [
   CreatePageLayouts1804000000000,
   AddAlertEmailRetry1804100000000,
   AddCustomProviderCatalogLink1804500000000,
+  CreateModelCatalogSnapshots1804600000000,
 ];

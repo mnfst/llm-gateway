@@ -30,10 +30,11 @@ export function parseModelCatalog(raw: unknown): ModelCatalog {
   }
   if (
     !Number.isInteger(raw.version) ||
+    !isDate(raw.generated_at) ||
     !Array.isArray(raw.providers) ||
     !Array.isArray(raw.models)
   ) {
-    throw new Error('the model catalog is missing its version, providers or models');
+    throw new Error('the model catalog is missing its version, date, providers or models');
   }
   const providers = new Map<string, CatalogProviderEntry>();
   for (const entry of raw.providers) {
@@ -46,12 +47,14 @@ export function parseModelCatalog(raw: unknown): ModelCatalog {
     const model = parseModel(entry);
     if (!model || !providers.has(model.provider.toLowerCase())) continue;
     const key = catalogKey(model.provider, model.authType);
-    models.set(key, [...(models.get(key) ?? []), model]);
+    const listed = models.get(key);
+    if (listed) listed.push(model);
+    else models.set(key, [model]);
     modelCount++;
   }
   return {
     version: raw.version as number,
-    generatedAt: typeof raw.generated_at === 'string' ? raw.generated_at : '',
+    generatedAt: raw.generated_at,
     providers,
     models,
     modelCount,
@@ -115,7 +118,7 @@ function parseModel(raw: unknown): CatalogModelEntry | null {
       : [],
     inputPricePerToken: price(pricing.input),
     outputPricePerToken: price(pricing.output),
-    firstSeenAt: typeof raw.first_seen_at === 'string' ? raw.first_seen_at : null,
+    firstSeenAt: isDate(raw.first_seen_at) ? raw.first_seen_at : null,
     params: Array.isArray(raw.params) ? raw.params : null,
   };
 }
@@ -159,6 +162,10 @@ function positiveInt(raw: unknown): number | null {
 
 function price(raw: unknown): number | null {
   return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : null;
+}
+
+function isDate(raw: unknown): raw is string {
+  return typeof raw === 'string' && !Number.isNaN(Date.parse(raw));
 }
 
 function isId(raw: unknown): raw is string {

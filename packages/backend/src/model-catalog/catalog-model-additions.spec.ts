@@ -1,4 +1,5 @@
 import { catalogAdditions, withCatalogNames, type ConnectionView } from './catalog-model-additions';
+import { stillServed } from './catalog-connection';
 import type { CatalogModelEntry } from './model-catalog.types';
 
 function entry(extra: Partial<CatalogModelEntry> = {}): CatalogModelEntry {
@@ -64,6 +65,8 @@ describe('catalogAdditions — subscriptions', () => {
         entry({ id: 'leaving', status: 'deprecated' }),
         entry({ id: 'blocked' }),
         entry({ id: 'image-only', outputModalities: ['image'] }),
+        entry({ id: 'draws-too', outputModalities: ['text', 'image'] }),
+        entry({ id: 'slow:batch' }),
         entry({ id: 'speech-in', inputModalities: ['audio'] }),
         entry({ id: 'twice' }),
         entry({ id: 'TWICE' }),
@@ -95,24 +98,21 @@ describe('catalogAdditions — pay per token', () => {
   const key = (extra: Partial<ConnectionView> = {}) =>
     sub({ authType: 'api_key', listedIds: ['gpt-a'], ...extra });
 
-  it('adds every catalog model the connection lacks, whenever the catalog first saw it', () => {
-    const out = catalogAdditions(
-      [
-        entry({ id: 'gpt-a' }),
-        entry({ id: 'from-start', firstSeenAt: null }),
-        entry({
-          id: 'newer',
-          firstSeenAt: '2026-12-10T00:00:00.000Z',
-          capabilities: ['tools', 'reasoning', 'vision', 'stream', 'structured_output'],
-          inputModalities: ['text', 'image'],
-          outputModalities: ['text'],
-        }),
-        entry({ id: 'gone', status: 'retired' }),
-      ],
-      key(),
-    );
-    expect(out.map((m) => m.id)).toEqual(['from-start', 'newer']);
-    expect(out[1]).toMatchObject({
+  const newer = entry({
+    id: 'newer',
+    firstSeenAt: '2026-12-10T00:00:00.000Z',
+    capabilities: ['tools', 'reasoning', 'vision', 'stream', 'structured_output'],
+    inputModalities: ['text', 'image'],
+    outputModalities: ['text'],
+  });
+
+  it('adds what the catalog first saw after the provider gave this key its list', () => {
+    const entries = [entry({ id: 'gpt-a' }), entry({ id: 'from-start' }), newer];
+    const [model, ...rest] = catalogAdditions(entries, key({ listedAt: '2026-12-09T00:00:00Z' }));
+    expect(rest).toEqual([]);
+    expect(model).toMatchObject({
+      id: 'newer',
+      fromCatalog: true,
       inputPricePerToken: 0.000001,
       capabilityReasoning: true,
       capabilityCode: true,
@@ -121,8 +121,24 @@ describe('catalogAdditions — pay per token', () => {
       outputModalities: ['text'],
       contextWindow: 128000,
     });
-    expect(out[1]).not.toHaveProperty('contextWindowSource');
-    expect(out[1]!.qualityScore).toBeGreaterThanOrEqual(1);
+    expect(model).not.toHaveProperty('contextWindowSource');
+    expect(model!.qualityScore).toBeGreaterThanOrEqual(1);
+  });
+
+  it('believes the provider about a model it left out of a later list', () => {
+    expect(catalogAdditions([newer], key({ listedAt: '2026-12-11T00:00:00Z' }))).toEqual([]);
+    expect(catalogAdditions([newer], key({ listedAt: null }))).toHaveLength(1);
+  });
+
+  it('fills a connection that has no list at all', () => {
+    const entries = [entry({ id: 'from-start' }), newer];
+    expect(catalogAdditions(entries, key({ listedIds: [] }))).toHaveLength(2);
+  });
+
+  it('never guesses the models of a region', () => {
+    for (const provider of ['bedrock', 'qwen']) {
+      expect(catalogAdditions([newer], key({ provider, listedIds: [] }))).toEqual([]);
+    }
   });
 });
 
@@ -151,5 +167,34 @@ describe('withCatalogNames', () => {
       'unnamed',
     ]);
     expect(names(models, [])).toEqual(models.map((m) => m.displayName));
+  });
+});
+
+describe('stillServed', () => {
+  const entries = [
+    entry({ provider: 'opencode-zen', id: 'glm-6', status: 'deprecated' }),
+    entry({ provider: 'opencode-zen', id: 'glm-4', status: 'retired' }),
+  ];
+
+  it('accepts a deprecated model under the id the gateway routes with, never a retired one', () => {
+    const served = (id: string) => stillServed(entries, 'opencode-zen', 'api_key', id);
+    expect(served('opencode-zen/GLM-6')).toBe(true);
+    expect(served('opencode-zen/glm-4')).toBe(false);
+    expect(served('opencode-zen/unknown')).toBe(false);
+  });
+
+  it('says nothing about providers that list by region', () => {
+    const bedrock = [entry({ provider: 'bedrock', id: 'us.model' })];
+    expect(stillServed(bedrock, 'bedrock', 'api_key', 'us.model')).toBe(false);
+  });
+
+  it('lists gateway-prefixed providers under their prefixed ids, once', () => {
+    const conn = sub({ provider: 'opencode-go', listedIds: ['opencode-go/glm-6'] });
+    const go = (id: string) => entry({ provider: 'opencode-go', id });
+    expect(
+      catalogAdditions([go('glm-6'), go('opencode-go/kimi-k4'), go('qwen-5')], conn).map(
+        (m) => m.id,
+      ),
+    ).toEqual(['opencode-go/kimi-k4', 'opencode-go/qwen-5']);
   });
 });

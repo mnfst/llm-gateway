@@ -1,7 +1,7 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, Repository } from 'typeorm';
-import { CustomProvider } from '../entities/custom-provider.entity';
+import { CustomProvider, type CustomProviderModel } from '../entities/custom-provider.entity';
 import { CustomProviderService } from '../routing/custom-provider/custom-provider.service';
 import { ModelCatalogService } from './model-catalog.service';
 import type { ModelCatalog } from './model-catalog.types';
@@ -35,7 +35,7 @@ export class CatalogCustomProviderSyncService implements OnModuleInit {
       const id = cp.catalog_provider_id!;
       if (!catalog.providers.has(id.toLowerCase())) continue;
       const models = catalogCustomModels(this.catalog.modelsFor(id, 'api_key'));
-      if (models.length === 0 || JSON.stringify(models) === JSON.stringify(cp.models)) continue;
+      if (models.length === 0 || follows(cp.models, models)) continue;
       try {
         await this.customProviders.update(cp.id, cp.tenant_id, { models });
         updated++;
@@ -46,4 +46,16 @@ export class CatalogCustomProviderSyncService implements OnModuleInit {
     if (updated > 0) this.logger.log(`Model catalog: updated ${updated} connected providers`);
     return updated;
   }
+}
+
+/**
+ * True when the stored rows already say what the catalog says. They can say
+ * more: saving a row fills in what the catalog leaves out.
+ */
+function follows(stored: CustomProviderModel[], wanted: CustomProviderModel[]): boolean {
+  if (stored.length !== wanted.length) return false;
+  return wanted.every((model, i) => {
+    const row = new Map<string, unknown>(Object.entries(stored[i]!));
+    return Object.entries(model).every(([field, value]) => row.get(field) === value);
+  });
 }

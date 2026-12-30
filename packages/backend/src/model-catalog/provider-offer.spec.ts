@@ -59,7 +59,7 @@ describe('gatewayConnects', () => {
 });
 
 describe('offeredProviders', () => {
-  const hasModels = (id: string) => id === 'openai';
+  const hasModels = (id: string) => id !== 'no-models';
 
   it('offers only what the catalog lists, ordered, and how each connection connects', () => {
     const out = offeredProviders(
@@ -80,9 +80,19 @@ describe('offeredProviders', () => {
           [conn(), conn({ authType: 'subscription', closed: true, note: 'Closed' })],
           10,
         ),
+        prov('no-models', [
+          conn({
+            builtin: false,
+            baseUrl: 'https://api.empty.ai/v1',
+            apiSurfaces: ['openai-chat'],
+          }),
+        ]),
         prov('nobaseurl', [conn({ builtin: false })]),
         prov('gemini-api-only', [
           conn({ builtin: false, baseUrl: 'https://g.example/v1', apiSurfaces: ['gemini'] }),
+        ]),
+        prov('plan-only', [
+          conn({ authType: 'subscription', builtin: false, baseUrl: 'https://p.example/v1' }),
         ]),
         prov('ghost', [conn()]),
       ],
@@ -106,12 +116,20 @@ describe('offeredProviders', () => {
     expect(out[1]!.connections[0]).toMatchObject({
       connect: 'compatible',
       apiSurface: 'anthropic-messages',
-      modelsFromCatalog: false,
+      modelsFromCatalog: true,
     });
   });
 
   it('never offers what the catalog leaves out, even with gateway code', () => {
     expect(offeredProviders([], hasModels)).toEqual([]);
+  });
+
+  it('leaves the list of a regional connection to its provider', () => {
+    const out = offeredProviders([prov('bedrock', [conn()]), prov('openai', [conn()])], () => true);
+    const fromCatalog = (id: string) =>
+      out.find((p) => p.id === id)!.connections[0]!.modelsFromCatalog;
+    expect(fromCatalog('bedrock')).toBe(false);
+    expect(fromCatalog('openai')).toBe(true);
   });
 
   it('breaks order ties by name and never marks local lists as catalog lists', () => {

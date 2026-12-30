@@ -53,6 +53,18 @@ export interface DiscoveredModel {
    * in which case the internal `custom:<uuid>/<model_name>` id is published.
    */
   providerAlias?: string;
+  /** Added from Manifest's model catalog; the connection's own list does not have it. */
+  fromCatalog?: true;
+}
+
+/**
+ * The models the connections list themselves, or the catalog's when they list
+ * none. A model the catalog adds to one connection must not make a name that
+ * was unique ambiguous.
+ */
+export function ownModelsFirst(models: readonly DiscoveredModel[]): readonly DiscoveredModel[] {
+  const own = models.filter((m) => !m.fromCatalog);
+  return own.length > 0 ? own : models;
 }
 
 export interface FetcherConfig {

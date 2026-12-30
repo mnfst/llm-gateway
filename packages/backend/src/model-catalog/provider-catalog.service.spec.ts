@@ -1,4 +1,6 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import type { ModelCatalogService } from './model-catalog.service';
 import type { CatalogModelEntry, CatalogProviderEntry, ModelCatalog } from './model-catalog.types';
 import {
@@ -7,6 +9,7 @@ import {
   ProviderCatalogService,
   toCustomProviderModel,
 } from './provider-catalog.service';
+import { ConnectCatalogProviderDto } from './dto/connect-catalog-provider.dto';
 import { ProviderCatalogController } from './provider-catalog.controller';
 import { CatalogCustomProviderSyncService } from './catalog-custom-provider-sync.service';
 
@@ -64,6 +67,8 @@ function catalogMock(providers: CatalogProviderEntry[] | null, models: CatalogMo
   } as unknown as ModelCatalogService & { onChange: jest.Mock };
 }
 
+const noneSaved = jest.fn().mockResolvedValue([]);
+
 describe('catalog custom models', () => {
   it('maps prices to per-million rows and drops retired models', () => {
     expect(toCustomProviderModel(model({ wireId: 'acme-wire' }))).toEqual({
@@ -77,7 +82,20 @@ describe('catalog custom models', () => {
         model({ inputPricePerToken: null, outputPricePerToken: null, contextWindow: null }),
       ),
     ).toEqual({ model_name: 'acme-1' });
-    expect(catalogCustomModels([model(), model({ id: 'old', status: 'retired' })])).toHaveLength(1);
+    const entries = [
+      model(),
+      model({ id: 'old', status: 'retired' }),
+      model({ id: 'painter', outputModalities: ['text', 'image'] }),
+    ];
+    expect(catalogCustomModels(entries).map((m) => m.model_name)).toEqual(['acme-1']);
+  });
+
+  it('gives per-million prices without floating point noise', () => {
+    const prices = { inputPricePerToken: 0.0000006, outputPricePerToken: 0.00000007 };
+    expect(toCustomProviderModel(model(prices))).toMatchObject({
+      input_price_per_million_tokens: 0.6,
+      output_price_per_million_tokens: 0.07,
+    });
   });
 
   it('bundles the provider list shipped with the release', () => {
@@ -104,8 +122,11 @@ describe('ProviderCatalogService', () => {
 
   it('connects a compatible provider as a linked custom provider', async () => {
     const create = jest.fn().mockResolvedValue({ id: 'cp-1', name: 'Acme AI', alias: 'acme' });
-    const svc = new ProviderCatalogService(catalogMock([ACME], [model()]), { create } as never);
-    await svc.connect('t1', 'u1', 'acme', { apiKey: '  sk-acme-123456  ' });
+    const svc = new ProviderCatalogService(catalogMock([ACME], [model()]), {
+      create,
+      list: noneSaved,
+    } as never);
+    await svc.connect('t1', 'u1', 'acme', 'sk-acme-123456');
     expect(create).toHaveBeenCalledWith(
       't1',
       {
@@ -121,36 +142,61 @@ describe('ProviderCatalogService', () => {
     );
   });
 
+  it('keeps a provider the workspace added by hand, and connects next to it', async () => {
+    const create = jest.fn().mockResolvedValue({});
+    const list = jest.fn().mockResolvedValue([
+      { name: 'acme ai', alias: 'Acme', catalog_provider_id: null },
+      { name: 'Acme AI 2', alias: null, catalog_provider_id: null },
+    ]);
+    const svc = new ProviderCatalogService(catalogMock([ACME], [model()]), {
+      create,
+      list,
+    } as never);
+    await svc.connect('t1', 'u1', 'acme', 'sk-acme-123456');
+    expect(create.mock.calls[0][1]).toMatchObject({ name: 'Acme AI 3' });
+    expect(create.mock.calls[0][1]).not.toHaveProperty('alias');
+  });
+
+  it('refuses to connect the same catalog provider twice', async () => {
+    const create = jest.fn();
+    const list = jest.fn().mockResolvedValue([{ name: 'Mine', catalog_provider_id: 'acme' }]);
+    const svc = new ProviderCatalogService(catalogMock([ACME], [model()]), {
+      create,
+      list,
+    } as never);
+    await expect(svc.connect('t1', 'u1', 'acme', 'sk-acme-123456')).rejects.toThrow(
+      'Acme AI is already connected',
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('uses the Anthropic API kind for an Anthropic-compatible provider', async () => {
     const create = jest.fn().mockResolvedValue({});
     const anthropicLike = {
       ...ACME,
-      connections: [
-        {
-          ...ACME.connections[0]!,
-          authType: 'subscription' as const,
-          apiSurfaces: ['anthropic-messages'],
-        },
-      ],
+      connections: [{ ...ACME.connections[0]!, apiSurfaces: ['anthropic-messages'] }],
     };
-    const svc = new ProviderCatalogService(catalogMock([anthropicLike]), { create } as never);
-    await svc.connect('t1', null, 'acme', { authType: 'subscription', apiKey: 'sk-plan-123456' });
-    expect(create.mock.calls[0][1]).toMatchObject({ api_kind: 'anthropic', models: [] });
+    const svc = new ProviderCatalogService(catalogMock([anthropicLike], [model()]), {
+      create,
+      list: noneSaved,
+    } as never);
+    await svc.connect('t1', null, 'acme', 'sk-ant-123456');
+    expect(create.mock.calls[0][1]).toMatchObject({ api_kind: 'anthropic' });
   });
 
-  it('refuses short keys, unknown providers and built-in providers', async () => {
-    const svc = new ProviderCatalogService(catalogMock([ACME]), { create: jest.fn() } as never);
-    await expect(svc.connect('t1', null, 'acme', { apiKey: 'short' })).rejects.toThrow(
-      BadRequestException,
-    );
-    await expect(svc.connect('t1', null, 'acme', { apiKey: 42 })).rejects.toThrow(
-      BadRequestException,
-    );
-    await expect(svc.connect('t1', null, 'nobody', { apiKey: 'sk-12345678' })).rejects.toThrow(
+  it('refuses unknown providers and built-in providers', async () => {
+    const svc = new ProviderCatalogService(catalogMock([ACME]), {
+      create: jest.fn(),
+      list: noneSaved,
+    } as never);
+    await expect(svc.connect('t1', null, 'nobody', 'sk-12345678')).rejects.toThrow(
       NotFoundException,
     );
-    const offline = new ProviderCatalogService(catalogMock(null), { create: jest.fn() } as never);
-    await expect(offline.connect('t1', null, 'openai', { apiKey: 'sk-12345678' })).rejects.toThrow(
+    const offline = new ProviderCatalogService(catalogMock(null), {
+      create: jest.fn(),
+      list: noneSaved,
+    } as never);
+    await expect(offline.connect('t1', null, 'openai', 'sk-12345678')).rejects.toThrow(
       'connects through its own setup',
     );
   });
@@ -170,11 +216,27 @@ describe('ProviderCatalogController', () => {
       alias: 'acme',
       provider: 'custom:cp-1',
     });
-    await c.connect({ tenantId: 't1', userId: null }, 'acme', undefined as never);
-    expect(providers.connect.mock.calls[1][3]).toEqual({});
-    await expect(c.connect({ tenantId: null, userId: 'u1' }, 'acme', {})).rejects.toThrow(
-      'Create a harness',
-    );
+    expect(providers.connect).toHaveBeenCalledWith('t1', 'u1', 'acme', 'k');
+    await expect(
+      c.connect({ tenantId: null, userId: 'u1' }, 'acme', { apiKey: 'k' }),
+    ).rejects.toThrow('Create a key before connecting providers');
+  });
+});
+
+describe('ConnectCatalogProviderDto', () => {
+  const check = async (body: object) => {
+    const dto = plainToInstance(ConnectCatalogProviderDto, body);
+    return { key: dto.apiKey, ok: (await validate(dto)).length === 0 };
+  };
+
+  it('trims the key and refuses one that is missing, short or not text', async () => {
+    expect(await check({ apiKey: '  sk-acme-123456  ' })).toEqual({
+      key: 'sk-acme-123456',
+      ok: true,
+    });
+    for (const apiKey of [undefined, '  short  ', 42, 'x'.repeat(4097)]) {
+      expect((await check({ apiKey })).ok).toBe(false);
+    }
   });
 });
 
@@ -182,7 +244,8 @@ describe('CatalogCustomProviderSyncService', () => {
   const catalogDoc = { providers: new Map([['acme', ACME]]) } as unknown as ModelCatalog;
 
   it('rewrites linked providers whose catalog list changed, and nothing else', async () => {
-    const update = jest.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('gone'));
+    const update = jest.fn().mockResolvedValue({});
+    update.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('gone'));
     const linked = [
       { id: 'cp-1', tenant_id: 't1', name: 'Acme AI', catalog_provider_id: 'acme', models: [] },
       { id: 'cp-2', tenant_id: 't2', name: 'Acme AI', catalog_provider_id: 'acme', models: [] },
@@ -191,7 +254,14 @@ describe('CatalogCustomProviderSyncService', () => {
         tenant_id: 't3',
         name: 'Acme AI',
         catalog_provider_id: 'acme',
-        models: catalogCustomModels([model()]),
+        models: catalogCustomModels([model()]).map((m) => ({ ...m, price_estimated: true })),
+      },
+      {
+        id: 'cp-5',
+        tenant_id: 't5',
+        name: 'Acme AI',
+        catalog_provider_id: 'acme',
+        models: [{ ...catalogCustomModels([model()])[0]!, context_window: 1 }],
       },
       { id: 'cp-4', tenant_id: 't4', name: 'Old', catalog_provider_id: 'removed', models: [] },
     ];
@@ -208,8 +278,8 @@ describe('CatalogCustomProviderSyncService', () => {
     jest.spyOn(logger, 'log').mockImplementation();
     sync.onModuleInit();
     expect(catalog.onChange).toHaveBeenCalled();
-    expect(await sync.sync(catalogDoc)).toBe(1);
-    expect(update).toHaveBeenCalledTimes(2);
+    expect(await sync.sync(catalogDoc)).toBe(2);
+    expect(update.mock.calls.map(([id]) => id)).toEqual(['cp-1', 'cp-2', 'cp-5']);
     expect(update.mock.calls[0]).toEqual([
       'cp-1',
       't1',

@@ -1,4 +1,8 @@
-import { ModelCatalogService, MODEL_CATALOG_DEFAULT_URL } from './model-catalog.service';
+import {
+  ModelCatalogService,
+  MODEL_CATALOG_DEFAULT_URL,
+  MODEL_CATALOG_MAX_BYTES,
+} from './model-catalog.service';
 import { catalogTestSigner } from './model-catalog.testing';
 import { isSelfHosted } from '../common/utils/detect-self-hosted';
 import { buildTelemetryConfig } from '../telemetry/telemetry.config';
@@ -12,7 +16,7 @@ jest.mock('../telemetry/telemetry.config', () => ({
 const doc = (version: number) => ({
   schema_version: 1,
   version,
-  generated_at: '2026-12-15T00:00:00.000Z',
+  generated_at: new Date(Date.UTC(2026, 11, 15, 0, version)).toISOString(),
   providers: [
     { id: 'openai', name: 'OpenAI', aliases: [], connections: [{ auth_type: 'api_key' }] },
   ],
@@ -44,8 +48,8 @@ describe('ModelCatalogService', () => {
     (buildTelemetryConfig as jest.Mock).mockReturnValue({ enabled: false });
   });
 
-  function service(installs: unknown = null) {
-    const svc = new ModelCatalogService(installs as never);
+  function service(installs: unknown = null, store: unknown = null) {
+    const svc = new ModelCatalogService(installs as never, store as never);
     warn = jest
       .spyOn((svc as unknown as { logger: { warn: () => void } }).logger, 'warn')
       .mockImplementation();
@@ -90,6 +94,94 @@ describe('ModelCatalogService', () => {
     expect(svc.status().version).toBe(5);
   });
 
+  it('orders catalogs by their signed date, so a restarted version count still applies', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respond(200, doc(5)))
+      .mockResolvedValueOnce(respond(200, doc(5), '"later"'))
+      .mockResolvedValueOnce(respond(200, { ...doc(1), generated_at: '2026-12-16T00:00:00.000Z' }));
+    const svc = service();
+    await svc.refresh();
+    expect(await svc.refresh()).toBe(false);
+    expect(await svc.refresh()).toBe(true);
+    expect(fetchMock.mock.calls[2][1].headers['if-none-match']).toBe('"later"');
+    expect(svc.version()).toBe(1);
+  });
+
+  it('finds the models of a provider under any of its names', async () => {
+    fetchMock.mockResolvedValueOnce(
+      respond(200, {
+        ...doc(1),
+        providers: [
+          { id: 'gemini', name: 'Gemini', aliases: [], connections: [{ auth_type: 'api_key' }] },
+        ],
+        models: [{ ...doc(1).models[0], provider: 'gemini', id: 'gemini-a' }],
+      }),
+    );
+    const svc = service();
+    await svc.refresh();
+    expect(svc.modelsFor('google', 'api_key').map((m) => m.id)).toEqual(['gemini-a']);
+  });
+
+  describe('the copy kept between restarts', () => {
+    const saved = (body: string, signature = signer.sign(body)) => ({
+      body,
+      signature,
+      etag: '"saved"',
+    });
+
+    it('starts from it when the catalog host is down', async () => {
+      fetchMock.mockRejectedValue(new Error('down'));
+      const store = { load: jest.fn().mockResolvedValue(saved(JSON.stringify(doc(4)))) };
+      const svc = service(null, store);
+      await svc.onModuleInit();
+      expect(store.load).toHaveBeenCalledWith(MODEL_CATALOG_DEFAULT_URL, MODEL_CATALOG_MAX_BYTES);
+      expect(svc.status()).toMatchObject({ loaded: true, version: 4 });
+      const seen: number[] = [];
+      svc.onChange((c) => void seen.push(c.version));
+      await svc.refresh();
+      expect(seen).toEqual([4]);
+      expect(fetchMock.mock.calls[0][1].headers['if-none-match']).toBe('"saved"');
+    });
+
+    it('ignores one that was tampered with or cannot be read', async () => {
+      fetchMock.mockResolvedValue(respond(304));
+      const body = JSON.stringify(doc(4));
+      const load = jest
+        .fn()
+        .mockResolvedValueOnce(saved(JSON.stringify(doc(9)), signer.sign(body)))
+        .mockRejectedValueOnce(new Error('no table'))
+        .mockResolvedValueOnce(null);
+      for (let i = 0; i < 3; i++) {
+        const svc = service(null, { load });
+        await svc.onModuleInit();
+        expect(svc.status().loaded).toBe(false);
+        if (i < 2) expect(warn.mock.calls[0][0]).toContain('Could not read the saved');
+      }
+    });
+
+    it('saves each new copy, and keeps running when that fails', async () => {
+      const store = {
+        load: jest.fn().mockResolvedValue(null),
+        save: jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('full')),
+      };
+      const svc = service(null, store);
+      fetchMock
+        .mockResolvedValueOnce(respond(200, doc(1), '"1"'))
+        .mockResolvedValueOnce(respond(304))
+        .mockResolvedValueOnce(respond(200, doc(2)));
+      await svc.refresh();
+      await svc.refresh();
+      expect(store.save).toHaveBeenCalledTimes(1);
+      expect(store.save).toHaveBeenCalledWith(MODEL_CATALOG_DEFAULT_URL, {
+        ...saved(JSON.stringify(doc(1))),
+        etag: '"1"',
+      });
+      expect(await svc.refresh()).toBe(true);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Could not save'));
+      expect(svc.version()).toBe(2);
+    });
+  });
+
   it('keeps working on built-in lists when the host fails, warning once per outage', async () => {
     fetchMock
       .mockResolvedValueOnce(respond(500))
@@ -119,8 +211,10 @@ describe('ModelCatalogService', () => {
 
   it('does nothing when disabled and honours a custom URL', async () => {
     process.env.MODEL_CATALOG_DISABLED = 'true';
-    const svc = service();
-    svc.onModuleInit();
+    const store = { load: jest.fn() };
+    const svc = service(null, store);
+    await svc.onModuleInit();
+    expect(store.load).not.toHaveBeenCalled();
     expect(await svc.refresh()).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(svc.status().enabled).toBe(false);

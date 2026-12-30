@@ -460,6 +460,8 @@ export interface CustomProviderData {
   api_kind: CustomProviderApiKind;
   has_api_key: boolean;
   models: CustomProviderModel[];
+  /** Set when it was connected from Manifest's catalog, which keeps its models current. */
+  catalog_provider_id?: string | null;
   created_at: string;
 }
 

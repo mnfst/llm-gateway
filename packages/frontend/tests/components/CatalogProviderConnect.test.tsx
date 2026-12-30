@@ -37,16 +37,11 @@ describe('CatalogProviderConnect', () => {
     });
     const onConnected = vi.fn();
     render(() => (
-      <CatalogProviderConnect
-        provider={ACME}
-        authType="api_key"
-        onConnected={onConnected}
-        onClose={vi.fn()}
-      />
+      <CatalogProviderConnect provider={ACME} onConnected={onConnected} onClose={vi.fn()} />
     ));
     expect(screen.getByText('Connect Acme AI')).toBeTruthy();
     expect(screen.getByText('Pay per token with your own key')).toBeTruthy();
-    expect(screen.getByText('Get a key from Acme AI').getAttribute('href')).toBe(
+    expect(screen.getByText('Get Acme AI API key').getAttribute('href')).toBe(
       'https://acme.ai/keys',
     );
     const submit = screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement;
@@ -55,40 +50,47 @@ describe('CatalogProviderConnect', () => {
     expect(submit.disabled).toBe(false);
     fireEvent.submit(submit.closest('form')!);
     await waitFor(() => expect(onConnected).toHaveBeenCalled());
-    expect(connectCatalogProvider).toHaveBeenCalledWith('acme', 'api_key', 'ak-12345678');
+    expect(connectCatalogProvider).toHaveBeenCalledWith('acme', 'ak-12345678');
     expect(toastSuccess).toHaveBeenCalledWith('Acme AI connected');
   });
 
-  it('asks for a plan token for subscriptions and shows the server error', async () => {
+  it('shows the description from the catalog and the server error', async () => {
     vi.mocked(connectCatalogProvider).mockRejectedValueOnce(new Error('Invalid token'));
     render(() => (
       <CatalogProviderConnect
-        provider={{ ...ACME, subtitle: 'GLM Coding Plan', catalogKeyUrl: undefined }}
-        authType="subscription"
+        provider={{ ...ACME, subtitle: 'Open models at cost', catalogKeyUrl: undefined }}
         onConnected={vi.fn()}
         onClose={vi.fn()}
       />
     ));
-    expect(screen.getByText('GLM Coding Plan')).toBeTruthy();
-    expect(screen.queryByText(/Get a token/)).toBeNull();
-    fireEvent.input(screen.getByLabelText('Plan token'), { target: { value: 'ak-plan-123456' } });
+    expect(screen.getByText('Open models at cost')).toBeTruthy();
+    expect(screen.queryByText(/Get a key/)).toBeNull();
+    fireEvent.input(screen.getByLabelText('API key'), { target: { value: 'ak-plan-123456' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Invalid token'));
+  });
+
+  it('closes on Escape and on a click outside, not on one inside', () => {
+    const onClose = vi.fn();
+    render(() => (
+      <CatalogProviderConnect provider={ACME} onConnected={vi.fn()} onClose={onClose} />
+    ));
+    const dialog = screen.getByRole('dialog', { name: 'Connect Acme AI' });
+    fireEvent.click(dialog);
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(dialog.parentElement!);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it('falls back to a generic error, and cancels', async () => {
     vi.mocked(connectCatalogProvider).mockRejectedValueOnce('boom');
     const onClose = vi.fn();
     render(() => (
-      <CatalogProviderConnect
-        provider={ACME}
-        authType="subscription"
-        onConnected={vi.fn()}
-        onClose={onClose}
-      />
+      <CatalogProviderConnect provider={ACME} onConnected={vi.fn()} onClose={onClose} />
     ));
-    expect(screen.getByText('Use your plan with Manifest')).toBeTruthy();
-    fireEvent.input(screen.getByLabelText('Plan token'), { target: { value: 'ak-plan-123456' } });
+    fireEvent.input(screen.getByLabelText('API key'), { target: { value: 'ak-plan-123456' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe('Could not connect the provider'),

@@ -14,7 +14,6 @@ import {
   onCleanup,
   untrack,
   type Component,
-  type JSX,
 } from 'solid-js';
 import ProviderSelectModal from '../components/ProviderSelectModal.jsx';
 import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
@@ -32,9 +31,15 @@ import {
   type OnboardingMessageSummary,
 } from './welcome-helpers.js';
 import { createRoutingActions } from './RoutingActions.js';
-import { providerIcon } from '../components/ProviderIcon.jsx';
 import type { ProviderDef } from '../services/providers.js';
-import { loadProviderCatalog, offeredProviderDefs } from '../services/provider-catalog-store.js';
+import {
+  loadProviderCatalog,
+  offeredProviderDefs,
+  providerCatalog,
+  providerCatalogFailed,
+  savedCatalogProvider,
+} from '../services/provider-catalog-store.js';
+import ProviderMark from '../components/ProviderMark.jsx';
 import CatalogProviderConnect from '../components/CatalogProviderConnect.jsx';
 import { createSafeResource } from '../services/safe-resource.js';
 import { authClient } from '../services/auth-client.js';
@@ -58,7 +63,6 @@ import {
 } from '../services/api.js';
 import type { RequestParamDefaults } from 'manifest-shared';
 import { getMessages } from '../services/api/messages.js';
-import { customProviderColor } from '../services/formatters.js';
 import { markAgentCreated } from '../services/recent-agents.js';
 import { useRightSidebar } from '../services/right-sidebar.jsx';
 import { hasOnboardingBeenDone, markOnboardingDone } from '../services/onboarding.js';
@@ -88,40 +92,6 @@ const STEP_META: Record<StepId, { label: string }> = {
   playground: { label: 'Test models' },
   route: { label: 'Configure routing' },
   activate: { label: 'Connect a platform & go live' },
-};
-
-/** Replicates ProviderMark from ProviderConnectionsPage (icon or colored initial). */
-const ProviderMark: Component<{ providerId: string; name: string; size?: number }> = (props) => {
-  const s = () => props.size ?? 20;
-  return (
-    <Show
-      when={providerIcon(props.providerId, s())}
-      fallback={
-        <span
-          style={
-            {
-              display: 'inline-flex',
-              'align-items': 'center',
-              'justify-content': 'center',
-              width: `${s()}px`,
-              height: `${s()}px`,
-              'border-radius': '4px',
-              'font-size': s() > 20 ? '12px' : '11px',
-              'font-weight': '600',
-              color: 'white',
-              background: customProviderColor(props.name || props.providerId),
-            } as JSX.CSSProperties
-          }
-        >
-          {(props.name || props.providerId).charAt(0).toUpperCase()}
-        </span>
-      }
-    >
-      <span style={`display:flex;align-items:center;width:${s()}px;height:${s()}px`}>
-        {providerIcon(props.providerId, s())}
-      </span>
-    </Show>
-  );
 };
 
 const Welcome: Component = () => {
@@ -262,6 +232,7 @@ const Welcome: Component = () => {
 
   // Manifest's catalog decides which providers are offered (provider-catalog-store).
   void loadProviderCatalog();
+  const providerListLoading = () => !providerCatalog() && !providerCatalogFailed();
   const [compatibleTarget, setCompatibleTarget] = createSignal<ProviderDef | null>(null);
   const allTabProviders = () => {
     if (tab() === 'subscription')
@@ -277,7 +248,15 @@ const Welcome: Component = () => {
     return [...popular, ...all.filter((p) => !POPULAR.includes(p.id))];
   };
 
+  const openTabProvider = (p: ProviderDef) => {
+    if (!p.catalogCompatible) return setConnectTarget(p.id);
+    const connected = savedCatalogProvider(p.id, customProviders() ?? []);
+    if (connected) setConnectTarget(`custom:${connected.id}`);
+    else setCompatibleTarget(p);
+  };
+
   const isConnected = (id: string, authType: 'subscription' | 'api_key' | 'local') =>
+    (authType === 'api_key' && !!savedCatalogProvider(id, customProviders() ?? [])) ||
     (authType === 'local' &&
       isLocalServerConnected(id, customProviders() ?? [], providers() ?? [])) ||
     (providers() ?? []).some(
@@ -956,7 +935,7 @@ const Welcome: Component = () => {
               </div>
 
               <Show
-                when={!providers.loading && providerAgent()}
+                when={!providers.loading && providerAgent() && !providerListLoading()}
                 fallback={
                   <div class="welcome__pending">
                     <span class="welcome__spinner" />
@@ -977,12 +956,15 @@ const Welcome: Component = () => {
                         <button
                           type="button"
                           class="provider-toggle"
-                          onClick={() =>
-                            p.catalogCompatible ? setCompatibleTarget(p) : setConnectTarget(p.id)
-                          }
+                          onClick={() => openTabProvider(p)}
                         >
                           <span class="provider-toggle__icon">
-                            <ProviderMark providerId={p.id} name={p.name} size={22} />
+                            <ProviderMark
+                              providerId={p.id}
+                              name={p.name}
+                              logo={p.catalogLogo}
+                              size={22}
+                            />
                           </span>
                           <span class="provider-toggle__info">
                             <span class="provider-toggle__name">{p.name}</span>
@@ -998,6 +980,12 @@ const Welcome: Component = () => {
                     }}
                   </For>
                 </div>
+              </Show>
+              <Show when={providerCatalogFailed()}>
+                <ErrorState
+                  title="We could not load the list of supported providers"
+                  onRetry={() => void loadProviderCatalog(true)}
+                />
               </Show>
               <Show when={providersError()}>
                 <ErrorState
@@ -1497,30 +1485,14 @@ const Welcome: Component = () => {
 
       <Show when={step() === 'providers' && compatibleTarget()}>
         {(provider) => (
-          <div
-            class="modal-overlay"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setCompatibleTarget(null);
+          <CatalogProviderConnect
+            provider={provider()}
+            onConnected={() => {
+              setCompatibleTarget(null);
+              void handleProvidersUpdate();
             }}
-          >
-            <div
-              class="modal-card routing-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Connect ${provider().name}`}
-              style="max-width: 520px;"
-            >
-              <CatalogProviderConnect
-                provider={provider()}
-                authType={tab() === 'subscription' ? 'subscription' : 'api_key'}
-                onConnected={() => {
-                  setCompatibleTarget(null);
-                  void handleProvidersUpdate();
-                }}
-                onClose={() => setCompatibleTarget(null)}
-              />
-            </div>
-          </div>
+            onClose={() => setCompatibleTarget(null)}
+          />
         )}
       </Show>
 

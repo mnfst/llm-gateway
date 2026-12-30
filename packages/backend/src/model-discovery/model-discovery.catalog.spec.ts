@@ -100,6 +100,32 @@ describe('ModelDiscoveryService — Manifest model catalog', () => {
     ]);
   });
 
+  it('prefers the model a connection lists itself over one the catalog added to another', async () => {
+    const service = build({
+      modelsFor: (_provider: string, auth: string) =>
+        auth === 'api_key' ? [entry('gpt-6-sol', { authType: 'api_key' }), entry('gpt-new')] : [],
+    });
+    const apiKey = { ...connection, id: 'tp-2', auth_type: 'api_key', cached_models: [] };
+    (
+      service as unknown as { providerRepo: { find: jest.Mock } }
+    ).providerRepo.find.mockResolvedValue([connection, apiKey]);
+    expect(await service.getModelForAgent('tenant-1', 'gpt-6-sol')).toMatchObject({
+      authType: 'subscription',
+    });
+    expect(await service.getModelForAgent('tenant-1', 'gpt-new')).toMatchObject({
+      authType: 'api_key',
+      fromCatalog: true,
+    });
+  });
+
+  it('says whether the catalog still serves a model, except one the gateway blocks', () => {
+    const modelsFor = () => [entry('gpt-6-sol', { status: 'deprecated' }), entry('gpt-5.2')];
+    const service = build({ modelsFor });
+    expect(service.catalogStillServes('openai', 'subscription', 'gpt-6-sol')).toBe(true);
+    expect(service.catalogStillServes('openai', 'subscription', 'gpt-5.2')).toBe(false);
+    expect(build(null).catalogStillServes('openai', 'api_key', 'gpt-6-sol')).toBe(false);
+  });
+
   it('lists exactly the stored models when no catalog is loaded', async () => {
     const models = await build(null).getModelsForAgent('tenant-1');
     expect(models.map((m) => m.id)).toEqual(['gpt-6-sol']);

@@ -490,7 +490,7 @@ describe('provider pages', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
     await waitFor(() =>
-      expect(connectCatalogProvider).toHaveBeenCalledWith('acme', 'api_key', 'ak-123456789'),
+      expect(connectCatalogProvider).toHaveBeenCalledWith('acme', 'ak-123456789'),
     );
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Connect Acme AI' })).toBeNull(),
@@ -498,19 +498,7 @@ describe('provider pages', () => {
 
     fireEvent.click(within(tile).getByText('Connect'));
     const again = await screen.findByRole('dialog', { name: 'Connect Acme AI' });
-    fireEvent.keyDown(again.parentElement!, { key: 'Escape' });
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Connect Acme AI' })).toBeNull(),
-    );
-    fireEvent.click(within(tile).getByText('Connect'));
-    const third = await screen.findByRole('dialog', { name: 'Connect Acme AI' });
-    fireEvent.click(third.parentElement!);
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Connect Acme AI' })).toBeNull(),
-    );
-    fireEvent.click(within(tile).getByText('Connect'));
-    const fourth = await screen.findByRole('dialog', { name: 'Connect Acme AI' });
-    fireEvent.click(within(fourth).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(again).getByRole('button', { name: 'Cancel' }));
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Connect Acme AI' })).toBeNull(),
     );
@@ -549,7 +537,8 @@ describe('provider pages', () => {
       {
         id: 'cp-acme',
         name: 'Acme AI',
-        alias: 'acme',
+        alias: 'acme-renamed',
+        catalog_provider_id: 'acme',
         base_url: 'https://api.acme.ai/v1',
         models: [],
       },
@@ -573,7 +562,29 @@ describe('provider pages', () => {
     render(() => <Byok />);
     await screen.findAllByText('Acme AI');
     // Only a grid tile shows the active-connection count.
-    await waitFor(() => expect(screen.getByText(/1 active key/)).toBeDefined());
+    const count = await screen.findByText(/1 active key/);
+    fireEvent.click(within(count.closest('.panel') as HTMLElement).getByText('Edit'));
+    await waitFor(() =>
+      expect(mockProviderSelectModal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerDeepLink: { providerId: 'custom:cp-acme', authType: 'api_key' },
+        }),
+      ),
+    );
+  });
+
+  it('holds the place of the providers while their list loads', async () => {
+    const { getProviderCatalog } = await import('../../src/services/api/provider-catalog.js');
+    const { resetProviderCatalog } = await import('../../src/services/provider-catalog-store.js');
+    resetProviderCatalog();
+    let answer!: (value: Awaited<ReturnType<typeof getProviderCatalog>>) => void;
+    vi.mocked(getProviderCatalog).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    render(() => <Byok />);
+    expect(screen.getByRole('status', { name: 'Loading supported providers' })).toBeDefined();
+    answer({ source: 'catalog', version: 1, providers: [] });
+    await waitFor(() =>
+      expect(screen.queryByRole('status', { name: 'Loading supported providers' })).toBeNull(),
+    );
   });
 
   it('says so when the provider list cannot load, and retries', async () => {

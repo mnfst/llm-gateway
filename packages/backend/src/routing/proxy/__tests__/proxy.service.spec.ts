@@ -1456,6 +1456,42 @@ describe('ProxyService — orchestration', () => {
       expect(result.meta.request_params).toBeNull();
     });
 
+    describe('with models the catalog adds to the connections', () => {
+      const added = (id: string, authType: 'api_key' | 'subscription', provider = 'openai') =>
+        discoveredModel({ id, provider, authType, fromCatalog: true });
+      const routedTo = async (model: string, models: DiscoveredModel[]) => {
+        modelDiscovery.getModelsForAgent.mockResolvedValue(models);
+        const result = await svc.proxyRequest(
+          baseOpts({ body: { model, messages: [{ role: 'user', content: 'hi' }] } }),
+        );
+        return [result.meta.provider, result.meta.auth_type, result.meta.model];
+      };
+
+      it('keeps a bare name on the connection that lists it', async () => {
+        const own = discoveredModel({ id: 'gpt-4o', provider: 'openai', authType: 'api_key' });
+        expect(await routedTo('gpt-4o', [own, added('gpt-4o', 'subscription')])).toEqual([
+          'openai',
+          'api_key',
+          'gpt-4o',
+        ]);
+      });
+
+      it('routes a published id that only the catalog lists', async () => {
+        expect(
+          await routedTo('openai/gpt-new-subscription', [added('gpt-new', 'subscription')]),
+        ).toEqual(['openai', 'subscription', 'gpt-new']);
+      });
+
+      it('routes a bare name that only the catalog lists, to the plan first', async () => {
+        expect(
+          await routedTo('gpt-new', [
+            added('gpt-new', 'api_key'),
+            added('gpt-new', 'subscription'),
+          ]),
+        ).toEqual(['openai', 'subscription', 'gpt-new']);
+      });
+    });
+
     it('routes subscription IDs by removing only the SDK suffix', async () => {
       modelDiscovery.getModelsForAgent.mockResolvedValue([
         discoveredModel({ id: 'gpt-5.5', provider: 'openai', authType: 'subscription' }),
