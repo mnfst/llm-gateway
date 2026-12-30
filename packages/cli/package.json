@@ -43,7 +43,7 @@
     "prepublishOnly": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest",
-    "gen": "node scripts/generate-provider-catalog.cjs && node scripts/generate-skill-content.cjs",
+    "gen": "node scripts/generate-provider-catalog.cjs && node scripts/generate-guardrail-catalog.cjs && node scripts/generate-skill-content.cjs",
     "set-version": "node scripts/set-version.cjs"
   },
   "devDependencies": {

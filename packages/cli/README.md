@@ -54,6 +54,8 @@ The CLI uses that server for later commands. You can select another server with 
 | Read or set model params       | `mnfst routing params get my-app`                       |
 | Read recent requests           | `mnfst requests get --agent my-app --range 7d`          |
 | Read the requests of one tag | `mnfst requests get --tag project=website --range 7d` |
+| Read the workflow of a key     | `mnfst workflow show my-app`                            |
+| List connectable guardrails    | `mnfst guardrail catalog`                               |
 | See all commands and options   | `mnfst --help`                                          |
 
 ## Tags
@@ -101,11 +103,43 @@ mnfst layout reset overview                       # back to the default layout
 
 The pages are `overview` (the global Overview) and `key_overview` (the Overview of a key: one layout for every key). A hidden block keeps its place and its width, and every block has a narrowest width: a refused resize says which.
 
+## Workflows, guardrails and decision models
+
+A key can have a workflow: steps that run before and after its model call. A step calls a guardrail (it checks a text, then masks, removes or blocks) or a decision model (it answers a typed question, and the workflow branches on the answer). Guardrails and decision models are services of the market that the account connects once, then uses in the workflow of any key.
+
+```bash
+mnfst guardrail catalog                           # every service, the settings it needs, whether it takes an API key
+mnfst guardrail connect presidio --name PII --setting baseUrl=http://localhost:5002
+mnfst guardrail connect lakera_guard --name Lakera --credential-env LAKERA_API_KEY
+mnfst guardrail list                              # connections, their kind, and the keys whose workflow uses each
+mnfst guardrail test PII --text "Call me at 555 0100"   # one real call to the service
+mnfst guardrail update PII --setting scoreThreshold=0.7 # the other settings are kept; --setting key= removes one
+mnfst guardrail remove PII --yes                  # refused while a saved workflow uses it
+
+mnfst workflow show my-app > workflow.json        # definition, enabled, issues to fix before it can be switched on
+mnfst workflow set my-app --file workflow.json    # a definition, or what show printed; "-" reads stdin
+mnfst workflow test my-app --message "My email is ada@example.com" --metadata private=true
+mnfst workflow enable my-app                      # the requests of the key now go through it; disable switches it off
+mnfst workflow runs my-app --limit 10             # the path past requests took, step by step
+mnfst workflow runs --request <request-id>        # the run of one request
+
+mnfst review list --status pending                # the answers a step held for a person, and how many are waiting
+mnfst review show <review-id>                     # one review with the text of the held answer
+mnfst review approve <review-id>                  # releases the answer to the caller
+mnfst review reject <review-id> --yes             # keeps it back: the answer is deleted for good
+```
+
+The API key of a service is never a command-line argument: pass `--credential-stdin` or `--credential-env <name>`, or type it at the prompt of an interactive terminal. It is stored encrypted and never printed back; a connection only says `has_api_key`. `--kind guardrail` or `--kind decision` narrows `guardrail list` and `guardrail catalog`.
+
+`workflow set` reads the workflow just before it saves and sends its `updated_at`, so a workflow someone else saved in between is not overwritten: the save is refused. A definition with issues can be saved but not switched on, and a workflow that is switched on applies to every request of the key. `workflow test` and `guardrail test` call the connected services for real, which may incur their charges; `workflow test` does not call the model. `workflow test` exits 1 when the workflow is broken, `guardrail test` when the check could not run; a blocked or flagged text is a result and exits 0. A run holds counts and verdicts, never the text of a message.
+
+When a step placed after the model cannot tell, it holds the answer for a person: the caller gets the step's message, with the id of the review in the `X-Manifest-Workflow-Review` header, and the answer waits, encrypted. `review list` prints the reviews (`--status`, `--agent <name>` and `--limit` narrow it) and `pending`, the number that wait; it never prints an answer. `review show` prints one review with the `text` of its answer. `review approve` releases it: the caller then reads it at `GET /v1/reviews/<review-id>` with the same agent key. `review reject` keeps it back and needs `--yes`, because the answer is deleted at once. An answer nobody decided on within 7 days is deleted too (`expired`), and a review is kept 30 days. A second decision on the same review is refused (409).
+
 ## Provider connection names
 
 When a provider has several connections, `--connection <name>` picks one on `mnfst provider connect`, `disconnect` and `refresh`, on `mnfst agent provider enable` and `disable`, and on `mnfst agent configure`. The former flags `--label` and `--key-label` still work and print one line on stderr, such as `--label is now --connection.`
 
-Most commands write JSON to stdout for scripts and coding agents. `mnfst agent env` and `mnfst skill show` write text. `mnfst routing test` sends a real provider request, which may incur provider charges. Destructive commands require `--yes`.
+Most commands write JSON to stdout for scripts and coding agents. `mnfst agent env` and `mnfst skill show` write text. `mnfst routing test` sends a real provider request, which may incur provider charges; `mnfst workflow test` and `mnfst guardrail test` call the connected guardrails and decision models for real. Destructive commands require `--yes`.
 
 ## Credentials
 
