@@ -4,7 +4,8 @@ import { TierAssignment } from '../../../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../../../entities/specificity-assignment.entity';
 import { Agent } from '../../../entities/agent.entity';
 import { HeaderTier } from '../../../entities/header-tier.entity';
-import type { Repository } from 'typeorm';
+import { AgentEnabledProvider } from '../../../entities/agent-enabled-provider.entity';
+import type { FindOperator, Repository } from 'typeorm';
 import type { RoutingCacheService } from '../routing-cache.service';
 import type { ModelPricingCacheService } from '../../../model-prices/model-pricing-cache.service';
 import { encrypt, getEncryptionSecret } from '../../../common/utils/crypto.util';
@@ -127,9 +128,29 @@ describe('ProviderService — Qwen region resolution', () => {
 describe('ProviderService — Vertex region resolution', () => {
   let svc: ProviderService;
   let providerRepo: ReturnType<typeof makeRepo>;
+  let enabled: string[]; // agent_enabled_providers rows, as agent/connection
 
   beforeEach(() => {
     providerRepo = makeRepo();
+    enabled = [];
+    let row: string;
+    const insert = {
+      insert: () => insert,
+      into: () => insert,
+      values: (v: { agent_id: string; tenant_provider_id: string }) => {
+        row = `${v.agent_id}/${v.tenant_provider_id}`;
+        return insert;
+      },
+      orIgnore: () => insert,
+      execute: async () => void (enabled = [...new Set([...enabled, row])]),
+    };
+    const enabledRepo = {
+      createQueryBuilder: () => insert,
+      delete: async (where: { tenant_provider_id: FindOperator<string> }) => {
+        const ids = where.tenant_provider_id.value as unknown as string[];
+        enabled = enabled.filter((r) => !ids.includes(r.split('/')[1]!));
+      },
+    };
     svc = new ProviderService(
       providerRepo as unknown as Repository<TenantProvider>,
       makeRepo() as unknown as Repository<TierAssignment>,
@@ -141,6 +162,7 @@ describe('ProviderService — Vertex region resolution', () => {
         invalidateAgent: jest.fn(),
         invalidateTenant: jest.fn(),
       } as unknown as RoutingCacheService,
+      enabledRepo as unknown as Repository<AgentEnabledProvider>,
     );
   });
 
@@ -198,7 +220,12 @@ describe('ProviderService — Vertex region resolution', () => {
     );
   });
 
-  it('keeps the region of the same-key row when that key reconnects under a new label', async () => {
+  it.each([
+    { state: 'an active', is_active: true, agents: ['agent-2', 'agent-1'] },
+    { state: 'a disconnected', is_active: false, agents: ['agent-1'] },
+  ])('keeps the region when $state key reconnects under a new label', async (row) => {
+    // A disconnected key must not come back for agents that had it before.
+    enabled = ['agent-2/p-other', 'agent-2/p-same'];
     const originalSecret = process.env.BETTER_AUTH_SECRET;
     process.env.BETTER_AUTH_SECRET = 'a'.repeat(48);
     try {
@@ -209,16 +236,10 @@ describe('ProviderService — Vertex region resolution', () => {
         label: 'Default',
         api_key_encrypted: encrypt('vertex-key', getEncryptionSecret()),
         region: 'my-project/europe-west4',
-        is_active: true,
+        is_active: row.is_active,
         priority: 0,
       } as unknown as TenantProvider;
       providerRepo.find.mockResolvedValue([sameKey]);
-      jest
-        .spyOn(
-          svc as unknown as { afterProviderChange: () => Promise<void> },
-          'afterProviderChange',
-        )
-        .mockResolvedValue(undefined);
 
       const { provider, isNew } = await svc.upsertProvider(
         'agent-1',
@@ -232,7 +253,9 @@ describe('ProviderService — Vertex region resolution', () => {
 
       expect(isNew).toBe(false);
       expect(provider.id).toBe('p-same');
+      expect(provider.is_active).toBe(true);
       expect(provider.region).toBe('my-project/europe-west4');
+      expect(enabled).toEqual(['agent-2/p-other', ...row.agents.map((a) => `${a}/p-same`)]);
     } finally {
       if (originalSecret === undefined) delete process.env.BETTER_AUTH_SECRET;
       else process.env.BETTER_AUTH_SECRET = originalSecret;
