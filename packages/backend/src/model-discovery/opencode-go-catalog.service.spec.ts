@@ -244,7 +244,21 @@ describe('OpencodeGoCatalogService', () => {
       } as Response);
 
       await expect(service.resolveFormat('opencode-go/qwen3.7-max')).resolves.toBe('anthropic');
+      // OpenCode's model list first, then the docs table.
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("trusts the API OpenCode's own model list names over the docs table", async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [{ id: 'qwen3.7-max', recommended_api: 'chat-completions' }] }),
+        text: async () => SAMPLE_MDX,
+      } as Response);
+
+      await expect(service.resolveFormat('opencode-go/qwen3.7-max')).resolves.toBe('openai');
       expect(fetchSpy).toHaveBeenCalledTimes(1);
+      await expect(service.resolveFormat(null)).resolves.toBeNull();
     });
 
     it('returns null for a known model with no published limit', async () => {
