@@ -11,7 +11,7 @@ import {
 describe('connection breadcrumb store', () => {
   it('stores the connection label and optional return link', () => {
     expect(connectionBreadcrumbName()).toBeNull();
-    expect(connectionBreadcrumbBackLink()).toBe('/models');
+    expect(connectionBreadcrumbBackLink()).toBe('/providers');
 
     setConnectionBreadcrumb('OpenAI Default', '/models?connection=c2');
     expect(connectionBreadcrumbName()).toBe('OpenAI Default');

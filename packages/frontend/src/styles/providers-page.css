@@ -1,0 +1,44 @@
+/* ── Providers page ── */
+/* The lines run from edge to edge of the panel: the padding is in the cells. */
+.providers-page__table {
+  padding: 0;
+  overflow-x: auto;
+}
+.providers-page__table > .data-table {
+  width: 100%;
+}
+/* Every cell of a line sits on the same middle, the one with a logo included. */
+.providers-page__table td {
+  vertical-align: middle;
+}
+.providers-page__name {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: var(--gap-sm);
+  font-weight: 500;
+  color: hsl(var(--foreground));
+  text-decoration: none;
+}
+.providers-page__name:hover {
+  text-decoration: underline;
+}
+.providers-page__state::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--gap-xs);
+  border-radius: 50%;
+  background: hsl(var(--success));
+}
+.providers-page__state--problem {
+  color: hsl(var(--destructive));
+}
+.providers-page__state--problem::before {
+  background: hsl(var(--destructive));
+}
+.providers-page__actions {
+  width: 1%;
+  text-align: right;
+}

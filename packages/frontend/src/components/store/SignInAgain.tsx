@@ -2,20 +2,13 @@ import { createSignal, Match, Switch, type Component } from 'solid-js';
 import type { AuthType } from 'manifest-shared';
 import type { Connection } from '../../services/connections.js';
 import { getProvider } from '../../services/provider-utils.js';
+import { signsIn } from '../../services/provider-groups.js';
 import AnthropicOAuthDetailView from '../AnthropicOAuthDetailView.jsx';
 import CopilotDeviceLogin from '../CopilotDeviceLogin.jsx';
 import DeviceCodeDetailView from '../DeviceCodeDetailView.jsx';
 import OAuthDetailView from '../OAuthDetailView.jsx';
 
-/** Whether the connection is made by signing in. Other subscriptions are a key to paste. */
-export function signsIn(connection: Connection): boolean {
-  const provider = getProvider(connection.provider);
-  return (
-    connection.authType === 'subscription' &&
-    !!provider?.subscriptionAuthMode &&
-    provider.subscriptionAuthMode !== 'token'
-  );
-}
+export { signsIn };
 
 export interface SignInAgainProps {
   connection: Connection;

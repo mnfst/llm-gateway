@@ -1135,7 +1135,7 @@ describe('ConnectionDetail (analytics)', () => {
     // Manage button is present even for inactive connections.
     expect(screen.getByText('Manage')).toBeDefined();
     // The back link goes to the list of models.
-    expect(screen.getByText(/← Models/)).toBeDefined();
+    expect(screen.getByText(/← Providers/)).toBeDefined();
   });
 
   it.each([
@@ -1201,7 +1201,7 @@ describe('ConnectionDetail (analytics)', () => {
     expect(apiMocks.removeConnection).toHaveBeenCalledWith(expect.any(String), {
       without_replacement: true,
     });
-    expect(routerState.navigate).toHaveBeenCalledWith('/models');
+    expect(routerState.navigate).toHaveBeenCalledWith('/providers');
   });
 
   it('shows a loading state until the connection detail resolves', async () => {
@@ -1433,7 +1433,7 @@ describe('ConnectionDetail (analytics)', () => {
       expect(screen.queryByRole('dialog', { name: 'Edit custom provider' })).toBeNull(),
     );
     // onDeleted navigates to backLink() (usage-based for api_key auth type).
-    expect(routerState.navigate).toHaveBeenCalledWith('/models');
+    expect(routerState.navigate).toHaveBeenCalledWith('/providers');
   });
 
   it('falls back to empty data when the custom provider lookup rejects', async () => {
@@ -1608,9 +1608,7 @@ describe('ConnectionDetail (analytics)', () => {
 
     fireEvent.click(screen.getByText('Disconnect'));
 
-    expect(routerState.navigate).toHaveBeenCalledWith(
-      '/models?connection=conn-openai&panel=remove:conn-openai',
-    );
+    expect(routerState.navigate).toHaveBeenCalledWith('/providers?panel=remove:conn-openai');
     expect(apiMocks.removeConnection).not.toHaveBeenCalled();
   });
 
@@ -1640,7 +1638,7 @@ describe('ConnectionDetail (analytics)', () => {
     const inFlight = (await waitFor(() => screen.getByText('Deleting...'))) as HTMLButtonElement;
     expect(inFlight.disabled).toBe(true);
     finish({ ok: true, changes: [], undo: null });
-    await waitFor(() => expect(routerState.navigate).toHaveBeenCalledWith('/models'));
+    await waitFor(() => expect(routerState.navigate).toHaveBeenCalledWith('/providers'));
     expect(toastMock.success).toHaveBeenCalledWith('Connection removed');
   });
 
@@ -1880,7 +1878,7 @@ describe('ConnectionDetail (analytics)', () => {
     expect(apiMocks.removeConnection).toHaveBeenCalledWith('conn-inactive-subscription', {
       without_replacement: true,
     });
-    expect(routerState.navigate).toHaveBeenCalledWith('/models');
+    expect(routerState.navigate).toHaveBeenCalledWith('/providers');
   });
 
   it('keeps the connection on screen when its analytics fail, and retries the chart', async () => {

@@ -161,7 +161,6 @@ const ChooseModelsPanel: Component<{ store: StoreData; panel: Panel }> = (props)
       label={fixing() ? issuesLabel(impact.lost().length) : title()}
       title={fixing() ? issuesLabel(impact.lost().length) : title()}
       contentKey={view()?.connectionId}
-      class="side-panel--wide"
       onClose={props.panel.close}
       onBack={fixing() ? fixed : props.panel.canGoBack() ? props.panel.back : undefined}
       backLabel={fixing() ? title() : undefined}

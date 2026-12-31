@@ -19,7 +19,6 @@ const ModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) => {
 
   return (
     <SidePanel
-      class="side-panel--wide"
       open={id() !== null}
       label={item()?.name ?? 'Model'}
       title="Model"

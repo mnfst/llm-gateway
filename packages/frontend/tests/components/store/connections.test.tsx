@@ -252,10 +252,18 @@ describe('ConnectPanel', () => {
 
   it('goes from the list of providers to the form of one, and back', async () => {
     const history = show('/models?panel=add');
+    const ways = await screen.findByRole('list', { name: 'How to connect' });
+    expect(
+      within(ways)
+        .getAllByRole('button')
+        .map((way) => way.querySelector('strong')!.textContent),
+    ).toEqual(['API key', 'Custom provider', 'Local', 'Subscription']);
+    click(/API key/);
+    expect(await screen.findByRole('heading', { name: 'Connect with an API key' })).toBeTruthy();
     fireEvent.input(await screen.findByLabelText('Search a provider'), {
       target: { value: 'openai' },
     });
-    const paid = await screen.findByRole('region', { name: 'Pay per use' });
+    const paid = await screen.findByRole('group', { name: 'Providers' });
     expect(paid.textContent).toContain('1 connected');
     fireEvent.click(within(paid).getByRole('button', { name: /OpenAI/ }));
     expect((await screen.findByTestId('form')).textContent).toContain(
@@ -263,7 +271,7 @@ describe('ConnectPanel', () => {
     );
     expect(screen.getByRole('heading', { name: 'Connect OpenAI' })).toBeTruthy();
     click(/Back/);
-    await waitFor(() => expect(history.get()).toBe('/models?panel=add'));
+    await waitFor(() => expect(history.get()).toBe('/models?panel=add:api_key'));
     fireEvent.input(await screen.findByLabelText('Search a provider'), {
       target: { value: 'zzz' },
     });
@@ -273,9 +281,8 @@ describe('ConnectPanel', () => {
   it('offers a provider only the catalog knows, and connects it like any other', async () => {
     resetProviderCatalog();
     vi.mocked(getProviderCatalog).mockResolvedValueOnce(compatibleCatalog());
-    const history = show('/models?panel=add');
-    const paid = await screen.findByRole('region', { name: 'Pay per use' });
-    expect(screen.queryByRole('region', { name: 'Subscriptions' })).toBeNull();
+    const history = show('/models?panel=add:api_key');
+    const paid = await screen.findByRole('group', { name: 'Providers' });
     fireEvent.click(within(paid).getByRole('button', { name: /Acme AI/ }));
     await waitFor(() => expect(history.get()).toBe('/models?panel=connect:api_key:acme'));
     expect(await screen.findByRole('heading', { name: 'Connect Acme AI' })).toBeTruthy();
@@ -285,24 +292,19 @@ describe('ConnectPanel', () => {
   it('says so while the providers load, and offers to retry when they cannot be read', async () => {
     resetProviderCatalog();
     vi.mocked(getProviderCatalog).mockRejectedValueOnce(new Error('down'));
-    show('/models?panel=add');
+    show('/models?panel=add:api_key');
     expect(await screen.findByText('Loading the providers…')).toBeTruthy();
     expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded');
     expect(screen.queryByText('No provider with this name.')).toBeNull();
     click('Retry');
-    expect(await screen.findByRole('region', { name: 'Pay per use' })).toBeTruthy();
+    expect(await screen.findByRole('group', { name: 'Providers' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('lists first the way to pay it was opened for', async () => {
+  it('opens on the providers of the way a link names, and offers no local server on a cloud install', async () => {
     show('/models?panel=add:local');
-    await screen.findByLabelText('Search a provider');
-    const groups = [...document.querySelectorAll('.provider-choices section')];
-    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
-      'Local',
-      'Subscriptions',
-      'Pay per use',
-    ]);
+    expect(await screen.findByRole('heading', { name: 'Connect a local server' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'How to connect' })).toBeNull();
   });
 
   it('closes on Escape', async () => {
@@ -316,9 +318,27 @@ describe('ConnectPanel', () => {
     await screen.findByTestId('form');
     api.getProviders.mockResolvedValue([{ id: 'new', is_active: true }]);
     fireEvent.click(screen.getByText('connected'));
-    await waitFor(() => expect(history.get()).toBe('/models?panel=models:new'));
+    await waitFor(() => expect(history.get()).toBe('/models?panel=connected:new'));
     expect(onChanged).toHaveBeenCalled();
     expect(api.enableConnectionForAllKeys).toHaveBeenCalledWith('new');
+  });
+
+  it('says every model is on once connected, and links to where they are managed', async () => {
+    setConnections([connection({ id: 'new', modelCount: 7 })]);
+    show('/models?panel=connected:new');
+    expect(await screen.findByRole('heading', { name: 'OpenAI is connected' })).toBeTruthy();
+    expect(screen.getByText(/All its models are on \(7\)\./)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Manage its models' }).getAttribute('href')).toBe(
+      '/models?connection=new',
+    );
+  });
+
+  it('closes on Done, also before the new connection is listed', async () => {
+    const history = show('/models?panel=connected:unlisted');
+    expect(await screen.findByRole('heading', { name: 'Your provider is connected' })).toBeTruthy();
+    expect(screen.getByText(/All its models are on\./)).toBeTruthy();
+    click('Done');
+    await waitFor(() => expect(history.get()).toBe('/models'));
   });
 
   it('gets one model: only that one is asked for, and the others come next', async () => {
@@ -372,7 +392,7 @@ describe('ConnectPanel', () => {
   it('connects a custom provider for an account without a key, then closes', async () => {
     api.getAgents.mockResolvedValue({ agents: [] });
     const history = show('/models?panel=add');
-    fireEvent.click(await screen.findByText('Add a custom provider'));
+    fireEvent.click(await screen.findByRole('button', { name: /Custom provider/ }));
     expect((await screen.findByTestId('form')).textContent).toContain('["Playground",null,true]');
     fireEvent.click(screen.getByText('connected'));
     await waitFor(() => expect(history.get()).toBe('/models'));

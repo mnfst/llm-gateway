@@ -193,13 +193,18 @@ const ConnectionDetail: Component = () => {
   const viewMore = () => <span class="view-more-link">View more</span>;
 
   // The list of models, filtered on this connection.
-  const backLink = () => `/models?connection=${encodeURIComponent(params.connectionId)}`;
 
   // Set breadcrumb for Header
   createEffect(() => {
     const c = conn();
     if (c) {
-      setConnectionBreadcrumb(providerDisplayName(), backLink(), 'Models', c.provider, c.label);
+      setConnectionBreadcrumb(
+        providerDisplayName(),
+        '/providers',
+        'Providers',
+        c.provider,
+        c.label,
+      );
     }
   });
   onCleanup(() => setConnectionBreadcrumb(null));
@@ -640,12 +645,10 @@ const ConnectionDetail: Component = () => {
     if (deletingConnection()) return;
     const c = conn();
     if (!c) return;
-    // A live connection is removed from the Models page, which first settles
+    // A live connection is removed from the Providers page, which first settles
     // the routes that use it.
     if (c.is_active) {
-      navigate(
-        `/models?connection=${encodeURIComponent(c.id)}&panel=remove:${encodeURIComponent(c.id)}`,
-      );
+      navigate(`/providers?panel=remove:${encodeURIComponent(c.id)}`);
       return;
     }
     if (!deleteConfirmMatches()) return;
@@ -654,7 +657,7 @@ const ConnectionDetail: Component = () => {
       await removeConnection(c.id, { without_replacement: true });
       await eraseConnectionHistory(c.id);
       toast.success('Connection removed');
-      navigate('/models');
+      navigate('/providers');
     } catch (e: any) {
       if (!(e instanceof ReportedMutationError)) {
         toast.error(e?.message ?? 'Failed to disconnect');
@@ -737,10 +740,10 @@ const ConnectionDetail: Component = () => {
               {/* Back link */}
               <div style="margin-bottom: 24px;">
                 <A
-                  href={backLink()}
+                  href="/providers"
                   style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); text-decoration: none;"
                 >
-                  ← Models
+                  ← Providers
                 </A>
               </div>
 
@@ -1514,7 +1517,7 @@ const ConnectionDetail: Component = () => {
                         onBack={closeManageModal}
                         onDeleted={() => {
                           closeManageModal();
-                          navigate('/models');
+                          navigate('/providers');
                         }}
                       />
                     </div>

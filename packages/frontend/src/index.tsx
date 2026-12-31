@@ -48,6 +48,7 @@ const ModelPrices = lazyReload(() => import('./pages/ModelPrices.jsx'));
 const Help = lazyReload(() => import('./pages/Help.jsx'));
 const FreeModels = lazyReload(() => import('./pages/FreeModels.jsx'));
 const ConnectProvider = lazyReload(() => import('./pages/ConnectProvider.jsx'));
+const Providers = lazyReload(() => import('./pages/Providers.jsx'));
 const ProvidersRedirect = lazyReload(() => import('./pages/providers/ProvidersRedirect.jsx'));
 const ConnectionDetail = lazyReload(() => import('./pages/providers/ConnectionDetail.jsx'));
 const McpServer = lazyReload(() => import('./pages/integrations/McpServer.jsx'));
@@ -103,8 +104,9 @@ render(
           <Route path="/models/connections/:connectionId" component={ConnectionDetail} />
           <Route path="/models/:maker/:slug" component={ModelPage} />
           <Route path="/playground" component={Playground} />
-          {/* The former provider pages: the Models page holds the connections now. */}
-          <Route path={['/providers', '/providers/*rest']} component={ProvidersRedirect} />
+          <Route path="/providers" component={Providers} />
+          {/* The former provider pages. */}
+          <Route path="/providers/*rest" component={ProvidersRedirect} />
           <Route path="/integrations/mcp" component={McpServer} />
           <Route path="/integrations/cli" component={Cli} />
           <Route path="/keys/:agentName" component={AgentGuard}>

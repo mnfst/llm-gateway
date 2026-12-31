@@ -12,7 +12,7 @@ const PAGES: Record<string, AuthType> = {
 
 const CONNECTIONS = '/providers/connections/';
 
-/** Where a former /providers address lives now: the Models page, or a connection's own page. */
+/** Where a former /providers address lives now: the Providers page, or a connection's own page. */
 export function providersHref(pathname: string, search: string, selfHosted: boolean): string {
   if (pathname.startsWith(CONNECTIONS)) {
     return `/models/connections/${pathname.slice(CONNECTIONS.length)}${search}`;
@@ -21,9 +21,9 @@ export function providersHref(pathname: string, search: string, selfHosted: bool
   // A cloud install lists no local model: that filter would show an empty page.
   const kept = type === 'local' && !selfHosted ? undefined : type;
   if (new URLSearchParams(search).get('add') === 'true') {
-    return kept ? `/models?panel=add:${kept}` : '/models?panel=add';
+    return kept ? `/providers?panel=add:${kept}` : '/providers?panel=add';
   }
-  return kept ? `/models?type=${kept}` : '/models';
+  return '/providers';
 }
 
 const ProvidersRedirect: Component = () => {

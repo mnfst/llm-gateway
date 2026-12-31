@@ -3,8 +3,8 @@ import { createSignal } from 'solid-js';
 const [connName, setConnName] = createSignal<string | null>(null);
 const [connProviderId, setConnProviderId] = createSignal<string | null>(null);
 const [connLabel, setConnLabel] = createSignal<string | null>(null);
-const [connBackLink, setConnBackLink] = createSignal<string>('/models');
-const [connBackLabel, setConnBackLabel] = createSignal<string>('Models');
+const [connBackLink, setConnBackLink] = createSignal<string>('/providers');
+const [connBackLabel, setConnBackLabel] = createSignal<string>('Providers');
 
 export function connectionBreadcrumbName(): string | null {
   return connName();

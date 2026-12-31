@@ -18,6 +18,7 @@ import { connectionTitle, findConnections, type Connection } from '../services/c
 import { createListView } from '../services/list-view.js';
 import { turnOffOffer, turnOnOffer } from '../services/offer-switch.js';
 import { usePanel } from '../services/panel.js';
+import { repairAction } from '../services/provider-groups.js';
 import { createStoreData } from '../services/store-data.js';
 import { filterLines, sortRows } from '../services/store-rows.js';
 import {
@@ -105,11 +106,8 @@ const Models: Component = () => {
   };
   const found = () => (connection() ? [] : findConnections(connections(), filter().search ?? ''));
   const repair = (picked: Connection) => {
-    if (picked.authType !== 'local' && !picked.custom && picked.active) {
-      panel.show('key', picked.id);
-    } else {
-      panel.show('connect', `${picked.authType}:${picked.provider}`);
-    }
+    const { kind, id } = repairAction(picked);
+    panel.show(kind, id);
   };
   const narrowed = () => filterCount() > 0 || !!filter().search;
 

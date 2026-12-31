@@ -9,11 +9,11 @@ import {
   problemText,
   type Connection,
 } from '../../services/connections.js';
+import { repairAction } from '../../services/provider-groups.js';
 import { formatNumber, formatTimeAgo } from '../../services/formatters.js';
 import { usageSummary } from '../../services/store-view.js';
 import { toast } from '../../services/toast-store.js';
 import ProviderLogo from './ProviderLogo.jsx';
-import { signsIn } from './SignInAgain.jsx';
 
 export interface ConnectionBandProps {
   connection: Connection;
@@ -45,12 +45,7 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
     props.usage && props.usage.attempts > 0
       ? `${((props.usage.succeeded / props.usage.attempts) * 100).toFixed(1)}%`
       : null;
-  const repairLabel = () => {
-    if (props.connection.custom) return 'Edit';
-    if (!props.connection.active) return 'Reconnect';
-    if (signsIn(props.connection)) return 'Sign in again';
-    return props.connection.authType === 'local' ? 'Edit' : 'Replace key';
-  };
+  const repairLabel = () => repairAction(props.connection).label;
 
   /** A failed call has already said why in a toast. */
   const run = async (call: () => Promise<unknown>, done: string, after: () => void) => {

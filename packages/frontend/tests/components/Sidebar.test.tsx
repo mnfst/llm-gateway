@@ -85,6 +85,7 @@ describe('Sidebar — global nav links', () => {
       'Requests',
       'Keys',
       'Models',
+      'Providers',
       'Playground',
       '—',
       'MCP server',
@@ -92,10 +93,10 @@ describe('Sidebar — global nav links', () => {
     ]);
   });
 
-  it('has no provider entry', () => {
+  it('has one provider entry, and none per way to pay', () => {
     const { container } = render(() => <Sidebar />);
-    expect(container.querySelector('a[href^="/providers"]')).toBeNull();
-    expect(container.textContent).not.toMatch(/providers|subscriptions|usage-based|local/i);
+    expect(container.querySelectorAll('a[href^="/providers"]')).toHaveLength(1);
+    expect(container.textContent).not.toMatch(/subscriptions|usage-based|local/i);
   });
 
   it('keeps exactly the expected sidebar__link set', async () => {
@@ -111,6 +112,7 @@ describe('Sidebar — global nav links', () => {
       '/messages',
       '/keys',
       '/models',
+      '/providers',
       '/playground',
       '/integrations/mcp',
       '/integrations/cli',
@@ -150,7 +152,7 @@ describe('Sidebar — global nav active state', () => {
     expect(link?.getAttribute('aria-current')).toBe('page');
   });
 
-  it.each(['/messages', '/models', '/playground'])(
+  it.each(['/messages', '/models', '/providers', '/playground'])(
     'marks the %s link active on its page',
     (path) => {
       mockPathname = path;
@@ -160,12 +162,15 @@ describe('Sidebar — global nav active state', () => {
     },
   );
 
-  it('marks Models active on the page of a connection', () => {
+  it('marks Providers active on the page of a connection, and not Models', () => {
     mockPathname = '/models/connections/c1';
     const { container } = render(() => <Sidebar />);
-    const link = container.querySelector('a.sidebar__link[href="/models"]');
+    const link = container.querySelector('a.sidebar__link[href="/providers"]');
     expect(link?.getAttribute('aria-current')).toBe('page');
     expect(link?.classList.contains('active')).toBe(true);
+    const models = container.querySelector('a.sidebar__link[href="/models"]');
+    expect(models?.getAttribute('aria-current')).toBeNull();
+    expect(models?.classList.contains('active')).toBe(false);
   });
 
   it('does not mark Overview active when on /messages', () => {

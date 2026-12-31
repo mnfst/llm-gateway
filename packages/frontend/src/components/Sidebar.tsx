@@ -23,6 +23,7 @@ function makeIsGlobalActive(pathname: () => string) {
 const Sidebar: Component<SidebarProps> = (props) => {
   const location = useLocation();
   const isGlobalActive = makeIsGlobalActive(() => location.pathname);
+  const onProviders = () => isGlobalActive('/providers') || isGlobalActive('/models/connections');
   const [selfHosted] = createResource(checkIsSelfHosted);
   // An install served over plain HTTP cannot host the MCP OAuth resource, so
   // the backend runs without the endpoint entirely. The entry waits for the
@@ -89,13 +90,22 @@ const Sidebar: Component<SidebarProps> = (props) => {
           <A
             href={link.href}
             class="sidebar__link"
-            classList={{ active: isGlobalActive(link.href) }}
-            aria-current={isGlobalActive(link.href) ? 'page' : undefined}
+            classList={{ active: isGlobalActive(link.href) && !onProviders() }}
+            aria-current={isGlobalActive(link.href) && !onProviders() ? 'page' : undefined}
           >
             {link.label}
           </A>
         )}
       </For>
+      {/* Who serves the models: /models/connections/:id is a connection's own page. */}
+      <A
+        href="/providers"
+        class="sidebar__link"
+        classList={{ active: onProviders() }}
+        aria-current={onProviders() ? 'page' : undefined}
+      >
+        Providers
+      </A>
 
       <A
         href="/playground"

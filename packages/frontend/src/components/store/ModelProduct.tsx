@@ -27,6 +27,7 @@ import {
 import CopyButton from '../CopyButton.jsx';
 import { FEATURE_ICONS, OUTPUT_ICONS } from './FeatureIcon.jsx';
 import OfferAction from './OfferAction.jsx';
+import PayTag from './PayTag.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 import type { StoreKindDefinition } from './StoreProduct.jsx';
 import ModelUsage from './ModelUsage.jsx';
@@ -154,7 +155,7 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
                         </span>
                       </span>
                       <span class="model-offers__text model-offers__status" role="cell">
-                        {PAYMENT_LABELS[offer.auth_type]}
+                        <PayTag type={offer.auth_type} label={PAYMENT_LABELS[offer.auth_type]} />
                       </span>
                       <span class="model-offers__number" role="cell">
                         {offer.auth_type === 'api_key' ? offerPrice(offer) : 'Included'}
@@ -188,7 +189,7 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
                   <ProviderLogo id={offer().provider} name={offer().provider_name} size={24} />
                   <span class="model-offers__names">
                     <span>{offerName(offer())}</span>
-                    <span>{PAYMENT_LABELS[offer().auth_type]}</span>
+                    <PayTag type={offer().auth_type} label={PAYMENT_LABELS[offer().auth_type]} />
                   </span>
                   <span
                     class="model-offers__text model-offers__status"
@@ -242,7 +243,7 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
                       <ProviderLogo id={row.provider} name={row.provider} size={24} />
                       <span class="model-offers__names">
                         <span>{connectionName(row.connection_id, 'A removed connection')}</span>
-                        <span>{PAYMENT_LABELS[row.auth_type]}</span>
+                        <PayTag type={row.auth_type} label={PAYMENT_LABELS[row.auth_type]} />
                       </span>
                       <span class="model-offers__price">
                         <span>{usageSummary([row])}</span>
@@ -276,7 +277,7 @@ export const modelKind: StoreKindDefinition<ModelItem> = {
                       <ProviderLogo id={offer.provider} name={offer.provider_name} size={24} />
                       <span class="model-offers__names">
                         <span>{offerName(offer)}</span>
-                        <span>{PAYMENT_LABELS[offer.auth_type]}</span>
+                        <PayTag type={offer.auth_type} label={PAYMENT_LABELS[offer.auth_type]} />
                       </span>
                       <span class="model-offers__price">
                         <span>

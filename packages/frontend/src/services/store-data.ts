@@ -36,6 +36,8 @@ export function createStoreData() {
         (connection) => connection.authType !== 'local' || selfHosted() === true,
       ),
     ),
+    /** Nothing read yet: an empty list says nothing about the account. */
+    loadingConnections: () => !providers.latest && !providers.error,
     selfHosted: () => selfHosted() === true,
     retry: () => void refetch(),
     /** After a change made here: the lists show it at once. */

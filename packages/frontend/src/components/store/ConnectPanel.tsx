@@ -1,6 +1,7 @@
-import { useLocation } from '@solidjs/router';
+import { A, useLocation } from '@solidjs/router';
 import { createResource, Show, type Component } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { AUTH_TYPES } from 'manifest-shared';
 import type { Panel } from '../../services/panel.js';
 import { getAgents, getCustomProviders, getProviders } from '../../services/api.js';
 import { getPlaygroundAgent } from '../../services/api/playground.js';
@@ -17,7 +18,7 @@ import type { StoreData } from '../../services/store-data.js';
 import ProviderSelectContent from '../ProviderSelectContent.jsx';
 import SidePanel from '../ui/SidePanel.jsx';
 import { chooseModelsView } from './ChooseModelsPanel.jsx';
-import ProviderChoices from './ProviderChoices.jsx';
+import ProviderChoices, { CONNECT_WAYS } from './ProviderChoices.jsx';
 import ReplaceKey from './ReplaceKey.jsx';
 import SignInAgain, { signsIn } from './SignInAgain.jsx';
 import '../../styles/routing.css';
@@ -28,7 +29,7 @@ export interface ConnectPanelProps {
 }
 
 /** Views of this panel, as `usePanel` names them. */
-export const CONNECT_VIEWS = ['add', 'connect', 'get', 'key'] as const;
+export const CONNECT_VIEWS = ['add', 'connect', 'get', 'key', 'connected'] as const;
 
 const CUSTOM_FORM = { name: '', baseUrl: '' };
 
@@ -105,14 +106,20 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
       getProvider(id)?.name ?? connections().find((connection) => connection.provider === id)?.name
     );
   };
+  /** The way to connect picked in the first step, or named by the link that opened the panel. */
+  const way = () => AUTH_TYPES.find((type) => view()?.kind === 'add' && type === view()!.id);
+  /** The connection just made, once its form is done: `?panel=connected:<connection>`. */
+  const made = () => (view()?.kind === 'connected' ? view()!.id : null);
+  const madeConnection = () => connections().find((connection) => connection.id === made());
   const title = () => {
+    if (made()) return `${madeConnection()?.name ?? 'Your provider'} is connected`;
     const connection = replacing();
     if (connection) {
       const name = connectionTitle(connection, connections());
       return signsIn(connection) ? `Sign in again to ${name}` : `Replace the key of ${name}`;
     }
     if (wanted()) return `Get ${wantedName()}`;
-    if (!onForm()) return 'Add a provider';
+    if (!onForm()) return CONNECT_WAYS.find((one) => one.id === way())?.title ?? 'Add a provider';
     if (!providerName()) return 'Add a custom provider';
     const custom = target()?.providerId.startsWith('custom:');
     return `${custom ? 'Edit' : 'Connect'} ${providerName()}`;
@@ -134,7 +141,9 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
       if (view()?.id !== opened) return;
       // A custom provider's form has nothing more to show once it is saved.
       const saved = !target() || target()!.providerId.startsWith('custom:');
-      if (added[0]) props.panel.replace('models', chooseModelsView(added[0], model));
+      // A model asked for by name is the only one on: the others come next. Else every model is on.
+      if (added[0] && model) props.panel.replace('models', chooseModelsView(added[0], model));
+      else if (added[0]) props.panel.replace('connected', added[0]);
       else if (saved || closeAsked) leave();
     } finally {
       updating--;
@@ -166,12 +175,33 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
         <ProviderChoices
           connections={connections()}
           showLocal={props.store.selfHosted()}
-          first={view()!.id}
+          way={way()}
+          onWay={(authType) => props.panel.push('add', authType)}
           onPick={(authType, providerId) =>
             props.panel.push('connect', `${authType}:${providerId}`)
           }
           onCustom={() => props.panel.push('connect', 'custom')}
         />
+      </Show>
+      <Show when={made()}>
+        {(id) => (
+          <div class="connect-panel__made">
+            <p>
+              {madeConnection()
+                ? `All its models are on (${madeConnection()!.modelCount}).`
+                : 'All its models are on.'}{' '}
+              The ones added later will be too.
+            </p>
+            <div class="connect-panel__made-actions">
+              <button type="button" class="btn btn--primary btn--sm" onClick={props.panel.close}>
+                Done
+              </button>
+              <A class="btn btn--outline btn--sm" href={`/models?connection=${id()}`}>
+                Manage its models
+              </A>
+            </div>
+          </div>
+        )}
       </Show>
       <Show when={wanted()}>
         <div class="connect-panel__get">

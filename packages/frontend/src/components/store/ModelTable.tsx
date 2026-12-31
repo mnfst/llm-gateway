@@ -4,6 +4,7 @@ import { AddColumnHeader, ColumnHeader, type SortDirection } from '../ListViewCo
 import FeatureIcon, { FEATURE_ICONS } from './FeatureIcon.jsx';
 import VirtualList from '../VirtualList.jsx';
 import OfferAction from './OfferAction.jsx';
+import PayTag from './PayTag.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
 import type { ListView } from '../../services/list-view.js';
 import { modelHref, modelLogoKey, modelView } from '../../services/model-product.js';
@@ -21,7 +22,7 @@ const ROW_HEIGHT = 48;
 const COLUMN_WIDTHS: Record<string, string> = {
   model: 'minmax(160px, 1.6fr)',
   provider: 'minmax(112px, 1.2fr)',
-  payment: '88px',
+  payment: '120px',
   price: 'minmax(112px, 1fr)',
   usage: '104px',
   context: '52px',
@@ -106,7 +107,7 @@ const ModelRow: Component<{
         <span class="model-table__text">{offer().provider_name}</span>
       </span>
     ),
-    payment: () => <span class="model-table__text">{PAYMENT_LABELS[offer().auth_type]}</span>,
+    payment: () => <PayTag type={offer().auth_type} label={PAYMENT_LABELS[offer().auth_type]} />,
     price: () => price(),
     usage: () => props.usage,
     context: () => formatContext(offer().context_window ?? item().context_window),
