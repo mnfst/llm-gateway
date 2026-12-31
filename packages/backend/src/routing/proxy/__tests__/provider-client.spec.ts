@@ -4849,6 +4849,52 @@ describe('ProviderClient', () => {
       const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
       expect(sentBody.model).toBe(model);
     });
+
+    describe('output cap field', () => {
+      const forwardCapped = async (provider: string, model: string, cap: object) => {
+        mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+        await client.forward({
+          provider,
+          apiKey: 'test-key',
+          model,
+          body: { messages: [{ role: 'user', content: 'Hi' }], ...cap },
+          stream: false,
+          customEndpoint: buildCustomEndpoint('https://my-resource.example.com/openai/v1'),
+        });
+        return JSON.parse(mockFetch.mock.calls[0][1].body);
+      };
+
+      it.each(['gpt-5.1-chat', 'openai/gpt-6-sol', 'o4-mini'])(
+        'keeps max_completion_tokens on a custom provider for %s',
+        async (model) => {
+          const sent = await forwardCapped('custom:abc-123', model, { max_completion_tokens: 800 });
+          expect(sent.max_completion_tokens).toBe(800);
+          expect(sent).not.toHaveProperty('max_tokens');
+        },
+      );
+
+      it('renames max_tokens on a custom provider for a GPT-5+ model', async () => {
+        const sent = await forwardCapped('custom:abc-123', 'gpt-5.1-chat', { max_tokens: 800 });
+        expect(sent.max_completion_tokens).toBe(800);
+        expect(sent).not.toHaveProperty('max_tokens');
+      });
+
+      it('keeps the legacy field for the other models of a custom provider', async () => {
+        const sent = await forwardCapped('custom:abc-123', 'llama-4-scout', {
+          max_completion_tokens: 800,
+        });
+        expect(sent.max_tokens).toBe(800);
+        expect(sent).not.toHaveProperty('max_completion_tokens');
+      });
+
+      it('leaves a stored-endpoint connection of a known provider alone', async () => {
+        const sent = await forwardCapped('vercel', 'openai/gpt-5.4', {
+          max_completion_tokens: 800,
+        });
+        expect(sent.max_tokens).toBe(800);
+        expect(sent).not.toHaveProperty('max_completion_tokens');
+      });
+    });
   });
 
   describe('Error handling', () => {
