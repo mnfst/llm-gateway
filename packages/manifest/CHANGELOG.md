@@ -1,5 +1,17 @@
 # manifest
 
+## 6.37.0
+
+### Minor Changes
+
+- f03d4ef: Models you pull in Ollama, load in LM Studio or llama.cpp, or that a custom provider starts to offer now show up when you open the model picker, without refreshing. Models you left out stay out, and the names and prices you typed are kept.
+- 69b6660: Provider lists and model lists now come from Manifest's model catalog, so a model a provider ships reaches your model list without upgrading Manifest or clicking "Refresh models", and new providers with an OpenAI- or Anthropic-compatible API (Cohere, DeepInfra, SiliconFlow, StepFun, Together AI, Vercel AI Gateway) can be connected with just a key, several if you like, and work like any other provider. The gateway checks the catalog every 5 minutes (a cheap conditional request), only trusts a signed copy, and keeps the last one in its database so a restart does not depend on the catalog being reachable. Nothing you connected is removed: models only your key can see stay listed, and a shut-down model you route to stays on its route with its deprecation note. Models a plan has retired are no longer offered in the model picker or `/v1/models`. Without the catalog, the provider list bundled with this release is used: set `MODEL_CATALOG_DISABLED=true` to never fetch it, or `MODEL_CATALOG_URL` to read your own mirror. On self-hosted installs the request carries the anonymous install id only while telemetry is on. Self-hosted installs can check for a new catalog version on demand: "Check for model updates" on the Providers pages, or `mnfst catalog refresh`.
+
+### Patch Changes
+
+- 2d63991: OpenCode Go models that answer on the Responses or Messages API (GPT, Grok, Claude Haiku, Qwen, Muse) work again: the page Manifest read their API from had moved, so requests went to the wrong endpoint. Manifest now reads it from OpenCode's own model list.
+- 22ed43d: Show readable model names in the dashboard when no catalog names the model: "Claude Sonnet 5.5" instead of "Claude Sonnet 5 5", "GPT-6 Astra" instead of "Gpt 6 Astra".
+
 ## 6.36.5
 
 ### Patch Changes
