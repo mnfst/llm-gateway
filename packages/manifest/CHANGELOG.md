@@ -1,5 +1,11 @@
 # manifest
 
+## 6.38.1
+
+### Patch Changes
+
+- 7b58fd3: Custom providers: an o-series or GPT-5+ model (an Azure AI Foundry deployment, for example) now gets `max_completion_tokens`, the only output cap these models take. Manifest sent `max_tokens` instead, so a request with a cap, and every `/v1/messages` request, was refused with a 400.
+
 ## 6.38.0
 
 ### Minor Changes
