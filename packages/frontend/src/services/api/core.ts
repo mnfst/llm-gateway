@@ -166,11 +166,16 @@ async function sendMutation(path: string, options: RequestInit, silent: boolean)
  * A mutation. A failure shows its message as an error toast, unless `silent`
  * is set for a call the user did not start (a background call): it then
  * rejects with the message only, for the caller to show where it fits.
+ * `changed` tells from the answer whether anything did: when not, the pages
+ * keep the data they have.
  */
 export async function fetchMutate<T = void>(
   path: string,
   options: RequestInit,
-  { silent = false }: { silent?: boolean } = {},
+  {
+    silent = false,
+    changed = () => true,
+  }: { silent?: boolean; changed?: (result: T) => boolean } = {},
 ): Promise<T> {
   const res = await sendMutation(path, options, silent);
   if (!res.ok) {
@@ -179,6 +184,9 @@ export async function fetchMutate<T = void>(
     toast.error(message);
     throw new ReportedMutationError(message);
   }
+  const text = await res.text();
+  const result = (text ? JSON.parse(text) : undefined) as T;
+  if (!changed(result)) return result;
   // A mutation (POST/PUT/PATCH/DELETE) can change data behind any number of GET
   // keys (e.g. renaming an agent touches the agent list, every per-agent view,
   // and the message log). The blast radius isn't statically knowable from the
@@ -186,9 +194,7 @@ export async function fetchMutate<T = void>(
   // fresh. Mutations are rare relative to reads, so this is cheap and correct.
   invalidateAll();
   setMutationPing((n) => n + 1);
-  const text = await res.text();
-  if (!text) return undefined as T;
-  return JSON.parse(text) as T;
+  return result;
 }
 
 /** Build a `/routing/:agent/suffix` path with proper URL-encoding of the agent name. */

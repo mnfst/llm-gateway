@@ -19,6 +19,7 @@ import {
   resolveEndpointKey,
   type ProviderEndpoint,
 } from './provider-endpoints';
+import { connectionEndpoint } from '../../common/utils/compatible-endpoint';
 import { CustomProviderService } from '../custom-provider/custom-provider.service';
 import { normalizeMinimaxSubscriptionBaseUrl } from '../provider-base-url';
 import {
@@ -124,6 +125,7 @@ export function resolveForwardEndpoint(
     }
   }
 
+  const compatible = connectionEndpoint(provider, providerRegion);
   const vertexDeployment = parseVertexDeployment(providerRegion);
 
   // --- Endpoint overrides --------------------------------------------------
@@ -135,6 +137,8 @@ export function resolveForwardEndpoint(
       );
       forwardModel = CustomProviderService.rawModelName(model);
     }
+  } else if (compatible) {
+    customEndpoint = buildCustomEndpoint(compatible.baseUrl, compatible.kind);
   } else if (resolveEndpointKey(provider) === 'bedrock' && isBedrockRegion(providerRegion)) {
     const bedrockEndpointKey = resolveBedrockEndpointKey(model, apiMode);
     customEndpoint = buildEndpointOverride(

@@ -20,7 +20,7 @@ import {
   resolveProviderId,
   stripCustomPrefix,
 } from '../services/routing-utils.js';
-import { PROVIDERS } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import { getModelDisplayName } from '../services/model-display.js';
 import { providerIcon, customProviderLogo } from './ProviderIcon.jsx';
 import { authBadgeFor, authLabel } from './AuthBadge.js';
@@ -201,9 +201,7 @@ function resolveMessageProvider(item: MessageRow): string | undefined {
 function resolveMessageProviderName(item: MessageRow): string | undefined {
   const id = resolveMessageProvider(item);
   if (!id) return undefined;
-  return (
-    PROVIDERS.find((p) => p.id === id)?.name ?? (item.model ? inferProviderName(item.model) : id)
-  );
+  return getProvider(id)?.name ?? (item.model ? inferProviderName(item.model) : id);
 }
 
 export function ModelCell(item: MessageRow): JSX.Element {

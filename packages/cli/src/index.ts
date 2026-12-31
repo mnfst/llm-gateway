@@ -24,6 +24,7 @@ import * as requests from './commands/requests';
 import * as doctorCommand from './commands/doctor';
 import * as modelPrices from './commands/model-prices';
 import * as store from './commands/store';
+import * as catalog from './commands/catalog';
 import * as skill from './commands/skill';
 import { CATEGORY_CATALOG } from './provider-catalog.gen';
 
@@ -106,6 +107,8 @@ export const COMMANDS: Record<string, Handler> = {
   'models replace': modelReplace.modelsReplace,
   'models undo-replace': modelReplace.modelsUndoReplace,
   'model prices': modelPrices.modelPrices,
+  'catalog status': catalog.catalogStatus,
+  'catalog refresh': catalog.catalogRefresh,
 
   'store list': store.storeList,
   'store show': store.storeShow,
@@ -199,6 +202,8 @@ Providers
 Models
   mnfst models <agent> [--provider <p>] [--cost] [--capabilities]   (like /v1/models: bare ids; flags opt into metadata)
   mnfst model prices [--provider <p>]                  (install-wide price list — no agent needed)
+  mnfst catalog status                                 (the model catalog version this install holds and when it last checked)
+  mnfst catalog refresh                                (self-hosted: check for a new catalog version now instead of within 5 min)
 
 Store (every model Manifest can serve, one line per model whoever serves it)
   mnfst store list [--search <text>] [--active] [--provider <p> ...] [--auth-type <a> ...] [--maker <m> ...] [--feature <reasoning|tools|vision|audio|video> ...] [--output <text|image|audio|video> ...] [--min-context <tokens>] [--max-input-price <usd>]

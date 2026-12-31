@@ -33,8 +33,7 @@ export function matchCatalogModel(
   providerId: string,
   modelName: string,
 ): CatalogMatch | null {
-  const registryEntry = registryProvider(providerId);
-  if (!registryEntry) return null;
+  const registryEntry = registryProvider(providerId) ?? { id: providerId.trim(), aliases: [] };
   const provider = catalogProviderFor(catalog, registryEntry);
   if (!provider) return null;
   const models = catalog.modelsByProvider.get(provider.slug);
@@ -59,7 +58,7 @@ function registryProvider(providerId: string): ProviderRegistryEntry | null {
 /** The registry id is tried before its aliases, so the most specific name wins. */
 function catalogProviderFor(
   catalog: ModelDeprecationCatalog,
-  registryEntry: ProviderRegistryEntry,
+  registryEntry: Pick<ProviderRegistryEntry, 'id' | 'aliases'>,
 ): CatalogProvider | null {
   for (const key of [registryEntry.id, ...registryEntry.aliases]) {
     const slug = catalog.providerSlugByAlias.get(key.toLowerCase());

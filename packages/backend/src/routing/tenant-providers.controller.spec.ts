@@ -3,6 +3,13 @@ import { TenantProvidersController } from './tenant-providers.controller';
 import type { TenantContext } from '../common/decorators/tenant-context.decorator';
 import type { TenantProvider } from '../entities/tenant-provider.entity';
 
+/** What a connection serves when the model catalog adds nothing to it. */
+const storedModels = {
+  selectionOf: (p: { model_selection?: unknown }) => p.model_selection ?? null,
+  connectionModels: (p: { cached_models?: unknown }) =>
+    Array.isArray(p.cached_models) ? p.cached_models : [],
+};
+
 describe('TenantProvidersController', () => {
   const previousMode = process.env['MANIFEST_MODE'];
   const ctx: TenantContext = { tenantId: 'tenant-1', userId: 'user-1' };
@@ -101,7 +108,7 @@ describe('TenantProvidersController', () => {
       {} as never,
       {} as never,
       { enableProviderForAllAgents } as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -146,7 +153,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -182,7 +189,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -206,7 +213,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -233,7 +240,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([{ id: 'runtime-id', name: 'LM Studio' }]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -274,7 +281,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -308,7 +315,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       customProviderService as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -349,7 +356,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -381,7 +388,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -403,7 +410,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -431,7 +438,7 @@ describe('TenantProvidersController', () => {
         ]),
       } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -490,7 +497,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([custom]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -524,7 +531,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       customProviderService as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -552,7 +559,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );

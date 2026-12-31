@@ -5,7 +5,13 @@ import {
   type ConnectionUsage,
 } from 'manifest-shared';
 import type { TenantProviderConfig } from './api/providers.js';
-import { PROVIDERS, subscriptionCatalog, type ProviderDef } from './providers.js';
+import {
+  modelsFromCatalog,
+  offeredProviderDefs,
+  type OfferKind,
+} from './provider-catalog-store.js';
+import { getProvider } from './provider-utils.js';
+import { PROVIDERS, type ProviderDef } from './providers.js';
 
 /** One subscription, API key or local server of the account. */
 export interface Connection {
@@ -49,10 +55,7 @@ export function listConnections(groups: readonly TenantProviderConfig[]): Connec
   return groups
     .flatMap((group) => {
       const custom = group.provider.startsWith('custom:');
-      const name =
-        group.display_name ??
-        PROVIDERS.find((provider) => provider.id === group.provider)?.name ??
-        group.provider;
+      const name = group.display_name ?? getProvider(group.provider)?.name ?? group.provider;
       const server = custom && group.auth_type === 'local' ? localServer(name) : undefined;
       return group.connections.map((connection) => ({
         id: connection.id,
@@ -108,7 +111,12 @@ export function connectionProblem(
 
 export function problemText(problem: ConnectionProblem, connection: Connection): string {
   if (problem === 'disconnected') return 'Disconnected. No request can use it.';
-  if (problem === 'no_models') return 'It has no model. Refresh its list.';
+  if (problem === 'no_models') {
+    // Manifest's catalog fills this list: there is nothing to refresh.
+    return modelsFromCatalog(connection.provider, connection.authType)
+      ? 'It has no model yet.'
+      : 'It has no model. Refresh its list.';
+  }
   return connection.authType === 'subscription'
     ? `${connection.name} refused the last request. Sign in again.`
     : `${connection.name} refused the key on the last request. Replace it.`;
@@ -130,26 +138,29 @@ export interface ProviderChoice {
   connected: number;
 }
 
-/** The providers the account can connect, by the way they are paid. */
+const OFFER_KINDS: Record<AuthType, OfferKind> = {
+  subscription: 'subscriptions',
+  api_key: 'byok',
+  local: 'local',
+};
+
+/**
+ * The providers the account can connect, by the way they are paid. Manifest's
+ * model catalog alone says which ones, and in which order; one closed to new
+ * sign-ups stays listed only for an account that already has it.
+ */
 export function providerChoices(
   connections: readonly Connection[],
   showLocal: boolean,
 ): Map<AuthType, ProviderChoice[]> {
   const count = (id: string, authType: AuthType) =>
     connections.filter((c) => c.active && c.logoId === id && c.authType === authType).length;
-  const providers: Record<AuthType, ProviderDef[]> = {
-    subscription: subscriptionCatalog(PROVIDERS, (id) => count(id, 'subscription') > 0),
-    api_key: PROVIDERS.filter((p) => !p.subscriptionOnly && !p.localOnly),
-    local: PROVIDERS.filter((p) => p.localOnly),
-  };
   return new Map(
     CONNECTION_GROUPS.filter((type) => type !== 'local' || showLocal).map((authType) => [
       authType,
-      providers[authType].map((provider) => ({
-        provider,
-        authType,
-        connected: count(provider.id, authType),
-      })),
+      offeredProviderDefs(OFFER_KINDS[authType], (id) => count(id, authType) > 0).map(
+        (provider) => ({ provider, authType, connected: count(provider.id, authType) }),
+      ),
     ]),
   );
 }

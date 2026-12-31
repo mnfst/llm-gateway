@@ -34,6 +34,12 @@
   margin-top: calc((var(--first-line) - var(--logo-size)) / 2);
 }
 
+/* The buttons of the page header. */
+.store-page__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
 /* ── Toolbar ── */
 .store-page__toolbar {
   display: flex;

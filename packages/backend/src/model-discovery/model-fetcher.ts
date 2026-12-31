@@ -41,6 +41,8 @@ export interface DiscoveredModel {
   inputModalities?: readonly ModelModality[];
   outputModalities?: readonly ModelModality[];
   supportedEndpoints?: readonly string[];
+  /** `reasoning_effort` levels the provider's model list gives; empty when it takes none. */
+  reasoningEfforts?: readonly string[];
   qualityScore: number;
   authType?: AuthType;
   /** Custom providers only: the display name the user gave the provider. */
@@ -51,6 +53,28 @@ export interface DiscoveredModel {
    * in which case the internal `custom:<uuid>/<model_name>` id is published.
    */
   providerAlias?: string;
+  /** Added from Manifest's model catalog; the connection's own list does not have it. */
+  fromCatalog?: true;
+  /**
+   * Manifest's catalog says the plan no longer serves it. Kept so that routes
+   * using it stay valid, left out wherever models are offered.
+   */
+  retired?: true;
+}
+
+/** The models to offer: everything but the ones their provider shut down. */
+export function offeredModels(models: readonly DiscoveredModel[]): DiscoveredModel[] {
+  return models.filter((m) => !m.retired);
+}
+
+/**
+ * The models the connections list themselves, or the catalog's when they list
+ * none. A model the catalog adds to one connection must not make a name that
+ * was unique ambiguous.
+ */
+export function ownModelsFirst(models: readonly DiscoveredModel[]): readonly DiscoveredModel[] {
+  const own = models.filter((m) => !m.fromCatalog);
+  return own.length > 0 ? own : models;
 }
 
 export interface FetcherConfig {

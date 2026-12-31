@@ -1,6 +1,6 @@
 # Manifest CLI
 
-`mnfst` manages a Manifest gateway from your terminal. Use it to create agents, connect AI providers, configure model routing, and inspect requests. The dashboard calls agents **Keys**; CLI commands use `agent`.
+`mnfst` manages Manifest from your terminal. Use it to create agents, connect AI providers, configure model routing, and inspect requests. The dashboard calls agents **Keys**; CLI commands use `agent`.
 
 The npm package is `manifest`. The command it installs is `mnfst`. Node.js 20 or later is required.
 
@@ -21,7 +21,7 @@ npx manifest --help
 
 ## Quick start
 
-Sign in to the hosted Manifest gateway, then create an agent and connect a provider:
+Sign in to the hosted Manifest, then create an agent and connect a provider:
 
 ```bash
 mnfst login
@@ -35,26 +35,27 @@ mnfst agent setup my-app
 
 Set `OPENAI_API_KEY` in your environment before connecting the provider. Choose a model shown by `mnfst models` if `gpt-4o-mini` is unavailable to your account. `mnfst agent setup` returns wiring instructions with the agent key masked.
 
-For a self-hosted gateway, pass its URL when you sign in:
+For a self-hosted Manifest, pass its URL when you sign in:
 
 ```bash
 mnfst login --url https://gateway.example.com
 ```
 
-The CLI uses that gateway for later commands. You can select another gateway with `--url` or `MANIFEST_URL`.
+The CLI uses that server for later commands. You can select another server with `--url` or `MANIFEST_URL`.
 
 ## Useful commands
 
-| Task                           | Command                                               |
-| ------------------------------ | ----------------------------------------------------- |
-| Check your connection          | `mnfst doctor`                                        |
-| List available agent platforms | `mnfst agent platforms`                               |
-| List connectable providers     | `mnfst provider catalog`                              |
-| Review an agent's routing      | `mnfst routing status my-app`                         |
-| Read or set model params       | `mnfst routing params get my-app`                     |
-| Read recent requests           | `mnfst requests get --agent my-app --range 7d`        |
-| Read the requests of one tag   | `mnfst requests get --tag project=website --range 7d` |
-| See all commands and options   | `mnfst --help`                                        |
+| Task                             | Command                                               |
+| -------------------------------- | ----------------------------------------------------- |
+| Check your connection            | `mnfst doctor`                                        |
+| List available agent platforms   | `mnfst agent platforms`                               |
+| List connectable providers       | `mnfst provider catalog`                              |
+| Review an agent's routing        | `mnfst routing status my-app`                         |
+| Read or set model params         | `mnfst routing params get my-app`                     |
+| Read recent requests             | `mnfst requests get --agent my-app --range 7d`        |
+| Read the requests of one tag     | `mnfst requests get --tag project=website --range 7d` |
+| Get new models now (self-hosted) | `mnfst catalog refresh`                               |
+| See all commands and options     | `mnfst --help`                                        |
 
 ## Tags
 
@@ -144,7 +145,7 @@ printf '%s' "$MY_KEY" | mnfst login --token-stdin
 mnfst login --token-env MY_KEY
 ```
 
-The CLI stores login credentials for each gateway host in `~/.config/manifest/config.json` with file mode `0600`. A stored credential is only sent to the host where it was saved. `MANIFEST_API_KEY` overrides the stored credential for the selected host.
+The CLI stores login credentials for each Manifest host in `~/.config/manifest/config.json` with file mode `0600`. A stored credential is only sent to the host where it was saved. `MANIFEST_API_KEY` overrides the stored credential for the selected host.
 
 An agent key is the `mnfst_` secret of an agent, shown as the Secret of a Key in the dashboard. Agent keys are separate from management credentials. The CLI stores a newly created agent key in its local keystore and does not print it in `mnfst agent setup` unless you pass `--reveal`. Commands that use an agent key check it with the gateway first, so a key rotated elsewhere is refreshed. If it cannot be checked (the gateway is down, or your login has expired), the stored copy is used, with a warning. Use `mnfst agent env my-app` to get the key and URL for your application; its output contains the key, so handle it as a secret.
 
@@ -156,4 +157,4 @@ Set `MANIFEST_TELEMETRY_DISABLED=1` to opt out. Telemetry files are stored besid
 
 ## Documentation
 
-See the [CLI documentation](https://manifest.build/llm-gateway/docs/cli/) for more examples and the [GitHub repository](https://github.com/mnfst/llm-gateway) for source and issues.
+See the [CLI documentation](https://manifest.build/docs/cli/) for more examples and the [GitHub repository](https://github.com/mnfst/manifest) for source and issues.

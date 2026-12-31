@@ -26,10 +26,7 @@ import {
 } from '../common/utils/provider-availability';
 import { ProviderService } from './routing-core/provider.service';
 import { RoutingCacheService } from './routing-core/routing-cache.service';
-import {
-  ModelDiscoveryService,
-  nativeConnectionModels,
-} from '../model-discovery/model-discovery.service';
+import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
 import {
   ProviderKeyParamDto,
   ProviderParamDto,
@@ -246,10 +243,10 @@ export class TenantProvidersController {
       const existing = grouped.get(key);
       const custom = customByKey.get(p.provider);
 
-      const selection = p.model_selection;
+      const selection = this.discoveryService.selectionOf(p);
       const ids = custom?.models
         ? custom.models.map((m) => CustomProviderService.modelKey(custom.id, m.model_name))
-        : nativeConnectionModels(p).map((m) => m.id);
+        : this.discoveryService.connectionModels(p).map((m) => m.id);
       const modelCount = ids.length;
       const group = existing ?? {
         provider: p.provider,

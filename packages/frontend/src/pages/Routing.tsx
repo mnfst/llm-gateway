@@ -66,6 +66,7 @@ import { DEFAULT_STAGE, STAGES } from '../services/providers.js';
 // of the global theme bundle so login/overview/etc. don't download it.
 import NoConnectionsPrompt from '../components/NoConnectionsPrompt.jsx';
 import '../styles/routing.css';
+import { loadProviderCatalog, modelsFromCatalog } from '../services/provider-catalog-store.js';
 
 const Routing: Component = () => {
   const params = useParams<{ agentName: string }>();
@@ -443,6 +444,16 @@ const Routing: Component = () => {
   );
   const isEnabled = () => enabledConnectedProviders().some((p) => p.is_active);
   const activeProviders = () => enabledConnectedProviders().filter((p) => p.is_active);
+  // Manifest's catalog keeps most lists current, and the model picker reads local
+  // servers and custom providers by itself; refresh only matters for the rest.
+  void loadProviderCatalog();
+  const needsManualRefresh = () =>
+    activeProviders().some(
+      (p) =>
+        p.auth_type !== 'local' &&
+        !p.provider.startsWith('custom:') &&
+        !modelsFromCatalog(p.provider, p.auth_type),
+    );
   const hasProviders = () => activeProviders().length > 0;
   const hasOverrides = () => tiers()?.some((t) => t.override_route !== null) ?? false;
 
@@ -556,7 +567,7 @@ const Routing: Component = () => {
               />
             </Show>
             <div style="display: flex; gap: 8px; margin-left: auto;">
-              <Show when={isEnabled()}>
+              <Show when={isEnabled() && needsManualRefresh()}>
                 <button
                   class="btn btn--outline btn--sm"
                   disabled={refreshingModels()}

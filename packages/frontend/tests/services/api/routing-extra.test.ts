@@ -255,6 +255,18 @@ describe('routing API client (additional coverage)', () => {
     expect((init as RequestInit).method).toBe('POST');
   });
 
+  it('syncModels refreshes the pages only when a list changed, and never toasts', async () => {
+    const { mutationPing } = await import('../../../src/services/api/core.js');
+    const before = mutationPing();
+    const fetchMock = setupFetch({ changed: false });
+    expect(await routing.syncModels('demo')).toEqual({ changed: false });
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/routing/demo/sync-models');
+    expect(mutationPing()).toBe(before);
+    setupFetch({ changed: true });
+    await routing.syncModels('demo');
+    expect(mutationPing()).toBe(before + 1);
+  });
+
   it('refreshProviderModels POSTs without authType by default', async () => {
     const fetchMock = setupFetch({ ok: true, model_count: 12, last_fetched_at: null, error: null });
     await routing.refreshProviderModels('demo', 'openai');

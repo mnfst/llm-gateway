@@ -19,6 +19,7 @@ describe('ModelSelectionService', () => {
     };
     const transaction = jest.fn((work: (m: typeof manager) => Promise<void>) => work(manager));
     const discovery = {
+      selectionOf: (p: { model_selection?: unknown }) => p.model_selection ?? null,
       listConnectionModels: jest
         .fn()
         .mockResolvedValue(
@@ -144,7 +145,10 @@ describe('ModelSelectionService.read', () => {
   const models = [{ id: 'a', displayName: 'A' }, { id: 'b' }];
   const service = new ModelSelectionService(
     {} as never,
-    { listConnectionModels: jest.fn().mockResolvedValue([{ connection, models }]) } as never,
+    {
+      selectionOf: (p: { model_selection?: unknown }) => p.model_selection ?? null,
+      listConnectionModels: jest.fn().mockResolvedValue([{ connection, models }]),
+    } as never,
     {} as never,
     {} as never,
   );

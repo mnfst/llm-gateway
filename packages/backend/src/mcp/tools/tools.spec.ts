@@ -264,6 +264,14 @@ function makeDeps(): McpToolDeps {
       apply: jest.fn().mockResolvedValue(PAGE_LAYOUT),
       reset: jest.fn().mockResolvedValue(PAGE_LAYOUT),
     } as never,
+    providerCatalog: {
+      list: jest.fn(() => ({
+        providers: [
+          { id: 'acme', name: 'Acme AI', connections: [{ connect: 'compatible' }] },
+          { id: 'openai', name: 'OpenAI', connections: [{ connect: 'builtin' }] },
+        ],
+      })),
+    } as never,
     routeTest: undefined as never,
   };
   // The route test runs for real against a mocked fetch, on the listener origin.
@@ -1149,7 +1157,23 @@ describe('MCP tools', () => {
 
     it('returns the catalog', async () => {
       const { data } = await call(registerAll(makeDeps()), 'manifest_provider_catalog');
-      expect((data as { providers: unknown[] }).providers.length).toBeGreaterThan(0);
+      const { providers } = data as { providers: Array<{ id: string }> };
+      expect(providers.filter((p) => p.id === 'openai')).toHaveLength(1);
+      expect(providers).toContainEqual({
+        id: 'acme',
+        displayName: 'Acme AI',
+        authTypes: ['api_key'],
+      });
+    });
+
+    it('connects a provider only the model catalog knows', async () => {
+      const deps = makeDeps();
+      await call(registerAll(deps), 'manifest_provider_connect', {
+        provider: ' Acme ',
+        agent: 'demo',
+        api_key: 'acme-key',
+      });
+      expect((deps.providers.upsertProvider as jest.Mock).mock.calls[0][2]).toBe('acme');
     });
 
     it('connects a known provider and rejects an unknown one', async () => {

@@ -369,6 +369,8 @@ export interface AvailableModel {
   quality_score: number;
   display_name?: string | null;
   provider_display_name?: string | null;
+  /** The plan no longer serves it: valid on the routes that use it, not to be offered. */
+  retired?: true;
 }
 
 export function getAvailableModels(agentName: string) {
@@ -379,6 +381,18 @@ export function refreshModels(agentName: string) {
   return fetchMutate<{ ok: boolean }>(routingPath(agentName, 'refresh-models'), {
     method: 'POST',
   });
+}
+
+/**
+ * Reads the lists no catalog can know again (local servers, custom providers).
+ * A background call: a server that is off is not the user's concern here.
+ */
+export function syncModels(agentName: string) {
+  return fetchMutate<{ changed: boolean }>(
+    routingPath(agentName, 'sync-models'),
+    { method: 'POST' },
+    { silent: true, changed: (result) => result.changed },
+  );
 }
 
 export interface ProviderRefreshResult {

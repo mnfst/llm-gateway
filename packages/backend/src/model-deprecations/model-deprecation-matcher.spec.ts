@@ -76,4 +76,12 @@ describe('matchCatalogModel', () => {
       'redirected',
     );
   });
+
+  it('matches a provider the registry does not have by its own id', () => {
+    const doc = catalogFixture();
+    doc.providers.push({ slug: 'acme-ai', name: 'Acme AI', aliases: ['acme'] });
+    doc.models.push({ provider: 'acme-ai', model: 'acme-1', outcome: 'fails' });
+    const found = matchCatalogModel(parseModelDeprecationCatalog(doc), 'acme', 'acme-1');
+    expect(found?.provider.slug).toBe('acme-ai');
+  });
 });

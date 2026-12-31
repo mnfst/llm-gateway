@@ -189,7 +189,7 @@ services:
       - SENTRY_RELEASE=${SENTRY_RELEASE:-}
       # Anonymous usage telemetry (opt-out). Set MANIFEST_TELEMETRY_DISABLED=1
       # to disable, or point TELEMETRY_ENDPOINT at your own collector. See
-      # https://manifest.build/llm-gateway/docs/self-hosted/#telemetry for the payload shape.
+      # https://manifest.build/docs/self-hosted/#telemetry for the payload shape.
       - MANIFEST_TELEMETRY_DISABLED=${MANIFEST_TELEMETRY_DISABLED:-0}
       - TELEMETRY_ENDPOINT=${TELEMETRY_ENDPOINT:-}
       # Daily key usage rollup. Reads stay off until backfill parity passes.
@@ -209,6 +209,13 @@ services:
       # MODEL_DEPRECATIONS_URL at your own mirror of the file.
       - MODEL_DEPRECATIONS_DISABLED=${MODEL_DEPRECATIONS_DISABLED:-}
       - MODEL_DEPRECATIONS_URL=${MODEL_DEPRECATIONS_URL:-}
+      # Model catalog (opt-out). Every 5 minutes the gateway revalidates
+      # Manifest's model catalog so new provider models appear without an
+      # upgrade. Set MODEL_CATALOG_DISABLED=true on air-gapped installs: the
+      # gateway then uses its built-in model lists.
+      - MODEL_CATALOG_DISABLED
+      - MODEL_CATALOG_URL
+      - MODEL_CATALOG_PUBLIC_KEYS
       # Refresh of the provider parameter catalogue, at boot and hourly (opt-out).
       - MODELPARAMS_API_DISABLED
       - MODELPARAMS_API_URL

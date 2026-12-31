@@ -10,7 +10,8 @@ import {
   trackActiveConnections,
 } from '../../services/connection-access.js';
 import { connectionTitle, readConnectTarget, readGetTarget } from '../../services/connections.js';
-import { PROVIDERS } from '../../services/providers.js';
+import { modelsFromCatalog } from '../../services/provider-catalog-store.js';
+import { getProvider } from '../../services/provider-utils.js';
 import type { CustomProviderPrefill } from '../../services/routing-params.js';
 import type { StoreData } from '../../services/store-data.js';
 import ProviderSelectContent from '../ProviderSelectContent.jsx';
@@ -101,8 +102,7 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
   const providerName = () => {
     const id = target()?.providerId;
     return (
-      PROVIDERS.find((provider) => provider.id === id)?.name ??
-      connections().find((connection) => connection.provider === id)?.name
+      getProvider(id)?.name ?? connections().find((connection) => connection.provider === id)?.name
     );
   };
   const title = () => {
@@ -181,7 +181,11 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
           </label>
           <span>
             {connectedWithoutIt()
-              ? `Your ${providerName()} account does not list this model. Connect another account, or refresh its models.`
+              ? `Your ${providerName()} account does not list this model. Connect another account${
+                  modelsFromCatalog(wanted()!.providerId, wanted()!.authType)
+                    ? ''
+                    : ', or refresh its models'
+                }.`
               : `Connect ${providerName()} to use it. You can add its other models after.`}
           </span>
         </div>

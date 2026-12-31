@@ -2,6 +2,7 @@ import { BadRequestException, Controller, Get, Param, Post, Query } from '@nestj
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { ResolveAgentService } from './routing-core/resolve-agent.service';
 import { CustomProviderService } from './custom-provider/custom-provider.service';
+import { CustomModelSyncService } from './custom-provider/custom-model-sync.service';
 import { ProviderParamSpecService } from './routing-core/provider-param-spec.service';
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
 import { OpencodeGoCatalogService } from '../model-discovery/opencode-go-catalog.service';
@@ -70,6 +71,7 @@ export class ModelController {
     private readonly modelsDevSync: ModelsDevSyncService,
     private readonly opencodeGoCatalog: OpencodeGoCatalogService,
     private readonly routingCache: RoutingCacheService,
+    private readonly customModelSync: CustomModelSyncService,
   ) {}
 
   @Get('pricing-health')
@@ -98,6 +100,23 @@ export class ModelController {
     this.routingCache.invalidateAgent(agent.id);
     this.routingCache.invalidateTenant(agent.tenant_id);
     return { ok: true };
+  }
+
+  /**
+   * Read again the lists no catalog can know: local servers and custom
+   * providers. The model picker calls it each time it opens.
+   */
+  @Post(':agentName/sync-models')
+  async syncModels(@TenantCtx() ctx: TenantContext, @Param() params: AgentNameParamDto) {
+    const agent = await this.resolveAgentService.resolve(ctx.tenantId, params.agentName, {
+      allowPlayground: true,
+    });
+    const [localChanged, customChanged] = await Promise.all([
+      this.discoveryService.refreshLocalLists(agent.tenant_id),
+      this.customModelSync.syncTenant(agent.tenant_id),
+    ]);
+    if (localChanged) this.routingCache.invalidateTenant(agent.tenant_id);
+    return { changed: localChanged || customChanged };
   }
 
   @Post(':agentName/providers/:provider/refresh-models')
@@ -185,6 +204,7 @@ export class ModelController {
           input_modalities: inputModalities,
           output_modalities: ['text'],
           quality_score: m.qualityScore,
+          ...(m.retired && { retired: true }),
           display_name: isCustom
             ? CustomProviderService.rawModelName(m.id)
             : displayNameForModel(m.provider, m.id, m.displayName, modelsDevEntry?.name),

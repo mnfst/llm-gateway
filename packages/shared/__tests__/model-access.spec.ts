@@ -10,6 +10,7 @@ import {
   isModelSelection,
   isNewModel,
   settleSelection,
+  withCatalogModels,
   type AllowedModel,
 } from '../src';
 
@@ -82,6 +83,26 @@ describe('a choice made while connecting', () => {
     expect(settleSelection(settled, ['c'])).toBe(settled);
     expect(settleSelection(undefined, ['c'])).toBeNull();
     expect(isNewModel(null, 'c')).toBe(false);
+  });
+});
+
+describe('what the catalog adds to a connection after a choice', () => {
+  const chosen = { models: ['a'], initial: null, known: ['a', 'b'] };
+
+  it('is on until the account turns it off', () => {
+    const next = withCatalogModels(chosen, ['a', 'b', 'c']);
+    expect(next).toEqual({ ...chosen, models: ['a', 'c'] });
+    // Still new: the account has not seen it in a choice yet.
+    expect(isNewModel(next, 'c')).toBe(true);
+    expect(isModelSelected(next, 'b')).toBe(false);
+  });
+
+  it('changes nothing without a choice, before the list is known, or with nothing new', () => {
+    expect(withCatalogModels(null, ['c'])).toBeNull();
+    expect(withCatalogModels(undefined, ['c'])).toBeNull();
+    const first = firstSelection(['a']);
+    expect(withCatalogModels(first, ['c'])).toBe(first);
+    expect(withCatalogModels(chosen, ['a', 'b'])).toBe(chosen);
   });
 });
 

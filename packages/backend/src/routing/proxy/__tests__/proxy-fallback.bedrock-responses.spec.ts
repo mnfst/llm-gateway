@@ -21,7 +21,7 @@ import { AutofixService } from '../../autofix/autofix.service';
 /**
  * A reasoning effort saved on the tier reaches `ProviderClient.forward` only
  * after the fallback service merges it into the body, so the Bedrock Runtime
- * GPT reroute has to see it there (mnfst/llm-gateway#3107).
+ * GPT reroute has to see it there (mnfst/manifest#3107).
  */
 
 const LUNA = 'us.openai.gpt-6-luna';

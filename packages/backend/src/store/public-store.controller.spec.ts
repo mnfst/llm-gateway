@@ -34,11 +34,16 @@ describe('PublicStoreController', () => {
     model('openai/gpt-5', 'openai'),
   ]);
   let controller: PublicStoreController;
+  let version: number | null = 1;
 
   beforeEach(() => {
     jest.useFakeTimers();
     listPublicModels.mockClear();
-    controller = new PublicStoreController({ listPublicModels } as never);
+    version = 1;
+    controller = new PublicStoreController(
+      { listPublicModels } as never,
+      { version: () => version } as never,
+    );
   });
 
   afterEach(() => jest.useRealTimers());
@@ -64,6 +69,14 @@ describe('PublicStoreController', () => {
     controller.getModel('openai', 'gpt-5');
     expect(listPublicModels).toHaveBeenCalledTimes(1);
     jest.advanceTimersByTime(PUBLIC_CATALOG_TTL_MS);
+    controller.listModels({});
+    expect(listPublicModels).toHaveBeenCalledTimes(2);
+  });
+
+  it('builds it again as soon as a new model catalog version loads', () => {
+    controller.listModels({});
+    version = 2;
+    controller.listModels({});
     controller.listModels({});
     expect(listPublicModels).toHaveBeenCalledTimes(2);
   });

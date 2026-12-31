@@ -1,10 +1,15 @@
-import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
+import { createMemo, createSignal, For, onMount, Show, type Component } from 'solid-js';
 import type { AuthType } from 'manifest-shared';
 import {
   CONNECTION_GROUP_LABELS,
   providerChoices,
   type Connection,
 } from '../../services/connections.js';
+import {
+  loadProviderCatalog,
+  providerCatalog,
+  providerCatalogFailed,
+} from '../../services/provider-catalog-store.js';
 import ProviderLogo from './ProviderLogo.jsx';
 
 export interface ProviderChoicesProps {
@@ -16,9 +21,11 @@ export interface ProviderChoicesProps {
   onCustom: () => void;
 }
 
-/** Every provider Manifest can connect, by the way it is paid. */
+/** Every provider Manifest's model catalog offers to connect, by the way it is paid. */
 const ProviderChoices: Component<ProviderChoicesProps> = (props) => {
   const [search, setSearch] = createSignal('');
+  // App loads the catalog once; this covers a panel opened before it answered.
+  onMount(() => void loadProviderCatalog());
   const groups = createMemo(() => {
     const text = search().trim().toLowerCase();
     return [...providerChoices(props.connections, props.showLocal)]
@@ -40,9 +47,30 @@ const ProviderChoices: Component<ProviderChoicesProps> = (props) => {
         value={search()}
         onInput={(event) => setSearch(event.currentTarget.value)}
       />
+      <Show when={providerCatalogFailed()}>
+        <p role="alert">
+          The providers could not be loaded.{' '}
+          <button
+            type="button"
+            class="btn btn--outline btn--sm"
+            onClick={() => void loadProviderCatalog(true)}
+          >
+            Retry
+          </button>
+        </p>
+      </Show>
+      <Show when={!providerCatalog() && !providerCatalogFailed()}>
+        <p class="store-filters__none" role="status">
+          Loading the providers…
+        </p>
+      </Show>
       <For
-        each={groups()}
-        fallback={<p class="store-filters__none">No provider with this name.</p>}
+        each={providerCatalog() ? groups() : []}
+        fallback={
+          <Show when={providerCatalog()}>
+            <p class="store-filters__none">No provider with this name.</p>
+          </Show>
+        }
       >
         {(group) => (
           <section aria-label={CONNECTION_GROUP_LABELS[group.authType]}>

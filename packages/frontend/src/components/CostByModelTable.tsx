@@ -9,7 +9,7 @@ import {
   resolveProviderId,
   stripCustomPrefix,
 } from '../services/routing-utils.js';
-import { PROVIDERS } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import InfoTooltip from './InfoTooltip.jsx';
 import {
   attemptSuccessRate,
@@ -50,9 +50,7 @@ function resolveRowProvider(row: CostByModelRow): string | undefined {
 function resolveRowProviderName(row: CostByModelRow): string | undefined {
   const id = resolveRowProvider(row);
   if (!id) return undefined;
-  return (
-    PROVIDERS.find((p) => p.id === id)?.name ?? (row.model ? inferProviderName(row.model) : id)
-  );
+  return getProvider(id)?.name ?? (row.model ? inferProviderName(row.model) : id);
 }
 
 const CostByModelTable: Component<CostByModelTableProps> = (props) => {

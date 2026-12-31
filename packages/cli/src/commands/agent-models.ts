@@ -29,11 +29,22 @@ export async function agentModelsGet(io: CliIo, argv: string[]): Promise<void> {
   printJson(io, await clientFromFlags(io, args).client.request('GET', path(agent)));
 }
 
+/** A provider by id or alias, or one only the install's model catalog knows, as the rows name it. */
+function providerOf(models: KeyModel[], input: string): string {
+  try {
+    return resolveProviderId(input);
+  } catch (error) {
+    const needle = input.trim().toLowerCase();
+    if (!models.some((row) => row.provider === needle)) throw error;
+    return needle;
+  }
+}
+
 /** The rows a list of model ids names: one id can be served by several providers. */
 function pick(models: KeyModel[], args: ParsedArgs, flag: string): AllowedModel[] | undefined {
   const ids = modelList(args.strings[flag]);
   if (!ids) return undefined;
-  const provider = args.strings['provider'] && resolveProviderId(args.strings['provider']);
+  const provider = args.strings['provider'] && providerOf(models, args.strings['provider']);
   const authType = args.strings['auth-type'];
   return ids.flatMap((id) => {
     const rows = models.filter(

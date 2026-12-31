@@ -38,7 +38,7 @@ import { usePlanRangeLock } from '../services/plan-range-lock.js';
 import { formatNumber, formatCost } from '../services/formatters.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { preloadModelDisplayNames } from '../services/model-display.js';
-import { PROVIDERS } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import { AGENT_COLORS } from '../components/MultiAgentTokenChart.jsx';
 import InfoTooltip from '../components/InfoTooltip.jsx';
 import UnifiedChartCard from '../components/UnifiedChartCard.jsx';
@@ -1406,7 +1406,7 @@ const GlobalOverview: Component = () => {
                                       const customName = isCustom
                                         ? (group.display_name ?? null)
                                         : null;
-                                      const prov = PROVIDERS.find((p) => p.id === group.provider);
+                                      const prov = getProvider(group.provider);
                                       const displayName =
                                         prov?.name ?? customName ?? group.provider;
                                       return (

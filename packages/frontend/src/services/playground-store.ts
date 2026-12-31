@@ -355,7 +355,7 @@ export function createPlaygroundStore(agentName: string): PlaygroundStore {
     // route through them, and the connected-provider match is the real test
     // of whether a call can succeed.
     const eligible = available.filter((m) => {
-      if (!m.auth_type) return false;
+      if (!m.auth_type || m.retired) return false;
       const dbId = resolveProviderId(m.provider) ?? m.provider.toLowerCase();
       return activeProviderIds.has(dbId) || activeProviderIds.has(m.provider.toLowerCase());
     });

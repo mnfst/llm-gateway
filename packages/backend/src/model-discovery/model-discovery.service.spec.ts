@@ -804,6 +804,26 @@ describe('ModelDiscoveryService', () => {
       });
     });
 
+    it('reads local servers again, and keeps the list of one that is off', async () => {
+      const ollama = makeProvider({ provider: 'ollama', auth_type: 'local', cached_models: null });
+      providerRepo.find.mockResolvedValue([
+        ollama,
+        makeProvider({ provider: 'custom:cp-1', auth_type: 'local' }),
+      ]);
+      const discover = jest.spyOn(service, 'discoverModels');
+      discover.mockResolvedValueOnce([makeModel({ id: 'llama3' })]);
+      expect(await service.refreshLocalLists('tenant-1')).toBe(true);
+      expect(discover).toHaveBeenCalledTimes(1);
+      expect(providerRepo.find).toHaveBeenLastCalledWith({
+        where: { tenant_id: 'tenant-1', is_active: true, auth_type: 'local' },
+      });
+      ollama.cached_models = [makeModel({ id: 'llama3' })];
+      discover.mockResolvedValueOnce([makeModel({ id: 'llama3' })]);
+      expect(await service.refreshLocalLists('tenant-1')).toBe(false);
+      discover.mockRejectedValueOnce(new Error('refused'));
+      expect(await service.refreshLocalLists('tenant-1')).toBe(false);
+    });
+
     it('refuses custom providers and reports the models entered by hand', async () => {
       // The connection row's discovery cache stays empty for custom providers;
       // reporting it read as a wiped catalog (#2962).
@@ -825,7 +845,7 @@ describe('ModelDiscoveryService', () => {
       expect(result.ok).toBe(false);
       expect(result.model_count).toBe(2);
       expect(result.last_fetched_at).toBe('2026-04-12T08:00:00.000Z');
-      expect(result.error).toContain('Custom providers are managed manually');
+      expect(result.error).toContain('added by themselves');
     });
 
     it('reports zero models when the custom provider row is gone', async () => {
@@ -2035,12 +2055,14 @@ describe('ModelDiscoveryService', () => {
         'claude-fable-5',
         'claude-fable-5-1',
         'claude-fable-5-2',
-        'claude-haiku-4',
+        'claude-haiku-4-5',
         'claude-haiku-5-5',
-        'claude-opus-4',
+        'claude-opus-4-6',
+        'claude-opus-4-7',
+        'claude-opus-4-8',
         'claude-opus-5',
         'claude-opus-5-5',
-        'claude-sonnet-4',
+        'claude-sonnet-4-6',
         'claude-sonnet-5',
         'claude-sonnet-5-5',
       ]);
@@ -2398,10 +2420,9 @@ describe('ModelDiscoveryService', () => {
       );
 
       const ids = result.map((m) => m.id);
-      expect(ids).toContain('gpt-5.5');
-      expect(ids).toContain('gpt-5.4');
-      expect(ids).toContain('gpt-5.3-codex-spark');
-      expect(ids).not.toContain('gpt-5.2-codex');
+      expect(ids).toContain('gpt-6-sol');
+      expect(ids).toContain('gpt-5.6-luna');
+      expect(ids).not.toContain('gpt-5.5');
       expect(ids).not.toContain('gpt-5.1-codex-max');
       expect(ids).not.toContain('gpt-4o');
       // All should be stamped as subscription
@@ -2633,8 +2654,8 @@ describe('ModelDiscoveryService', () => {
 
       const result = supplementWithKnownModels(raw, 'openai');
 
-      // 1 discovered + 11 ChatGPT-account supported knownModels
-      expect(result.length).toBe(12);
+      // 1 discovered + 7 ChatGPT-account supported knownModels
+      expect(result.length).toBe(8);
       expect(result[0].id).toBe('gpt-oss-120b');
       expect(result.map((m) => m.id)).toContain('gpt-6-astra');
       expect(result.map((m) => m.id)).toContain('gpt-6.1-sol');
@@ -2643,11 +2664,7 @@ describe('ModelDiscoveryService', () => {
       expect(result.map((m) => m.id)).toContain('gpt-5.6-sol');
       expect(result.map((m) => m.id)).toContain('gpt-5.6-terra');
       expect(result.map((m) => m.id)).toContain('gpt-5.6-luna');
-      expect(result.map((m) => m.id)).toContain('gpt-5.5');
-      expect(result.map((m) => m.id)).toContain('gpt-5.4');
-      expect(result.map((m) => m.id)).toContain('gpt-5.4-mini');
-      expect(result.map((m) => m.id)).toContain('gpt-5.3-codex-spark');
-      expect(result.map((m) => m.id)).not.toContain('gpt-5.2-codex');
+      expect(result.map((m) => m.id)).not.toContain('gpt-5.5');
     });
 
     it('should not duplicate models already in raw', () => {
@@ -2665,16 +2682,16 @@ describe('ModelDiscoveryService', () => {
 
     it('should not add knownModel when a dated version already exists', () => {
       const raw: DiscoveredModel[] = [
-        makeModel({ id: 'claude-opus-4-20260301', provider: 'anthropic' }),
+        makeModel({ id: 'claude-haiku-4-5-20251001', provider: 'anthropic' }),
       ];
 
       const result = supplementWithKnownModels(raw, 'anthropic');
 
-      // claude-opus-4 is covered by claude-opus-4-20260301
-      expect(result.map((m) => m.id)).not.toContain('claude-opus-4');
-      // claude-sonnet-4 and claude-haiku-4 are NOT covered
-      expect(result.map((m) => m.id)).toContain('claude-sonnet-4');
-      expect(result.map((m) => m.id)).toContain('claude-haiku-4');
+      // claude-haiku-4-5 is covered by claude-haiku-4-5-20251001
+      expect(result.map((m) => m.id)).not.toContain('claude-haiku-4-5');
+      // claude-sonnet-4-6 and claude-opus-4-8 are NOT covered
+      expect(result.map((m) => m.id)).toContain('claude-sonnet-4-6');
+      expect(result.map((m) => m.id)).toContain('claude-opus-4-8');
     });
 
     it('should set zero pricing on supplemented models', () => {

@@ -31,7 +31,12 @@ describe('ProviderKeyService', () => {
   let discoveryService: jest.Mocked<
     Pick<
       ModelDiscoveryService,
-      'getAllowedModels' | 'getModelForAgent' | 'getModelsForAgent' | 'listServedModels'
+      | 'getAllowedModels'
+      | 'getModelForAgent'
+      | 'getModelsForAgent'
+      | 'listServedModels'
+      | 'catalogStillServes'
+      | 'selectionOf'
     >
   >;
   let routingCache: {
@@ -52,6 +57,10 @@ describe('ProviderKeyService', () => {
       getAllowedModels: jest.fn().mockResolvedValue(null),
       listServedModels: jest.fn().mockResolvedValue([]),
       getModelsForAgent: jest.fn().mockResolvedValue([]),
+      catalogStillServes: jest.fn().mockReturnValue(false),
+      selectionOf: jest.fn(
+        (p: { model_selection?: unknown }) => p.model_selection ?? null,
+      ) as never,
     };
     routingCache = {
       getProviderKeys: jest.fn().mockReturnValue(undefined),
@@ -693,6 +702,42 @@ describe('ProviderKeyService', () => {
           model: 'retired-model',
         }),
       ).toBe(false);
+    });
+
+    it('keeps a route to a model the catalog says is still served', async () => {
+      // The model came from the catalog, which stops offering it once deprecated.
+      discoveryService.getModelsForAgent.mockResolvedValue([
+        discovered('openai', 'gpt-4o', 'api_key'),
+      ]);
+      discoveryService.catalogStillServes.mockReturnValue(true);
+      providerRepo.find.mockResolvedValue([
+        { provider: 'openai', auth_type: 'api_key', is_active: true } as TenantProvider,
+      ]);
+      const route = { provider: 'openai', authType: 'api_key' as const, model: 'gpt-old' };
+      expect(await svc.isRouteAvailable('tenant-1', route)).toBe(true);
+      expect(discoveryService.catalogStillServes).toHaveBeenCalledWith(
+        'openai',
+        'api_key',
+        'gpt-old',
+      );
+      providerRepo.find.mockResolvedValue([]);
+      expect(await svc.isRouteAvailable('tenant-1', route)).toBe(false);
+    });
+
+    it('does not read a list made only of catalog models as proof a model is gone', async () => {
+      discoveryService.getModelsForAgent.mockResolvedValue([
+        { id: 'gpt-new', provider: 'openai', authType: 'api_key', fromCatalog: true } as never,
+      ]);
+      providerRepo.find.mockResolvedValue([
+        { provider: 'openai', auth_type: 'api_key', is_active: true } as TenantProvider,
+      ]);
+      expect(
+        await svc.isRouteAvailable('tenant-1', {
+          provider: 'openai',
+          authType: 'api_key',
+          model: 'ft:gpt-4o:acme',
+        }),
+      ).toBe(true);
     });
 
     it('falls back to an active provider record when discovery is cold', async () => {

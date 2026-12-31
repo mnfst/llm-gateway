@@ -39,7 +39,8 @@ vi.mock('../../src/services/providers.js', () => ({
   DEFAULT_STAGE: { id: 'default', step: 0, label: 'Default', desc: '' },
 }));
 
-vi.mock('../../src/services/provider-utils.js', () => ({
+vi.mock('../../src/services/provider-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/provider-utils.js')>()),
   getModelLabel: (_p: string, m: string) => m,
 }));
 

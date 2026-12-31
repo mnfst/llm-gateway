@@ -17,12 +17,11 @@ export const SUBSCRIPTION_PROVIDER_CONFIGS: Readonly<
       // need their own entry — the claude-fable-5 prefix alone never emits it.
       'claude-fable-5-1',
       'claude-fable-5-2',
-      'claude-opus-4',
-      'claude-sonnet-4',
-      'claude-haiku-4',
-      // claude-opus-4-6 / claude-haiku-4-5 are already matched by the
-      // claude-opus-4 / claude-haiku-4 prefixes above. claude-opus-5 is not —
-      // the 5 generation dropped the 4.x prefix, so it needs its own entry.
+      'claude-opus-4-6',
+      'claude-opus-4-7',
+      'claude-opus-4-8',
+      'claude-sonnet-4-6',
+      'claude-haiku-4-5',
       'claude-opus-5',
       // Opus 5.5 is a point release callers address directly, so it needs its
       // own entry too: prefix matching lets it inherit claude-opus-5's context
@@ -31,7 +30,6 @@ export const SUBSCRIPTION_PROVIDER_CONFIGS: Readonly<
       'claude-sonnet-5',
       // Same as Opus 5.5: a point release the curated list must name itself.
       'claude-sonnet-5-5',
-      // Haiku 5.5 is not matched by the claude-haiku-4 prefix either.
       'claude-haiku-5-5',
     ]),
     subscriptionCapabilities: Object.freeze({
@@ -80,10 +78,6 @@ export const SUBSCRIPTION_PROVIDER_CONFIGS: Readonly<
       'gpt-5.6-sol',
       'gpt-5.6-terra',
       'gpt-5.6-luna',
-      'gpt-5.5',
-      'gpt-5.4',
-      'gpt-5.4-mini',
-      'gpt-5.3-codex-spark',
     ]),
     knownModelsMatch: 'exact' as const,
     subscriptionCapabilities: Object.freeze({

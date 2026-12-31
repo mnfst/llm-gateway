@@ -1174,7 +1174,7 @@ describe('ProxyMessageRecorder', () => {
           errorBody: JSON.stringify({
             error: {
               message:
-                '[🦚 Manifest M102] anthropic subscription credentials could not be refreshed. Reconnect OAuth here: https://x/routing See https://manifest.build/llm-gateway/docs/errors/M102/',
+                '[🦚 Manifest M102] anthropic subscription credentials could not be refreshed. Reconnect OAuth here: https://x/routing See https://manifest.build/docs/errors/M102/',
             },
           }),
           fallbackIndex: 0,
@@ -1386,7 +1386,7 @@ describe('ProxyMessageRecorder', () => {
       const body = JSON.stringify({
         error: {
           message:
-            '[🦚 Manifest M102] openai subscription credentials could not be refreshed. Reconnect OAuth here: https://x/routing See https://manifest.build/llm-gateway/docs/errors/M102/',
+            '[🦚 Manifest M102] openai subscription credentials could not be refreshed. Reconnect OAuth here: https://x/routing See https://manifest.build/docs/errors/M102/',
         },
       });
       await recorder.recordPrimaryFailure(
@@ -1783,7 +1783,7 @@ describe('ProxyMessageRecorder', () => {
     });
 
     it('produces N separate inserts for N successive calls with identical usage, model and agent', async () => {
-      // The regression pinned by mnfst/llm-gateway#2513: ProxyMessageDedup used to
+      // The regression pinned by mnfst/manifest#2513: ProxyMessageDedup used to
       // treat "same tenant/agent/model/usage within a short window" as a
       // duplicate and silently drop it via an update-into-existing-row path.
       // Distinct requests that happen to look alike must each persist their

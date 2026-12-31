@@ -27,6 +27,7 @@ function build(
   const query = jest.fn().mockResolvedValue(undefined);
   const manager = { getRepository: () => ({ createQueryBuilder: () => builder }), query };
   const discovery = {
+    selectionOf: (p: { model_selection?: unknown }) => p.model_selection ?? null,
     listConnectionModels: jest.fn().mockResolvedValue([
       {
         connection: {

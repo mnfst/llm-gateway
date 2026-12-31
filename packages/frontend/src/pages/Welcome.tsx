@@ -14,7 +14,6 @@ import {
   onCleanup,
   untrack,
   type Component,
-  type JSX,
 } from 'solid-js';
 import ProviderSelectModal from '../components/ProviderSelectModal.jsx';
 import ConnectPlatformBlock from '../components/ConnectPlatformBlock.jsx';
@@ -32,8 +31,13 @@ import {
   type OnboardingMessageSummary,
 } from './welcome-helpers.js';
 import { createRoutingActions } from './RoutingActions.js';
-import { providerIcon } from '../components/ProviderIcon.jsx';
-import { PROVIDERS, subscriptionCatalog } from '../services/providers.js';
+import {
+  loadProviderCatalog,
+  offeredProviderDefs,
+  providerCatalog,
+  providerCatalogFailed,
+} from '../services/provider-catalog-store.js';
+import ProviderMark from '../components/ProviderMark.jsx';
 import { createSafeResource } from '../services/safe-resource.js';
 import { authClient } from '../services/auth-client.js';
 import {
@@ -56,7 +60,6 @@ import {
 } from '../services/api.js';
 import type { RequestParamDefaults } from 'manifest-shared';
 import { getMessages } from '../services/api/messages.js';
-import { customProviderColor } from '../services/formatters.js';
 import { markAgentCreated } from '../services/recent-agents.js';
 import { useRightSidebar } from '../services/right-sidebar.jsx';
 import { hasOnboardingBeenDone, markOnboardingDone } from '../services/onboarding.js';
@@ -86,40 +89,6 @@ const STEP_META: Record<StepId, { label: string }> = {
   playground: { label: 'Test models' },
   route: { label: 'Configure routing' },
   activate: { label: 'Connect a platform & go live' },
-};
-
-/** Replicates ProviderMark from ProviderConnectionsPage (icon or colored initial). */
-const ProviderMark: Component<{ providerId: string; name: string; size?: number }> = (props) => {
-  const s = () => props.size ?? 20;
-  return (
-    <Show
-      when={providerIcon(props.providerId, s())}
-      fallback={
-        <span
-          style={
-            {
-              display: 'inline-flex',
-              'align-items': 'center',
-              'justify-content': 'center',
-              width: `${s()}px`,
-              height: `${s()}px`,
-              'border-radius': '4px',
-              'font-size': s() > 20 ? '12px' : '11px',
-              'font-weight': '600',
-              color: 'white',
-              background: customProviderColor(props.name || props.providerId),
-            } as JSX.CSSProperties
-          }
-        >
-          {(props.name || props.providerId).charAt(0).toUpperCase()}
-        </span>
-      }
-    >
-      <span style={`display:flex;align-items:center;width:${s()}px;height:${s()}px`}>
-        {providerIcon(props.providerId, s())}
-      </span>
-    </Show>
-  );
 };
 
 const Welcome: Component = () => {
@@ -258,11 +227,14 @@ const Welcome: Component = () => {
     'copilot',
   ];
 
+  // Manifest's catalog decides which providers are offered (provider-catalog-store).
+  void loadProviderCatalog();
+  const providerListLoading = () => !providerCatalog() && !providerCatalogFailed();
   const allTabProviders = () => {
     if (tab() === 'subscription')
-      return subscriptionCatalog(PROVIDERS, (id) => isConnected(id, 'subscription'));
-    if (tab() === 'local') return PROVIDERS.filter((p) => p.localOnly);
-    return PROVIDERS.filter((p) => !p.subscriptionOnly && !p.localOnly);
+      return offeredProviderDefs('subscriptions', (id) => isConnected(id, 'subscription'));
+    if (tab() === 'local') return offeredProviderDefs('local', (id) => isConnected(id, 'local'));
+    return offeredProviderDefs('byok', (id) => isConnected(id, 'api_key'));
   };
 
   // Popular providers first, then the rest in catalog order.
@@ -762,7 +734,7 @@ const Welcome: Component = () => {
         <div class="welcome__sidebar-top">
           <img
             src="/logotype-white.svg"
-            alt="Manifest LLM Gateway"
+            alt="Manifest"
             class="welcome__logo-mark welcome__logo-light"
           />
           <img src="/logotype-dark.svg" alt="" class="welcome__logo-mark welcome__logo-dark" />
@@ -951,7 +923,7 @@ const Welcome: Component = () => {
               </div>
 
               <Show
-                when={!providers.loading && providerAgent()}
+                when={!providers.loading && providerAgent() && !providerListLoading()}
                 fallback={
                   <div class="welcome__pending">
                     <span class="welcome__spinner" />
@@ -991,6 +963,12 @@ const Welcome: Component = () => {
                     }}
                   </For>
                 </div>
+              </Show>
+              <Show when={providerCatalogFailed()}>
+                <ErrorState
+                  title="We could not load the list of supported providers"
+                  onRetry={() => void loadProviderCatalog(true)}
+                />
               </Show>
               <Show when={providersError()}>
                 <ErrorState

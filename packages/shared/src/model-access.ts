@@ -79,6 +79,22 @@ export function settleSelection(
   return { ...selection, known: [...listed] };
 }
 
+/**
+ * The choice with what Manifest's catalog added to the connection since it was
+ * made: those models are on until the account turns them off, as they are on a
+ * connection that never chose. A provider's own later models stay off.
+ */
+export function withCatalogModels(
+  selection: ModelSelection | null | undefined,
+  added: readonly string[],
+): ModelSelection | null {
+  if (!selection || selection.known.length === 0) return selection ?? null;
+  const fresh = added.filter(
+    (id) => !selection.known.includes(id) && !selection.models.includes(id),
+  );
+  return fresh.length > 0 ? { ...selection, models: [...selection.models, ...fresh] } : selection;
+}
+
 /** Whether the provider added this model since the choice was made. Never when every model is used. */
 export function isNewModel(selection: ModelSelection | null | undefined, modelId: string): boolean {
   return !!selection && selection.known.length > 0 && !selection.known.includes(modelId);

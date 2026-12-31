@@ -37,7 +37,7 @@ export class ModelSelectionService {
     const found = connections.find(({ connection }) => connection.id === connectionId);
     if (!found) return null;
     const { connection, models } = found;
-    const selection = connection.model_selection;
+    const selection = this.discovery.selectionOf(connection);
     return {
       connection_id: connection.id,
       provider: connection.provider,
@@ -88,7 +88,7 @@ export class ModelSelectionService {
         });
         const models = listed.get(id);
         if (!models || !row) throw new NotFoundException(`Connection not found: ${id}`);
-        const next = nextSelection(row, models, change);
+        const next = nextSelection(row, this.discovery.selectionOf(row), models, change);
         await manager.query(
           `UPDATE "tenant_providers" SET "model_selection" = $1::jsonb WHERE "id" = $2`,
           [next && JSON.stringify(next), id],
@@ -105,11 +105,12 @@ export class ModelSelectionService {
 
 function nextSelection(
   row: TenantProvider,
+  current: ModelSelection | null,
   listed: readonly string[],
   change: ModelSelectionChange,
 ): ModelSelection | null {
   // A model the provider no longer lists can still be turned off.
-  const known = new Set([...listed, ...(row.model_selection?.models ?? [])]);
+  const known = new Set([...listed, ...(current?.models ?? [])]);
   const unknown = [
     ...(change.models ?? []),
     ...(change.activate ?? []),
@@ -120,5 +121,5 @@ function nextSelection(
       `The connection "${row.label}" (${row.provider}) does not list: ${unknown.join(', ')}`,
     );
   }
-  return applySelectionChange(row.model_selection, listed, change);
+  return applySelectionChange(current, listed, change);
 }

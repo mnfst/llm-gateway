@@ -734,6 +734,14 @@
         "tags.css"
       ]
     },
+    "catalog-logo": {
+      "classes": [
+        "catalog-logo--text-color"
+      ],
+      "files": [
+        "routing-providers.css"
+      ]
+    },
     "chart-card": {
       "classes": [
         "chart-card",
@@ -2375,6 +2383,7 @@
       "classes": [
         "page-header",
         "page-header--wrap",
+        "page-header__actions",
         "page-header__intro",
         "page-header__subtitle",
         "page-header__title"
@@ -3618,6 +3627,7 @@
     "store-page": {
       "classes": [
         "store-page",
+        "store-page__actions",
         "store-page__body",
         "store-page__count",
         "store-page__empty",
@@ -4223,21 +4233,21 @@
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 323
+      "line": 329
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "nowrap",
       "file": "store.css",
-      "line": 326
+      "line": 332
     },
     {
       "selector": ".provider-choices__row",
       "prop": "min-height",
       "value": "40px",
       "file": "store.css",
-      "line": 375
+      "line": 381
     },
     {
       "selector": ".hljs-attr",
@@ -4405,24 +4415,24 @@
       "prop": "min-height",
       "value": "32px",
       "file": "store.css",
-      "line": 272,
-      "losesTo": "store.css:375"
+      "line": 278,
+      "losesTo": "store.css:381"
     },
     {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 312,
-      "losesTo": "store.css:326"
+      "line": 318,
+      "losesTo": "store.css:332"
     },
     {
       "selector": ".connection-band__rename",
       "prop": "flex-wrap",
       "value": "wrap",
       "file": "store.css",
-      "line": 312,
-      "losesTo": "store.css:323"
+      "line": 318,
+      "losesTo": "store.css:329"
     },
     {
       "selector": "input[type='radio']",
@@ -4559,8 +4569,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 314,
-    "classes": 1598,
+    "blocks": 315,
+    "classes": 1601,
     "canonicalRules": 17,
     "ghostRules": 17
   }

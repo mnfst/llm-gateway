@@ -1,7 +1,7 @@
 import { requirePositional, parseArgs } from '../args';
 import { CliIo, clientFromFlags, printJson } from '../context';
 import { CliError } from '../errors';
-import { resolveProviderId } from './provider';
+import { resolveOfferedProviderId } from './provider';
 
 interface StoreOffer {
   provider: string;
@@ -40,7 +40,8 @@ export async function storeList(io: CliIo, argv: string[]): Promise<void> {
     query.set('max_input_price', args.strings['max-input-price']);
   }
   for (const provider of args.lists['provider'] ?? []) {
-    query.append('provider', resolveProviderId(provider));
+    // A provider only the install's model catalog knows is a provider like any other.
+    query.append('provider', await resolveOfferedProviderId(io, args, provider));
   }
   for (const authType of args.lists['auth-type'] ?? []) query.append('auth_type', authType);
   for (const maker of args.lists['maker'] ?? []) query.append('maker', maker);

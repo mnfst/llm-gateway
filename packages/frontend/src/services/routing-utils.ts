@@ -2,6 +2,7 @@ import { PROVIDERS } from './providers.js';
 import { inferProviderFromModel, SHARED_PROVIDERS } from 'manifest-shared';
 import type { AuthType, ModelRoute, RoutingProvider } from './api.js';
 import { effectiveTierRoute } from './effective-tier-route.js';
+import { catalogOnlyProvider } from './provider-catalog-store.js';
 
 export interface RouteSlots {
   override_route?: ModelRoute | null;
@@ -165,7 +166,10 @@ export function resolveProviderId(dbProvider: string): string | undefined {
 
   const key = dbProvider.toLowerCase();
   const alias = PROVIDER_ALIASES[key];
-  return PROVIDERS.find((p) => p.id === key || p.id === alias || p.name.toLowerCase() === key)?.id;
+  return (
+    PROVIDERS.find((p) => p.id === key || p.id === alias || p.name.toLowerCase() === key) ??
+    catalogOnlyProvider(key)
+  )?.id;
 }
 
 export { inferProviderFromModel };

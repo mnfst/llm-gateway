@@ -26,7 +26,7 @@ import { type MessageRow } from '../components/message-table-types.js';
 import { agentDisplayName } from '../services/agent-display-name.js';
 import { createSafeResource } from '../services/safe-resource.js';
 import { agentPlatform } from '../services/agent-platform-store.js';
-import { PROVIDERS } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import { getOverview, getOverviewDetails } from '../services/api.js';
 import {
   getAutofixTimeseries,
@@ -449,8 +449,7 @@ const Overview: Component = () => {
   const filteredTokenTs = createMemo(() => filterTs(providerTokenTs()));
   const filteredCostTs = createMemo(() => filterTs(providerCostTs()));
 
-  const providerDisplayName = (provId: string): string =>
-    PROVIDERS.find((p) => p.id === provId)?.name ?? provId;
+  const providerDisplayName = (provId: string): string => getProvider(provId)?.name ?? provId;
 
   // One layout for the Overview of every key of the account.
   const layout = createPageLayout('key_overview');

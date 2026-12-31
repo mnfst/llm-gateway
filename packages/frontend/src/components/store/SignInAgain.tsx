@@ -1,7 +1,7 @@
 import { createSignal, Match, Switch, type Component } from 'solid-js';
 import type { AuthType } from 'manifest-shared';
 import type { Connection } from '../../services/connections.js';
-import { PROVIDERS } from '../../services/providers.js';
+import { getProvider } from '../../services/provider-utils.js';
 import AnthropicOAuthDetailView from '../AnthropicOAuthDetailView.jsx';
 import CopilotDeviceLogin from '../CopilotDeviceLogin.jsx';
 import DeviceCodeDetailView from '../DeviceCodeDetailView.jsx';
@@ -9,7 +9,7 @@ import OAuthDetailView from '../OAuthDetailView.jsx';
 
 /** Whether the connection is made by signing in. Other subscriptions are a key to paste. */
 export function signsIn(connection: Connection): boolean {
-  const provider = PROVIDERS.find((p) => p.id === connection.provider);
+  const provider = getProvider(connection.provider);
   return (
     connection.authType === 'subscription' &&
     !!provider?.subscriptionAuthMode &&
@@ -28,7 +28,7 @@ export interface SignInAgainProps {
 const SignInAgain: Component<SignInAgainProps> = (props) => {
   const [busy, setBusy] = createSignal(false);
   const [selectedAuthType] = createSignal<AuthType>('subscription');
-  const provider = PROVIDERS.find((p) => p.id === props.connection.provider)!;
+  const provider = getProvider(props.connection.provider)!;
   // The forms show their sign-in button for a provider that is not connected.
   const form = {
     provDef: provider,

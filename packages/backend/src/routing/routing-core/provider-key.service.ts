@@ -46,10 +46,6 @@ function forLog(label: string): string {
     : cleaned;
 }
 
-function selectionOf(row: TenantProvider | undefined): Pick<CachedProviderKey, 'modelSelection'> {
-  return row?.model_selection ? { modelSelection: row.model_selection } : {};
-}
-
 function keysServing(
   keys: CachedProviderKey[],
   provider: string,
@@ -62,6 +58,11 @@ function keysServing(
 export class ProviderKeyService {
   private readonly logger = new Logger(ProviderKeyService.name);
   private readonly stalePinWarnings = new Map<string, number>();
+
+  private selectionOf(row: TenantProvider | undefined): Pick<CachedProviderKey, 'modelSelection'> {
+    const modelSelection = row && this.discoveryService.selectionOf(row);
+    return modelSelection ? { modelSelection } : {};
+  }
 
   constructor(
     @InjectRepository(TenantProvider)
@@ -95,7 +96,7 @@ export class ProviderKeyService {
           priority: 0,
           apiKey: '',
           region: null,
-          ...selectionOf(await this.findOllamaConnection(tenantId)),
+          ...this.selectionOf(await this.findOllamaConnection(tenantId)),
         },
       ];
     }
@@ -399,7 +400,7 @@ export class ProviderKeyService {
             priority: record.priority,
             apiKey: '',
             region: record.region,
-            ...selectionOf(record),
+            ...this.selectionOf(record),
           },
         ];
       }
@@ -412,7 +413,7 @@ export class ProviderKeyService {
             priority: record.priority,
             apiKey: '',
             region: record.region,
-            ...selectionOf(record),
+            ...this.selectionOf(record),
           },
         ];
       }
@@ -426,7 +427,7 @@ export class ProviderKeyService {
           priority: record.priority,
           apiKey: decryptWithAny(record.api_key_encrypted, getDecryptionSecrets()).plaintext,
           region: record.region,
-          ...selectionOf(record),
+          ...this.selectionOf(record),
         },
       ];
     } catch {
@@ -462,7 +463,9 @@ export class ProviderKeyService {
         agentId,
       )
     ).filter(
-      (r) => isManifestUsableProvider(r) && isServedBy(r.model_selection, r.provider, model),
+      (r) =>
+        isManifestUsableProvider(r) &&
+        isServedBy(this.discoveryService.selectionOf(r), r.provider, model),
     );
     if (pricing) {
       const names = expandProviderNames([pricing.provider]);
@@ -503,7 +506,12 @@ export class ProviderKeyService {
         (!route.authType || !m.authType || m.authType === route.authType),
     );
     if (connectionModels.some((m) => m.id === route.model)) return true;
-    if (connectionModels.length > 0) return false;
+    const served = this.discoveryService.catalogStillServes(
+      route.provider,
+      route.authType,
+      route.model,
+    );
+    if (!served && connectionModels.some((m) => !m.fromCatalog)) return false;
 
     // Qwen/Alibaba model IDs must come from native discovery. The provider has
     // region-specific routable names, so an active key alone is not enough.

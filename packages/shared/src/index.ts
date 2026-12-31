@@ -66,6 +66,7 @@ export {
   applySelectionChange,
   firstSelection,
   settleSelection,
+  withCatalogModels,
   isNewModel,
   isAllowedModel,
   isAllowedModelArray,

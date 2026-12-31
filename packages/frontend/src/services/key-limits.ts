@@ -8,7 +8,7 @@ import {
 import { changeKeyLimits, getModelKeys } from './api/store.js';
 import type { ChoiceRow } from './model-choice.js';
 import type { Panel } from './panel.js';
-import { PROVIDERS } from './providers.js';
+import { getProvider } from './provider-utils.js';
 import { PAYMENT_LABELS } from './store-view.js';
 import { toast } from './toast-store.js';
 
@@ -52,10 +52,7 @@ export function limitRows(
     .map((model) => {
       const id = allowedModelKey(model);
       const found = byOffer.get(id);
-      const provider =
-        found?.provider ??
-        PROVIDERS.find((known) => known.id === model.provider)?.name ??
-        model.provider;
+      const provider = found?.provider ?? getProvider(model.provider)?.name ?? model.provider;
       return {
         id,
         name: found?.item.name ?? model.name,

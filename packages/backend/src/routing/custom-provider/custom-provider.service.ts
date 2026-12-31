@@ -33,6 +33,7 @@ import { isSelfHosted } from '../../common/utils/detect-self-hosted';
 import { decryptWithAny, getDecryptionSecrets } from '../../common/utils/crypto.util';
 import { ModelPricingCacheService } from '../../model-prices/model-pricing-cache.service';
 import { ModelsDevSyncService } from '../../database/models-dev-sync.service';
+import { ModelCatalogService } from '../../model-catalog/model-catalog.service';
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
 import { classifyProbeError } from './probe-error';
 
@@ -102,6 +103,14 @@ function authTypeForCustomProvider(name: string): AuthType {
   return isLocalCustomProviderName(name) ? 'local' : 'api_key';
 }
 
+function sameModels(
+  a: readonly CustomProviderModel[] | null,
+  b: readonly CustomProviderModel[],
+): boolean {
+  const names = new Set((a ?? []).map((m) => m.model_name));
+  return names.size === b.length && b.every((m) => names.has(m.model_name));
+}
+
 const ALIAS_UNIQUE_INDEX = 'IDX_custom_providers_tenant_alias';
 const PG_UNIQUE_VIOLATION = '23505';
 
@@ -130,6 +139,9 @@ export class CustomProviderService {
     @Optional()
     @Inject(ModelsDevSyncService)
     private readonly modelsDevSync: ModelsDevSyncService | null = null,
+    @Optional()
+    @Inject(ModelCatalogService)
+    private readonly modelCatalog: ModelCatalogService | null = null,
   ) {}
 
   /**
@@ -152,7 +164,7 @@ export class CustomProviderService {
     allForTenant: CustomProvider[],
     excludeId?: string,
   ): void {
-    if (isReservedCustomProviderAlias(alias)) {
+    if (isReservedCustomProviderAlias(alias) || this.isCatalogProvider(alias)) {
       throw new BadRequestException(`Alias "${alias}" is reserved for a built-in provider`);
     }
     const dup = allForTenant.find((r) => r.id !== excludeId && r.alias?.toLowerCase() === alias);
@@ -161,10 +173,15 @@ export class CustomProviderService {
     }
   }
 
+  /** A provider only the model catalog knows publishes its models under its own id. */
+  private isCatalogProvider(alias: string): boolean {
+    return !!this.modelCatalog?.compatibleEndpoint(alias);
+  }
+
   /** Default alias for a new provider: derived from the name, or none when taken. */
   private defaultAlias(name: string, allForTenant: CustomProvider[]): string | null {
     const derived = deriveCustomProviderAlias(name);
-    if (!derived) return null;
+    if (!derived || this.isCatalogProvider(derived)) return null;
     return allForTenant.some((r) => r.alias?.toLowerCase() === derived) ? null : derived;
   }
 
@@ -325,6 +342,7 @@ export class CustomProviderService {
       base_url: dto.base_url,
       api_kind: dto.api_kind ?? 'openai',
       models: this.enrichCustomProviderModels(dto.name, dto.models),
+      known_models: null,
       created_at: new Date().toISOString(),
     });
     // A custom provider is two rows that must exist together: the
@@ -425,6 +443,7 @@ export class CustomProviderService {
       } catch (err) {
         throw new BadRequestException((err as Error).message);
       }
+      if (cp.base_url !== dto.base_url) cp.known_models = null;
       cp.base_url = dto.base_url;
     }
 
@@ -433,6 +452,9 @@ export class CustomProviderService {
     }
 
     if (dto.models !== undefined) {
+      // The user chose again among what the server lists: what is left out now
+      // must stay out, so the server is read afresh before it adds anything.
+      if (!sameModels(cp.models, dto.models)) cp.known_models = null;
       cp.models = this.enrichCustomProviderModels(cp.name, dto.models);
     }
 
@@ -665,7 +687,8 @@ export class CustomProviderService {
     }
   }
 
-  private enrichCustomProviderModels(
+  /** Fill in the prices and limits models.dev knows, keeping every value given. */
+  enrichCustomProviderModels(
     providerName: string | undefined,
     models: readonly CustomProviderModel[],
     options: { defaultContextWindow?: boolean } = {},

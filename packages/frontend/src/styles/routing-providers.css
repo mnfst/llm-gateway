@@ -674,6 +674,15 @@
   line-height: 0;
 }
 
+/* A one-color logo from the provider catalog, in the text color of the theme */
+.catalog-logo--text-color {
+  display: inline-block;
+  flex-shrink: 0;
+  background: hsl(var(--foreground));
+  -webkit-mask: var(--catalog-logo) center / contain no-repeat;
+  mask: var(--catalog-logo) center / contain no-repeat;
+}
+
 /* ── Copilot Device Login ── */
 
 .copilot-device-login__code-box {

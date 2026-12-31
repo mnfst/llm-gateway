@@ -1,7 +1,7 @@
 import { CliIo, clientFromFlags, printJson } from '../context';
 import { parseArgs, requirePositional } from '../args';
 import { slugifyAgentName } from '../slug';
-import { resolveProviderId } from './provider';
+import { resolveOfferedProviderId } from './provider';
 
 interface ModelRow {
   model_name?: string;
@@ -37,7 +37,7 @@ export async function modelsList(io: CliIo, argv: string[]): Promise<void> {
   const providerFilter = providerInput
     ? /^custom:/i.test(providerInput.trim())
       ? `custom:${providerInput.trim().slice('custom:'.length)}`
-      : resolveProviderId(providerInput)
+      : await resolveOfferedProviderId(io, args, providerInput)
     : null;
   const includeCost = Boolean(args.booleans['cost']);
   const includeCapabilities = Boolean(args.booleans['capabilities']);

@@ -4,6 +4,8 @@ import { Agent } from '../entities/agent.entity';
 import { ApiKey } from '../entities/api-key.entity';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { ManifestRequest } from '../entities/request.entity';
+import { ModelCatalogService } from '../model-catalog/model-catalog.service';
+import { ACME } from '../model-catalog/model-catalog.testing';
 import { DepthAggregatesService } from './depth-aggregates.service';
 import type { BucketRow } from './buckets';
 import type { TelemetryDepthFields } from './dto/telemetry-payload';
@@ -158,6 +160,10 @@ async function makeServiceWithRepo(partial: Partial<MockData>): Promise<MakeServ
       { provide: getRepositoryToken(ManifestRequest), useValue: requestsRepo },
       { provide: getRepositoryToken(ApiKey), useValue: apiKeysRepo },
       { provide: DepthAggregatesService, useValue: { build: async () => data.depth } },
+      {
+        provide: ModelCatalogService,
+        useValue: { provider: (id: string) => (id.toLowerCase() === 'acme' ? ACME : null) },
+      },
     ],
   }).compile();
 
@@ -241,6 +247,20 @@ describe('PayloadBuilderService', () => {
     const payload = await service.build('inst', '1.0.0');
 
     expect(payload.messages_by_provider).toEqual({ anthropic: 2, custom: 5 });
+  });
+
+  it('names a provider only the model catalog lists', async () => {
+    const service = await makeService({
+      providers: [
+        { provider: 'Acme', count: '2', cost: '1.5' },
+        { provider: 'my-acme', count: '1' },
+      ],
+    });
+
+    const payload = await service.build('inst', '1.0.0');
+
+    expect(payload.messages_by_provider).toEqual({ acme: 2, custom: 1 });
+    expect(payload.cost_usd_by_provider).toEqual({ acme: 1.5 });
   });
 
   it('maps NULL providers to an "unknown" bucket', async () => {

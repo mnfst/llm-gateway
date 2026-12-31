@@ -32,6 +32,7 @@ import {
   usageSummary,
 } from '../services/store-view.js';
 import { modelView, servedBy } from '../services/model-product.js';
+import CatalogUpdateButton from '../components/CatalogUpdateButton.jsx';
 import '../styles/store.css';
 
 type Tab = 'active' | 'all';
@@ -178,9 +179,12 @@ const Models: Component = () => {
           <h1>Models</h1>
           <span class="breadcrumb">Every model Manifest can serve, and the ones you use.</span>
         </div>
-        <button type="button" class="btn btn--primary btn--sm" onClick={() => panel.show('add')}>
-          + Add
-        </button>
+        <div class="store-page__actions">
+          <CatalogUpdateButton onUpdated={store.reload} />
+          <button type="button" class="btn btn--primary btn--sm" onClick={() => panel.show('add')}>
+            + Add
+          </button>
+        </div>
       </div>
 
       <Show

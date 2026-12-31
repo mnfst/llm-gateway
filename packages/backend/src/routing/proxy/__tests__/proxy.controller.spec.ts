@@ -256,6 +256,15 @@ describe('ProxyController', () => {
     expect(modelDiscovery.getModelsForAgent).toHaveBeenCalledWith('tenant-1', 'agent-1');
   });
 
+  it('leaves out the models a plan retired', async () => {
+    modelDiscovery.getModelsForAgent.mockResolvedValue([
+      makeDiscoveredModel({ id: 'claude-opus-4', provider: 'anthropic', retired: true }),
+      makeDiscoveredModel({ id: 'claude-opus-5', provider: 'anthropic' }),
+    ]);
+    const { data } = await controller.models(mockRequest({}) as never);
+    expect(data.map((model) => model.id)).toEqual(['auto', 'anthropic/claude-opus-5']);
+  });
+
   it('should include authenticated agent models using provider-qualified ids', async () => {
     modelDiscovery.getModelsForAgent.mockResolvedValue([
       makeDiscoveredModel({ id: 'gpt-4o', provider: 'openai', authType: 'api_key' }),

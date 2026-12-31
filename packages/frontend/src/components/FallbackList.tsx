@@ -11,8 +11,7 @@ import {
   type RoutingProvider,
 } from '../services/api.js';
 import { customProviderColor } from '../services/formatters.js';
-import { getModelLabel } from '../services/provider-utils.js';
-import { PROVIDERS } from '../services/providers.js';
+import { getProvider, getModelLabel } from '../services/provider-utils.js';
 import {
   resolveProviderId,
   stripCustomPrefix,
@@ -241,7 +240,7 @@ const FallbackList: Component<FallbackListProps> = (props) => {
 
   const providerTitle = (providerId: string | undefined, authType: string | null): string => {
     if (!providerId) return '';
-    const provDef = PROVIDERS.find((p) => p.id === providerId);
+    const provDef = getProvider(providerId);
     const name = provDef?.name ?? providerId;
     const method = authType === 'subscription' ? 'Subscription' : 'API Key';
     return `${name} (${method})`;

@@ -1,10 +1,11 @@
 import { Controller, Get, Header, NotFoundException, Param, Query } from '@nestjs/common';
 import { filterModels, toPublicModel, type ModelItem, type PublicModelItem } from 'manifest-shared';
 import { Public } from '../common/decorators/public.decorator';
+import { ModelCatalogService } from '../model-catalog/model-catalog.service';
 import { PublicModelsQueryDto, toModelFilter } from './dto/list-models-query.dto';
 import { StoreCatalogService } from './store-catalog.service';
 
-/** How long one build of the public catalogue is served. Its sources change once a day. */
+/** How long one build of the public catalogue is served, unless a new model catalog version loads first. */
 export const PUBLIC_CATALOG_TTL_MS = 5 * 60 * 1000;
 const CACHE_CONTROL = `public, max-age=${PUBLIC_CATALOG_TTL_MS / 1000}`;
 
@@ -16,9 +17,12 @@ const CACHE_CONTROL = `public, max-age=${PUBLIC_CATALOG_TTL_MS / 1000}`;
 @Public()
 @Controller('api/v1/public/store')
 export class PublicStoreController {
-  private cache: { builtAt: number; models: ModelItem[] } | null = null;
+  private cache: { builtAt: number; version: number | null; models: ModelItem[] } | null = null;
 
-  constructor(private readonly catalog: StoreCatalogService) {}
+  constructor(
+    private readonly catalog: StoreCatalogService,
+    private readonly modelCatalog: ModelCatalogService,
+  ) {}
 
   @Get('models')
   @Header('Cache-Control', CACHE_CONTROL)
@@ -37,9 +41,13 @@ export class PublicStoreController {
 
   private models(): ModelItem[] {
     const now = Date.now();
-    if (!this.cache || now - this.cache.builtAt >= PUBLIC_CATALOG_TTL_MS) {
-      this.cache = { builtAt: now, models: this.catalog.listPublicModels() };
-    }
-    return this.cache.models;
+    const version = this.modelCatalog.version();
+    const cached = this.cache;
+    const fresh =
+      cached && cached.version === version && now - cached.builtAt < PUBLIC_CATALOG_TTL_MS;
+    if (fresh) return cached.models;
+    const models = this.catalog.listPublicModels();
+    this.cache = { builtAt: now, version, models };
+    return models;
   }
 }

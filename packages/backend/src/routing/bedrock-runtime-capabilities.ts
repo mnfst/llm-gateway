@@ -33,7 +33,7 @@ export interface BedrockRuntimeCapabilities {
   chatReasoningEfforts?: readonly string[];
   /**
    * Runtime Chat Completions takes function tools next to a reasoning effort,
-   * unlike the GPT profiles (mnfst/llm-gateway#3107), so chat requests with
+   * unlike the GPT profiles (mnfst/manifest#3107), so chat requests with
    * tools stay on Chat Completions.
    */
   chatAcceptsToolsWithReasoning?: true;
@@ -209,7 +209,7 @@ export function getBedrockRuntimeCapabilities(model: string): BedrockRuntimeCapa
  * True when a Chat Completions request for a catalogued `max_completion_tokens`
  * profile must go to Runtime Responses. On the GPT profiles, Runtime Chat
  * Completions rejects function tools next to any reasoning effort but `none`
- * (mnfst/llm-gateway#3107), so models that reject effort `none` always go there
+ * (mnfst/manifest#3107), so models that reject effort `none` always go there
  * with function tools. Models flagged `chatAcceptsToolsWithReasoning` never do. `max_completion_tokens` is the same test the chat path
  * uses for #3075, on purpose: both fixes cover exactly the same models.
  */

@@ -533,6 +533,31 @@ describe('Models page: connections', () => {
     await waitFor(() => expect(screen.getByTestId('connect-panel').textContent).toContain('add:'));
   });
 
+  it('checks the catalog from the header on a self-hosted install, and reads the list again', async () => {
+    const { refreshModelCatalog } = await import('../../src/services/api/provider-catalog');
+    vi.mocked(refreshModelCatalog).mockResolvedValueOnce({
+      applied: true,
+      enabled: true,
+      loaded: true,
+      version: 2,
+      fetchedAt: null,
+      lastError: null,
+    } as Awaited<ReturnType<typeof refreshModelCatalog>>);
+    open();
+    const check = await screen.findByRole('button', { name: 'Check for model updates' });
+    await screen.findByRole('group', { name: 'Providers' });
+    const before = getStoreModels.mock.calls.length;
+    fireEvent.click(check);
+    await waitFor(() => expect(getStoreModels.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('has no catalog check on the cloud', async () => {
+    checkIsSelfHosted.mockResolvedValue(false);
+    open();
+    await screen.findByRole('group', { name: 'Providers' });
+    expect(screen.queryByRole('button', { name: 'Check for model updates' })).toBeNull();
+  });
+
   it('leaves local servers out on the cloud', async () => {
     checkIsSelfHosted.mockResolvedValue(false);
     open();

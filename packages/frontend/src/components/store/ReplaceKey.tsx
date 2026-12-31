@@ -2,8 +2,11 @@ import { createSignal, Show, type Component } from 'solid-js';
 import { connectProvider, refreshConnectionModels } from '../../services/api/routing.js';
 import type { Connection } from '../../services/connections.js';
 import { getRoutingProviderApiKeyUrl } from '../../services/provider-api-key-urls.js';
-import { validateApiKey, validateSubscriptionKey } from '../../services/provider-utils.js';
-import { PROVIDERS } from '../../services/providers.js';
+import {
+  getProvider,
+  validateApiKey,
+  validateSubscriptionKey,
+} from '../../services/provider-utils.js';
 import { toast } from '../../services/toast-store.js';
 
 export interface ReplaceKeyProps {
@@ -17,11 +20,12 @@ const ReplaceKey: Component<ReplaceKeyProps> = (props) => {
   const [value, setValue] = createSignal('');
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
-  const provider = () => PROVIDERS.find((p) => p.id === props.connection.provider);
+  const provider = () => getProvider(props.connection.provider);
   const subscription = () => props.connection.authType === 'subscription';
   const placeholder = () =>
     subscription() ? provider()?.subscriptionKeyPlaceholder : provider()?.keyPlaceholder;
-  const keyUrl = () => getRoutingProviderApiKeyUrl(props.connection.provider);
+  const keyUrl = () =>
+    getRoutingProviderApiKeyUrl(props.connection.provider) ?? provider()?.catalogKeyUrl;
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();

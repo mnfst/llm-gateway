@@ -64,6 +64,7 @@ vi.mock('../../src/services/api.js', async (importOriginal) => {
   return {
     ...actual,
     refreshModels: (...args: unknown[]) => mockRefreshModels(...args),
+    syncModels: (...args: unknown[]) => mockSyncModels(...args),
     refreshProviderModels: (...args: unknown[]) => mockRefreshProviderModels(...args),
   };
 });
@@ -71,6 +72,8 @@ vi.mock('../../src/services/api.js', async (importOriginal) => {
 vi.mock('../../src/services/toast-store.js', () => ({
   toast: { success: mockToastSuccess, error: mockToastError, warning: vi.fn() },
 }));
+
+const mockSyncModels = vi.fn();
 
 import ModelPickerModal from '../../src/components/ModelPickerModal';
 import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
@@ -165,6 +168,7 @@ describe('ModelPickerModal', () => {
     vi.clearAllMocks();
     sessionStorage.clear();
     mockRefreshModels.mockResolvedValue({ ok: true });
+    mockSyncModels.mockResolvedValue({ changed: false });
     mockRefreshProviderModels.mockResolvedValue({
       ok: true,
       model_count: 4,
@@ -278,6 +282,75 @@ describe('ModelPickerModal', () => {
 
       await Promise.resolve();
       expect(mockRefreshModels).not.toHaveBeenCalled();
+    });
+
+    it('reads local servers and custom providers again each time it opens', async () => {
+      const onProviderRefreshed = vi.fn();
+      const open = (provider: Partial<RoutingProvider>) =>
+        render(() => (
+          <ModelPickerModal
+            tierId="default"
+            agentName="demo-agent"
+            models={baseModels}
+            tiers={[]}
+            connectedProviders={[{ ...apiKeyOnly[0]!, models_fetched_at: null, ...provider }]}
+            onSelect={vi.fn()}
+            onClose={vi.fn()}
+            onProviderRefreshed={onProviderRefreshed}
+          />
+        )).unmount();
+
+      open({ provider: 'ollama', auth_type: 'local' });
+      open({ provider: 'custom:1' });
+      expect(mockSyncModels.mock.calls).toEqual([['demo-agent'], ['demo-agent']]);
+      expect(mockRefreshModels).not.toHaveBeenCalled();
+      open({ provider: 'custom:1', is_active: false });
+      open({ models_fetched_at: new Date().toISOString() });
+      expect(mockSyncModels).toHaveBeenCalledTimes(2);
+
+      mockSyncModels.mockRejectedValueOnce(new Error('off'));
+      open({ provider: 'custom:1' });
+      await Promise.resolve();
+      expect(onProviderRefreshed).not.toHaveBeenCalled();
+      mockSyncModels.mockResolvedValueOnce({ changed: true });
+      open({ provider: 'custom:1' });
+      await waitFor(() => expect(onProviderRefreshed).toHaveBeenCalledOnce());
+    });
+
+    it('reads a list without a refresh button again after ten minutes', async () => {
+      const { getProviderCatalog } = await import('../../src/services/api/provider-catalog.js');
+      const { loadProviderCatalog, resetProviderCatalog } =
+        await import('../../src/services/provider-catalog-store.js');
+      const { defaultProviderCatalog } = await import('../helpers/provider-catalog');
+      const catalog = defaultProviderCatalog();
+      for (const p of catalog.providers) {
+        for (const c of p.connections) c.modelsFromCatalog = true;
+      }
+      resetProviderCatalog();
+      vi.mocked(getProviderCatalog).mockResolvedValueOnce(catalog);
+      await loadProviderCatalog();
+      const open = (minutes: number) =>
+        render(() => (
+          <ModelPickerModal
+            tierId="default"
+            agentName="demo-agent"
+            models={baseModels}
+            tiers={[]}
+            connectedProviders={apiKeyOnly.map((provider) => ({
+              ...provider,
+              models_fetched_at: new Date(Date.now() - minutes * 60_000).toISOString(),
+            }))}
+            onSelect={vi.fn()}
+            onClose={vi.fn()}
+          />
+        )).unmount();
+
+      open(5);
+      expect(mockRefreshModels).not.toHaveBeenCalled();
+      open(15);
+      open(15);
+      expect(mockRefreshModels).toHaveBeenCalledOnce();
+      resetProviderCatalog();
     });
 
     it('does not retry a failed refresh when the picker reopens that day', async () => {
@@ -1595,6 +1668,30 @@ describe('ModelPickerModal model deprecation tag', () => {
     // beside the label, not inside its ellipsis, so a long name cannot clip it
     expect(tags[0]?.closest('.routing-modal__model-label')).toBeNull();
     expect(tags[0]?.closest('button')?.textContent).toContain('GPT-4o');
+    resetModelDeprecationsStore();
+  });
+
+  it('does not offer models their provider shut down', () => {
+    resetModelDeprecationsStore({
+      items: [deprecation({ provider: 'openai', model: 'gpt-4o', level: 'retired' })],
+      routed: [],
+    });
+    render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={[
+          ...baseModels.slice(0, 2),
+          { ...baseModels[0]!, model_name: 'gpt-plan', display_name: 'GPT Plan', retired: true },
+        ]}
+        tiers={[]}
+        connectedProviders={apiKeyOnly}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    ));
+    expect(screen.getByText('GPT-4o mini')).toBeDefined();
+    expect(screen.queryByText('GPT-4o')).toBeNull();
+    expect(screen.queryByText('GPT Plan')).toBeNull();
     resetModelDeprecationsStore();
   });
 });

@@ -139,7 +139,8 @@ export class KeyLimitsService {
       for (const { id, displayName, provider, authType } of served) {
         const entry = { provider, authType: authType ?? connection.auth_type, model: id };
         const key = allowedModelKey(entry);
-        const active = isModelSelected(connection.model_selection, id) || !!models.get(key)?.active;
+        const active =
+          isModelSelected(this.discovery.selectionOf(connection), id) || !!models.get(key)?.active;
         models.set(key, { ...entry, name: displayName || id, active });
       }
     }

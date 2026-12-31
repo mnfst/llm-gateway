@@ -1,5 +1,23 @@
 # manifest
 
+## 6.36.5
+
+### Patch Changes
+
+- b365a44: Send `reasoning_effort` to Mistral, Moonshot, Groq, Z.ai, NVIDIA, Cerebras and Meta models that take it, instead of dropping it. Levels a model does not take are still dropped. For Mistral, refresh the models of the connection once.
+
+## 6.36.4
+
+### Patch Changes
+
+- 1bbdf6c: The CLI is now published to npm without an access token, under both of its names (`manifest` and `mnfst-gateway-cli`).
+
+## 6.36.3
+
+### Patch Changes
+
+- 1f368a0: Call the product Manifest everywhere: plain "manifest" logo on the dashboard, emails, README and Docker Hub page, links to github.com/mnfst/manifest, and docs links to manifest.build/docs.
+
 ## 6.36.2
 
 ### Patch Changes

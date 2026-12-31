@@ -5,7 +5,6 @@ import {
   getModelLabel,
   getProvider,
   buildProviderDef,
-  subscriptionCatalog,
 } from '../../src/services/providers';
 import {
   providerDisplayName,
@@ -245,7 +244,7 @@ describe('getModelLabel', () => {
   it('returns the static label for known models', () => {
     // OpenAI has a static models list, so exact match returns the label
     expect(getModelLabel('openai', 'gpt-4o')).toBe('GPT-4o');
-    // Anthropic has empty models[], so getModelLabel falls back to formatModelSlug
+    // Anthropic has empty models[], so getModelLabel falls back to readableModelName
     expect(getModelLabel('anthropic', 'claude-opus-4')).toBe('Claude Opus 4');
   });
 
@@ -253,9 +252,9 @@ describe('getModelLabel', () => {
     expect(getModelLabel('nonexistent', 'some-model')).toBe('some-model');
   });
 
-  it('formats via formatModelSlug when date suffix is present', () => {
+  it('formats via readableModelName when date suffix is present', () => {
     // No models in PROVIDERS, so date-suffix stripping finds nothing;
-    // falls back to formatModelSlug on the full slug
+    // falls back to readableModelName on the full slug
     expect(getModelLabel('anthropic', 'claude-sonnet-4-20261231')).toBe('Claude Sonnet 4 20261231');
   });
 
@@ -264,7 +263,7 @@ describe('getModelLabel', () => {
     expect(getModelLabel('openai', 'gpt-4o-something-custom')).toBe('GPT-4o');
   });
 
-  it('formats via formatModelSlug as fallback when nothing matches', () => {
+  it('formats via readableModelName as fallback when nothing matches', () => {
     expect(getModelLabel('openai', 'completely-unknown-model')).toBe('Completely Unknown Model');
   });
 
@@ -273,20 +272,20 @@ describe('getModelLabel', () => {
   });
 
   it('resolves vendor-prefixed model names via cross-provider lookup', () => {
-    // Anthropic has empty models[], so formatModelSlug on bare name
-    expect(getModelLabel('openrouter', 'anthropic/claude-opus-4-6')).toBe('Claude Opus 4 6');
+    // Anthropic has empty models[], so readableModelName on bare name
+    expect(getModelLabel('openrouter', 'anthropic/claude-opus-4-6')).toBe('Claude Opus 4.6');
     // OpenAI has gpt-4o in its models list, so cross-provider lookup finds it
     expect(getModelLabel('openrouter', 'openai/gpt-4o')).toBe('GPT-4o');
   });
 
-  it('formats bare name via formatModelSlug when vendor-prefixed model is unknown', () => {
+  it('formats bare name via readableModelName when vendor-prefixed model is unknown', () => {
     expect(getModelLabel('openrouter', 'newvendor/unknown-model')).toBe('Unknown Model');
   });
 
   it('strips Bedrock-style dot provider namespaces', () => {
     expect(getModelLabel('bedrock', 'us.anthropic.claude-opus-4.6')).toBe('Claude Opus 4.6');
     expect(getModelLabel('bedrock', 'mistral.magistral-small-2509')).toBe('Magistral Small 2509');
-    expect(getModelLabel('bedrock', 'z.ai.glm-4.6')).toBe('Glm 4.6');
+    expect(getModelLabel('bedrock', 'z.ai.glm-4.6')).toBe('GLM-4.6');
   });
 });
 
@@ -484,22 +483,11 @@ describe('PROVIDERS', () => {
 
 /* ── STAGES constant ───────────────────────────── */
 
-describe('subscriptionCatalog', () => {
-  const open = PROVIDERS.find((p) => p.id === 'openai')!;
+describe('Google subscription', () => {
   const google = PROVIDERS.find((p) => p.id === 'gemini')!;
 
   it('marks the Google subscription closed to new connections', () => {
     expect(google.subscriptionClosedNote).toMatch(/Gemini API key/);
-  });
-
-  it('lists a closed provider only where the workspace already has it', () => {
-    expect(subscriptionCatalog([open, google], () => false)).toEqual([open]);
-    expect(subscriptionCatalog([open, google], (id) => id === 'gemini')).toEqual([open, google]);
-  });
-
-  it('never lists providers without subscription support', () => {
-    const groq = PROVIDERS.find((p) => p.id === 'groq')!;
-    expect(subscriptionCatalog([groq], () => true)).toEqual([]);
   });
 });
 

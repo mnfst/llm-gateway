@@ -43,6 +43,12 @@ vi.mock('../../../src/components/store/SignInAgain.jsx', () => ({
   ),
 }));
 
+import { getProviderCatalog } from '../../../src/services/api/provider-catalog';
+import {
+  loadProviderCatalog,
+  resetProviderCatalog,
+} from '../../../src/services/provider-catalog-store';
+import { compatibleCatalog } from '../../helpers/provider-catalog';
 import ConnectionBand from '../../../src/components/store/ConnectionBand';
 import ConnectPanel from '../../../src/components/store/ConnectPanel';
 import type { Connection } from '../../../src/services/connections';
@@ -201,6 +207,16 @@ describe('ConnectionBand', () => {
     await waitFor(() => expect(handlers.onChanged).toHaveBeenCalled());
   });
 
+  it('offers no refresh where the catalog fills the list', async () => {
+    resetProviderCatalog();
+    vi.mocked(getProviderCatalog).mockResolvedValueOnce(compatibleCatalog());
+    await loadProviderCatalog();
+    show({ provider: 'acme', logoId: 'acme', name: 'Acme AI' });
+    expect(screen.getByRole('button', { name: 'Choose models' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Refresh models' })).toBeNull();
+    resetProviderCatalog();
+  });
+
   it('hands the removal to its panel', async () => {
     show();
     click('Remove');
@@ -239,7 +255,7 @@ describe('ConnectPanel', () => {
     fireEvent.input(await screen.findByLabelText('Search a provider'), {
       target: { value: 'openai' },
     });
-    const paid = screen.getByRole('region', { name: 'Pay per use' });
+    const paid = await screen.findByRole('region', { name: 'Pay per use' });
     expect(paid.textContent).toContain('1 connected');
     fireEvent.click(within(paid).getByRole('button', { name: /OpenAI/ }));
     expect((await screen.findByTestId('form')).textContent).toContain(
@@ -252,6 +268,30 @@ describe('ConnectPanel', () => {
       target: { value: 'zzz' },
     });
     expect(screen.getByText('No provider with this name.')).toBeTruthy();
+  });
+
+  it('offers a provider only the catalog knows, and connects it like any other', async () => {
+    resetProviderCatalog();
+    vi.mocked(getProviderCatalog).mockResolvedValueOnce(compatibleCatalog());
+    const history = show('/models?panel=add');
+    const paid = await screen.findByRole('region', { name: 'Pay per use' });
+    expect(screen.queryByRole('region', { name: 'Subscriptions' })).toBeNull();
+    fireEvent.click(within(paid).getByRole('button', { name: /Acme AI/ }));
+    await waitFor(() => expect(history.get()).toBe('/models?panel=connect:api_key:acme'));
+    expect(await screen.findByRole('heading', { name: 'Connect Acme AI' })).toBeTruthy();
+    resetProviderCatalog();
+  });
+
+  it('says so while the providers load, and offers to retry when they cannot be read', async () => {
+    resetProviderCatalog();
+    vi.mocked(getProviderCatalog).mockRejectedValueOnce(new Error('down'));
+    show('/models?panel=add');
+    expect(await screen.findByText('Loading the providers…')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded');
+    expect(screen.queryByText('No provider with this name.')).toBeNull();
+    click('Retry');
+    expect(await screen.findByRole('region', { name: 'Pay per use' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('lists first the way to pay it was opened for', async () => {

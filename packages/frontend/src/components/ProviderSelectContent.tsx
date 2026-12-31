@@ -1,6 +1,8 @@
 import { createEffect, createMemo, createSignal, Show, type Component } from 'solid-js';
 import { normalizeProviderName } from 'manifest-shared';
 import { PROVIDERS, type ProviderDef } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
+import { unlistedProviderDef } from '../services/provider-catalog-store.js';
 import { type AuthType, type CustomProviderData, type RoutingProvider } from '../services/api.js';
 import type { CustomProviderPrefill, ProviderDeepLink } from '../services/routing-params.js';
 import CustomProviderForm from './CustomProviderForm.js';
@@ -23,7 +25,14 @@ export interface ProviderSelectContentProps {
 
 const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => {
   const deepLink = props.providerDeepLink;
-  const deepLinkProv = deepLink ? PROVIDERS.find((p) => p.id === deepLink.providerId) : null;
+  // A saved connection stays manageable when the catalog no longer lists its provider.
+  const unlisted = (id: string) =>
+    !id.startsWith('custom:') && props.providers.some((p) => p.provider === id)
+      ? unlistedProviderDef(id)
+      : null;
+  const deepLinkProv = deepLink
+    ? (getProvider(deepLink.providerId) ?? unlisted(deepLink.providerId))
+    : null;
   const deepLinkLocalProvider =
     deepLink?.authType === 'local' && deepLinkProv?.defaultLocalPort ? deepLinkProv : null;
   // A `custom:<id>` deep link can't resolve to a standard PROVIDERS entry; it
@@ -204,7 +213,7 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
           selectedProvider() !== null &&
           !showCustomForm() &&
           !editingCustomProvider() &&
-          PROVIDERS.find((p) => p.id === selectedProvider())?.deviceLogin
+          getProvider(selectedProvider())?.deviceLogin
         }
       >
         <div class="provider-modal__view provider-modal__view--from-right">
@@ -233,7 +242,7 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
           selectedProvider() !== null &&
           !showCustomForm() &&
           !editingCustomProvider() &&
-          !PROVIDERS.find((p) => p.id === selectedProvider())?.deviceLogin
+          !getProvider(selectedProvider())?.deviceLogin
         }
       >
         <div class="provider-modal__view provider-modal__view--from-right">

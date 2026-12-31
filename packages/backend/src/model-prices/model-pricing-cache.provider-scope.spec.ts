@@ -1,3 +1,5 @@
+import { catalogModel } from '../model-catalog/model-catalog.testing';
+import type { ModelCatalogService } from '../model-catalog/model-catalog.service';
 import { ModelPricingCacheService } from './model-pricing-cache.service';
 import { PricingSyncService, OpenRouterPricingEntry } from '../database/pricing-sync.service';
 import { ModelsDevSyncService } from '../database/models-dev-sync.service';
@@ -62,7 +64,10 @@ const ANTHROPIC_DATED = {
 describe('ModelPricingCacheService — pricing scoped to the provider that served the request', () => {
   let service: ModelPricingCacheService;
 
-  const build = (orCache = new Map<string, OpenRouterPricingEntry>()) => {
+  const build = (
+    orCache = new Map<string, OpenRouterPricingEntry>(),
+    catalog: ModelCatalogService | null = null,
+  ) => {
     const mockPricingSync = {
       getAll: jest.fn().mockReturnValue(orCache),
       whenInitialized: jest.fn().mockResolvedValue(undefined),
@@ -88,6 +93,8 @@ describe('ModelPricingCacheService — pricing scoped to the provider that serve
       mockPricingSync as unknown as PricingSyncService,
       mockModelsDevSync as unknown as ModelsDevSyncService,
       mockRegistry as unknown as ProviderModelRegistryService,
+      null,
+      catalog,
     );
   };
 
@@ -278,5 +285,31 @@ describe('ModelPricingCacheService — pricing scoped to the provider that serve
     // DeepSeek no longer sells it, so the scoped hit is gone and the shared
     // entry answers instead.
     expect(service.getByModel('deepseek-v4-pro', 'deepseek')!.provider).toBe('OpenCode Zen');
+  });
+
+  it('prices a provider only the model catalog knows with its own rates', async () => {
+    const catalog = {
+      modelsFor: jest.fn((id: string) =>
+        id === 'acme'
+          ? [
+              catalogModel({ id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' }),
+              catalogModel({ id: 'free', inputPricePerToken: null, outputPricePerToken: null }),
+            ]
+          : [],
+      ),
+      provider: jest.fn((id: string) => (id === 'acme' ? { name: 'Acme AI' } : null)),
+    };
+    service = build(new Map(), catalog as unknown as ModelCatalogService);
+    await service.reload();
+    expect(service.getByModel('DeepSeek-V4-Pro', 'acme')).toMatchObject({
+      provider: 'Acme AI',
+      input_price_per_token: 0.000001,
+      output_price_per_token: 0.000004,
+      source: 'catalog',
+    });
+    expect(service.getByModel('free', 'acme')).toBeUndefined();
+    expect(service.getByModel('deepseek-v4-pro', 'nobody')!.provider).toBe('OpenCode Zen');
+    catalog.provider.mockReturnValue(null);
+    expect(service.getByModel('deepseek-v4-pro', 'acme')!.provider).toBe('acme');
   });
 });

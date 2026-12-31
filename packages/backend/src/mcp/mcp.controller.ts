@@ -43,6 +43,7 @@ import { ModelReplaceService } from '../store/model-replace.service';
 import { ModelUsesService } from '../store/model-uses.service';
 import { KeyLimitsService } from '../store/key-limits.service';
 import { ModelSelectionService } from '../store/model-selection.service';
+import { ProviderCatalogService } from '../model-catalog/provider-catalog.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
@@ -111,6 +112,7 @@ export class McpController {
     private readonly keyLimits: KeyLimitsService,
     private readonly modelUses: ModelUsesService,
     private readonly modelReplace: ModelReplaceService,
+    private readonly providerCatalog: ProviderCatalogService,
   ) {}
 
   private deps(): McpToolDeps {
@@ -132,6 +134,7 @@ export class McpController {
       resolveAgent: this.resolveAgentService,
       headerTiers: this.headerTiers,
       customProviders: this.customProviders,
+      providerCatalog: this.providerCatalog,
       autofix: this.autofix,
       routeModelParams: this.routeModelParams,
       modelDiscovery: this.modelDiscovery,

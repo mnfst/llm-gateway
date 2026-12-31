@@ -850,6 +850,16 @@ describe('Routing page', () => {
     });
   });
 
+  it('offers no refresh when only local servers and custom providers are connected', async () => {
+    mockGetProviders.mockResolvedValue([
+      { ...baseProvider, id: 'l', provider: 'ollama', auth_type: 'local' },
+      { ...baseProvider, id: 'c', provider: 'custom:1' },
+    ]);
+    render(() => <Routing />);
+    await waitFor(() => expect(screen.getByTestId('modal-trigger-provider-update')).toBeDefined());
+    expect(screen.queryByText('Refresh models')).toBeNull();
+  });
+
   it('toasts an error when refresh fails', async () => {
     mockRefreshModels.mockRejectedValue(new Error('boom'));
     render(() => <Routing />);

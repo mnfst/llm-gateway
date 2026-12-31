@@ -586,7 +586,7 @@ describe('ProviderClient', () => {
 
     describe('reasoning_effort on Bedrock Runtime GPT Chat Completions', () => {
       // Runtime applies a default reasoning effort and then rejects it next to
-      // function tools (mnfst/llm-gateway#3065).
+      // function tools (mnfst/manifest#3065).
       const tools = [
         {
           type: 'function',
@@ -622,7 +622,7 @@ describe('ProviderClient', () => {
 
     describe('assistant tool-call content on Bedrock Runtime GPT Chat Completions', () => {
       // An empty string next to tool_calls can make GPT-6.1 Terra answer with an
-      // empty completion (mnfst/llm-gateway#3213); null is the other valid value.
+      // empty completion (mnfst/manifest#3213); null is the other valid value.
       const RUNTIME_CHAT_URL =
         'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions';
       const toolCall = {
@@ -2656,7 +2656,7 @@ describe('ProviderClient', () => {
     });
   });
 
-  describe('resolveEndpoint - Copilot Responses-only routing (mnfst/llm-gateway#1849)', () => {
+  describe('resolveEndpoint - Copilot Responses-only routing (mnfst/manifest#1849)', () => {
     // GitHub Copilot serves Codex variants only at /responses; /chat/completions
     // returns "Unsupported API for model". Mirrors the OpenAI Responses-only swap.
     const copilotResponsesOnlyModels = [
@@ -2861,7 +2861,7 @@ describe('ProviderClient', () => {
 
       const sentBody = JSON.parse(mockFetch.mock.calls[0][1].body);
       // Forced upstream so handleNonStreamResponse's SSE collector remains
-      // the single source of truth — see mnfst/llm-gateway#1849.
+      // the single source of truth — see mnfst/manifest#1849.
       expect(sentBody.stream).toBe(true);
     });
 

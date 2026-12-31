@@ -25,12 +25,12 @@ import {
 import { providerIcon } from './ProviderIcon.jsx';
 import DuplicateAgentModal from './DuplicateAgentModal.jsx';
 
-const GITHUB_REPO = 'mnfst/llm-gateway';
+const GITHUB_REPO = 'mnfst/manifest';
 const STAR_DISMISSED_KEY = 'github-star-dismissed';
 const STAR_CACHE_KEY = 'github-star-count';
 const STAR_CACHE_TS_KEY = 'github-star-ts';
 const STAR_CACHE_TTL = 3600000; // 1 hour
-const DOCS_BASE_URL = 'https://manifest.build/llm-gateway/docs';
+const DOCS_BASE_URL = 'https://manifest.build/docs';
 
 interface HeaderProps {
   showMobileNavToggle?: boolean;
@@ -140,7 +140,7 @@ const Header: Component<HeaderProps> = (props) => {
         <A href="/" class="header__logo">
           <img
             src="/logotype-white.svg"
-            alt="Manifest LLM Gateway"
+            alt="Manifest"
             class="header__logo-img header__logo-img--light"
           />
           <img src="/logotype-dark.svg" alt="" class="header__logo-img header__logo-img--dark" />

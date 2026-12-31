@@ -1,5 +1,5 @@
 import type { ConnectionUsage } from 'manifest-shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TenantProviderConfig } from '../../src/services/api/providers';
 import {
   connectionProblem,
@@ -12,6 +12,12 @@ import {
   readGetTarget,
   type Connection,
 } from '../../src/services/connections';
+import { getProviderCatalog } from '../../src/services/api/provider-catalog';
+import {
+  loadProviderCatalog,
+  resetProviderCatalog,
+} from '../../src/services/provider-catalog-store';
+import { compatibleCatalog } from '../helpers/provider-catalog';
 
 const row = (id: string, over: object = {}) => ({
   id,
@@ -110,7 +116,9 @@ describe('connections', () => {
     expect(findConnections(ALL, 'work').map((c) => c.id)).toEqual(['work']);
   });
 
-  it('offers every provider by the way it is paid, with what is connected', () => {
+  it('offers the providers of the catalog by the way they are paid, with what is connected', async () => {
+    expect(providerChoices(ALL, true).get('api_key')).toEqual([]);
+    await loadProviderCatalog();
     const choices = providerChoices(ALL, true);
     expect([...choices.keys()]).toEqual(['subscription', 'api_key', 'local']);
     const count = (type: 'api_key' | 'local', id: string) =>
@@ -119,6 +127,19 @@ describe('connections', () => {
     expect(count('local', 'lmstudio')).toBe(1);
     expect(count('api_key', 'lmstudio')).toBeUndefined();
     expect(providerChoices(ALL, false).has('local')).toBe(false);
+  });
+
+  it('follows the catalog: its providers only, and no refresh where it fills the list', async () => {
+    resetProviderCatalog();
+    vi.mocked(getProviderCatalog).mockResolvedValueOnce(compatibleCatalog());
+    await loadProviderCatalog();
+    const choices = providerChoices(ALL, true);
+    expect(choices.get('api_key')!.map((choice) => choice.provider.name)).toEqual(['Acme AI']);
+    expect(choices.get('subscription')).toEqual([]);
+    const acme = { ...byId('default'), provider: 'acme', name: 'Acme AI' };
+    expect(problemText('no_models', acme)).toBe('It has no model yet.');
+    expect(problemText('no_models', byId('default'))).toContain('Refresh its list');
+    resetProviderCatalog();
   });
 
   it('reads the provider form an address names', () => {

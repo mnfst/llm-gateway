@@ -2,6 +2,7 @@ import { A } from '@solidjs/router';
 import { createEffect, createSignal, For, on, Show, type Component } from 'solid-js';
 import type { ConnectionUsage } from 'manifest-shared';
 import { refreshConnectionModels, renameConnection } from '../../services/api/routing.js';
+import { modelsFromCatalog } from '../../services/provider-catalog-store.js';
 import {
   CONNECTION_GROUP_LABELS,
   connectionProblem,
@@ -113,6 +114,11 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
       props.onChanged,
     );
   };
+  /** Manifest's catalog fills some lists itself: those have nothing to refresh. */
+  const refreshable = () =>
+    props.connection.active &&
+    !props.connection.custom &&
+    !modelsFromCatalog(props.connection.provider, props.connection.authType);
   const refresh = () =>
     run(() => refreshConnectionModels(props.connection.id), 'Models refreshed', props.onChanged);
 
@@ -204,7 +210,7 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
               Choose models
             </button>
           </Show>
-          <Show when={props.connection.active && !props.connection.custom}>
+          <Show when={refreshable()}>
             <button
               type="button"
               class="btn btn--outline btn--sm"
