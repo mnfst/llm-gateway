@@ -31,6 +31,7 @@ import {
   toResponsesRequest,
   sanitizeOpenAiBody,
   acceptsChatReasoningEffort,
+  isMaxCompletionTokensModelName,
   collectChatGptSseResponse as chatGptSseCollector,
   convertChatGptResponse as chatGptResponseConverter,
   createChatGptStreamTransformer as chatGptStreamTransformerFactory,
@@ -997,8 +998,15 @@ export class ProviderClient {
     // Other Bedrock Runtime models keep only the efforts their catalog entry lists.
     const bedrockAcceptsEffort = (effort: unknown) =>
       isBedrockProvider(ctx.provider) && bedrockRuntimeAcceptsChatEffort(ctx.model, effort);
+    // A custom provider is the user's own endpoint, so only the model's name says
+    // which cap it takes. o-series and GPT-5+ deployments (Azure AI Foundry, for
+    // example) reject `max_tokens`; other names keep the legacy field, the only
+    // one older local servers read.
+    const isCustomOpenAiModel =
+      ctx.provider.toLowerCase().startsWith('custom:') &&
+      isMaxCompletionTokensModelName(bareModel.slice(bareModel.lastIndexOf('/') + 1));
     const sanitized = sanitizeOpenAiBody(requestSource, endpointKey, ctx.model, {
-      requireMaxCompletionTokens: isBedrockRuntimeGpt,
+      requireMaxCompletionTokens: isBedrockRuntimeGpt || isCustomOpenAiModel,
       forwardReasoningEffort: isBedrockRuntimeGpt,
       dropReasoningNone: runtimeCapabilities?.rejectsReasoningNone === true,
       nullEmptyToolCallContent: isBedrockRuntimeGpt,

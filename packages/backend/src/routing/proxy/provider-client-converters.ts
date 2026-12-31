@@ -159,10 +159,17 @@ const MIN_GPT_MAJOR_FOR_MAX_COMPLETION_TOKENS = 5;
  */
 const OPENAI_MAX_COMPLETION_TOKENS_ENDPOINTS = new Set(['openai', 'copilot']);
 
-function usesOpenAiMaxCompletionTokens(endpointKey: string, bareModel: string): boolean {
-  if (!OPENAI_MAX_COMPLETION_TOKENS_ENDPOINTS.has(endpointKey)) return false;
+/** Whether a bare model name is an OpenAI model that only takes `max_completion_tokens`. */
+export function isMaxCompletionTokensModelName(bareModel: string): boolean {
   const gptMajor = Number(GPT_MAJOR_VERSION_RE.exec(bareModel)?.[1]);
   return OPENAI_O_SERIES_RE.test(bareModel) || gptMajor >= MIN_GPT_MAJOR_FOR_MAX_COMPLETION_TOKENS;
+}
+
+function usesOpenAiMaxCompletionTokens(endpointKey: string, bareModel: string): boolean {
+  return (
+    OPENAI_MAX_COMPLETION_TOKENS_ENDPOINTS.has(endpointKey) &&
+    isMaxCompletionTokensModelName(bareModel)
+  );
 }
 
 export type ReasoningContentCallback = (firstToolCallId: string, content: string) => void;
