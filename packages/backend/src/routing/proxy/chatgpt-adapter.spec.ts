@@ -1084,5 +1084,17 @@ describe('chatgpt-adapter', () => {
         total_tokens: 5,
       });
     });
+
+    it('ignores JSON SSE blocks that have neither an event: header nor a string data.type', () => {
+      const sse = [
+        'data: {"delta":"ignored"}',
+        'data: {"type":123,"delta":"also-ignored"}',
+        'data: {"type":"response.output_text.delta","delta":"Kept"}',
+        'data: {"type":"response.completed","response":{"output":[]}}',
+      ].join('\n\n');
+      const out = collectChatGptSseResponse(sse, 'gpt-5');
+      const choices = out.choices as Array<Record<string, unknown>>;
+      expect((choices[0].message as Record<string, unknown>).content).toBe('Kept');
+    });
   });
 });

@@ -192,4 +192,25 @@ describe('Responses streaming tool calls', () => {
     expect(output).toHaveLength(1);
     expect(output[0].content[0].text).toBe('Data only');
   });
+
+  it('ignores untyped blocks, non-string text deltas, and malformed items, and falls back when output_index is omitted', () => {
+    const sse = [
+      'data: {"delta":"ignored"}',
+      'data: {"type":42,"delta":"also-ignored"}',
+      'event: response.output_text.delta\ndata: {"delta":123}',
+      'event: response.output_text.delta\ndata: {"delta":"Ok"}',
+      'event: response.output_item.added\ndata: {"item":null}',
+      'event: response.output_item.added\ndata: {"item":{"type":"function_call","id":"fc_1","call_id":"c1","name":"ping","arguments":"{}"}}',
+      'event: response.output_item.done\ndata: {"item":"not-an-object"}',
+      'event: response.output_item.done\ndata: {"item":{"type":"function_call","id":"fc_2","call_id":"c2","name":"pong","arguments":"{}","status":"completed"}}',
+      'event: response.completed\ndata: {"response":{"id":"resp_edge","status":"completed","output":[]}}',
+    ].join('\n\n');
+    const out = collectResponsesSseResponse(sse);
+    expect(out.id).toBe('resp_edge');
+    const output = out.output as any[];
+    expect(output.map((item) => item.type)).toEqual(['message', 'function_call', 'function_call']);
+    expect(output[0].content[0].text).toBe('Ok');
+    expect(output[1]).toMatchObject({ call_id: 'c1', name: 'ping', arguments: '{}' });
+    expect(output[2]).toMatchObject({ call_id: 'c2', name: 'pong', arguments: '{}' });
+  });
 });
