@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { OpencodeGoFormats, type OpencodeGoFormat } from './opencode-go-formats';
 
 export interface OpencodeGoCatalogEntry {
   /** Bare model ID as listed in the docs (e.g. "glm-5.1"). */
@@ -6,7 +7,7 @@ export interface OpencodeGoCatalogEntry {
   /** Human-readable display name from the docs (e.g. "GLM-5.1"). */
   displayName: string;
   /** Which upstream API format the model expects. */
-  format: 'openai' | 'anthropic' | 'responses';
+  format: OpencodeGoFormat;
   /**
    * Cost in USD attributed to one request, derived from the docs Usage Limits
    * table: `OPENCODE_GO_BUDGET_5H_USD / requestsPer5h`. `null` when the docs
@@ -47,6 +48,7 @@ export class OpencodeGoCatalogService implements OnModuleInit {
   private lastGood: OpencodeGoCatalogEntry[] | null = null;
   private costByModelId = new Map<string, number>();
   private formatByModelId = new Map<string, OpencodeGoCatalogEntry['format']>();
+  private readonly liveFormats = new OpencodeGoFormats();
   /**
    * In-flight fetch promise — concurrent callers (e.g. the onModuleInit
    * warmup plus the first proxy request) share the same fetch instead of
@@ -169,13 +171,16 @@ export class OpencodeGoCatalogService implements OnModuleInit {
   }
 
   /**
-   * Async format lookup for cold processes. Shares the same cached docs fetch
-   * as list()/resolveCostPerRequest(), so concurrent first calls coalesce.
+   * The API a model answers on, from OpenCode's own model list. The docs table
+   * is only asked about a model that list does not have.
    */
   async resolveFormat(
     modelId: string | null | undefined,
   ): Promise<OpencodeGoCatalogEntry['format'] | null> {
-    if (!modelId) return null;
+    const bare = bareOpencodeGoModelId(modelId);
+    if (!bare) return null;
+    const live = await this.liveFormats.resolve(bare);
+    if (live) return live;
     if (this.formatByModelId.size === 0) {
       await this.list();
     }
