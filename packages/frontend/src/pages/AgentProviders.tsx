@@ -8,7 +8,7 @@ import {
   getCustomProviders,
 } from '../services/api.js';
 import { getProviders as getGlobalProviders } from '../services/api/providers.js';
-import { PROVIDERS } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import { toast } from '../services/toast-store.js';
 import { customProviderColor } from '../services/formatters.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
@@ -79,7 +79,7 @@ const AgentProviders: Component = () => {
   const isEnabled = (userProviderId: string) => access()?.has(userProviderId) ?? false;
 
   const providerName = (providerId: string) => {
-    const known = PROVIDERS.find((provider) => provider.id === providerId);
+    const known = getProvider(providerId);
     if (known) return known.name;
     if (providerId.startsWith('custom:')) {
       const customId = providerId.slice('custom:'.length);

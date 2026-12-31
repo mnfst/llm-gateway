@@ -318,4 +318,30 @@ describe('resolveForwardEndpoint', () => {
     });
     expect(out.customEndpoint).toBeUndefined();
   });
+
+  it('reaches a provider without gateway code at the address saved on its connection', () => {
+    const request = { provider: 'acme', authType: 'api_key', model: 'zai/glm-4.5' };
+    const openai = resolveForwardEndpoint({
+      ...request,
+      providerRegion: 'openai:https://api.acme.ai/v1',
+    });
+    expect(openai.forwardModel).toBe('zai/glm-4.5');
+    expect(openai.customEndpoint).toMatchObject({
+      baseUrl: 'https://api.acme.ai',
+      format: 'openai',
+      requiresSsrfRevalidation: true,
+    });
+    const anthropic = resolveForwardEndpoint({
+      ...request,
+      providerRegion: 'anthropic:https://api.acme.ai',
+    });
+    expect(anthropic.customEndpoint?.format).toBe('anthropic');
+    // Once a release has code for it, that code decides.
+    const builtIn = resolveForwardEndpoint({
+      ...request,
+      provider: 'openai',
+      providerRegion: 'openai:https://api.acme.ai/v1',
+    });
+    expect(builtIn.customEndpoint).toBeUndefined();
+  });
 });

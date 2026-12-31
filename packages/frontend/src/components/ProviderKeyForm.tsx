@@ -118,7 +118,7 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
   const whereToGetUrl = () =>
     props.isSubMode()
       ? getSubscriptionProviderKeyUrl(props.provId)
-      : getRoutingProviderApiKeyUrl(props.provId);
+      : (getRoutingProviderApiKeyUrl(props.provId) ?? props.provDef.catalogKeyUrl);
 
   // Multi-key chains are supported for api_key and subscription. Local
   // providers (Ollama / LM Studio) don't carry credentials, so they stay

@@ -15,6 +15,8 @@ export interface SubscriptionEndpointRegion {
 export interface ProviderDef {
   id: string;
   name: string;
+  /** Where to get a key, from the catalog. */
+  catalogKeyUrl?: string;
   color: string;
   initial: string;
   subtitle: string;
@@ -560,20 +562,6 @@ export const PROVIDERS: ProviderDef[] = PROVIDER_ORDER.map((id) => {
   }
   return buildProviderDef(shared);
 });
-
-/**
- * Providers a subscription catalog lists. One closed to new subscriptions
- * stays listed only where the workspace already has that subscription, so
- * existing connections remain reachable.
- */
-export function subscriptionCatalog(
-  providers: readonly ProviderDef[],
-  hasSubscription: (providerId: string) => boolean,
-): ProviderDef[] {
-  return providers.filter(
-    (p) => p.supportsSubscription && (!p.subscriptionClosedNote || hasSubscription(p.id)),
-  );
-}
 
 /* ── Pipeline stage definitions ────────────────────── */
 

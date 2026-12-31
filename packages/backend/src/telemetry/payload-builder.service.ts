@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ALL_TIERS, AUTH_TYPES, ERROR_CLASSES, TIER_SLOTS } from 'manifest-shared';
@@ -7,6 +7,7 @@ import { Agent } from '../entities/agent.entity';
 import { ApiKey } from '../entities/api-key.entity';
 import { AgentMessage } from '../entities/agent-message.entity';
 import { ManifestRequest } from '../entities/request.entity';
+import { ModelCatalogService } from '../model-catalog/model-catalog.service';
 import { sqlIsFailedStatus } from '../analytics/services/query-helpers';
 import { CLI_KEY_NAME } from '../auth/cli-auth.service';
 import type { TelemetryReport } from './dto/telemetry-payload';
@@ -100,6 +101,9 @@ export class PayloadBuilderService {
     @InjectRepository(ApiKey)
     private readonly apiKeys: Repository<ApiKey>,
     private readonly depth: DepthAggregatesService,
+    @Optional()
+    @Inject(ModelCatalogService)
+    private readonly modelCatalog: ModelCatalogService | null = null,
   ) {}
 
   async build(installId: string, manifestVersion: string): Promise<TelemetryReport> {
@@ -399,7 +403,9 @@ export class PayloadBuilderService {
   private bucketFor(provider: string | null): string {
     if (!provider) return 'unknown';
     const entry = PROVIDER_BY_ID_OR_ALIAS.get(provider.toLowerCase());
-    return entry ? entry.id : 'custom';
+    if (entry) return entry.id;
+    // An id the model catalog lists is a public provider, never text a user typed.
+    return this.modelCatalog?.provider(provider)?.id ?? 'custom';
   }
 }
 

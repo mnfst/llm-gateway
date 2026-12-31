@@ -733,6 +733,14 @@
         "tags.css"
       ]
     },
+    "catalog-logo": {
+      "classes": [
+        "catalog-logo--text-color"
+      ],
+      "files": [
+        "routing-providers.css"
+      ]
+    },
     "chart-card": {
       "classes": [
         "chart-card",
@@ -2234,6 +2242,7 @@
       "classes": [
         "page-header",
         "page-header--wrap",
+        "page-header__actions",
         "page-header__intro",
         "page-header__subtitle",
         "page-header__title"
@@ -4203,8 +4212,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 294,
-    "classes": 1439,
+    "blocks": 295,
+    "classes": 1441,
     "canonicalRules": 15,
     "ghostRules": 15
   }

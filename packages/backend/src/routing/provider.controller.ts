@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
+import { displayRegion } from '../common/utils/compatible-endpoint';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { ProviderService } from './routing-core/provider.service';
 import { CustomProviderService } from './custom-provider/custom-provider.service';
@@ -122,7 +123,7 @@ export class ProviderController {
       key_prefix: p.key_prefix ?? null,
       label: p.label,
       priority: p.priority,
-      region: p.region ?? null,
+      region: displayRegion(p.region),
       connected_at: p.connected_at,
       models_fetched_at: p.models_fetched_at ?? null,
       cached_model_count: Array.isArray(p.cached_models) ? p.cached_models.length : 0,
@@ -235,7 +236,7 @@ export class ProviderController {
       is_active: result.is_active,
       label: result.label,
       priority: result.priority,
-      region: result.region ?? null,
+      region: displayRegion(result.region),
     };
   }
 

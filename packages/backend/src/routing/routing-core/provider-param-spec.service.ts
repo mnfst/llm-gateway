@@ -82,7 +82,10 @@ export class ProviderParamSpecService implements OnModuleInit {
    * always has a catalog (offline installs, API outages, cold boots), then
    * kept fresh from the modelparams.dev API.
    */
-  private specs: ProviderParamSpecCatalog = loadModelparamsCatalog();
+  private modelparams: ProviderParamSpecCatalog = loadModelparamsCatalog();
+  /** What Manifest's model catalog says, which wins over modelparams.dev. */
+  private overlay: ProviderParamSpecCatalog = [];
+  private specs: ProviderParamSpecCatalog = this.modelparams;
   private catalogEtag: string | null = null;
   private refreshInFlight: Promise<boolean> | null = null;
 
@@ -167,10 +170,22 @@ export class ProviderParamSpecService implements OnModuleInit {
       return false;
     }
 
-    this.specs = freezeCatalog(catalog);
+    this.modelparams = freezeCatalog(catalog);
+    this.specs = withOverlay(this.modelparams, this.overlay);
     this.catalogEtag = response.headers.get('etag');
     this.logger.log(`modelparams catalog refreshed: ${catalog.length} entries`);
     return true;
+  }
+
+  /**
+   * Takes the parameters of a model catalog version, one entry per model.
+   * Malformed entries are dropped, and their models keep what modelparams.dev says.
+   */
+  applyCatalog(entries: readonly unknown[]): void {
+    this.overlay = entries
+      .map(parseProviderModelParamSpec)
+      .filter((entry): entry is ProviderModelParamSpec => entry !== null);
+    this.specs = withOverlay(this.modelparams, this.overlay);
   }
 
   /**
@@ -199,6 +214,9 @@ export class ProviderParamSpecService implements OnModuleInit {
     authType: AuthType | undefined,
     model: string | undefined,
   ): Promise<readonly ProviderParamSpec[]> {
+    const catalogSpecs = this.getCatalogSpecs(providerId, authType, model);
+    if (catalogSpecs.length > 0) return catalogSpecs;
+
     const providerlessSpecs = this.getProviderlessSpecs(this.specs, providerId, authType, model);
     if (providerlessSpecs.length > 0) return providerlessSpecs;
 
@@ -224,6 +242,25 @@ export class ProviderParamSpecService implements OnModuleInit {
     const metadata = providerMetadataIdentity(providerId, model);
     if (!metadata || metadataMatchesRoute(metadata, providerId, model)) return direct;
     return getProviderModelCapabilities(this.specs, metadata.provider, authType, metadata.model);
+  }
+
+  /** What the model catalog says of exactly this model, before any lookup by a shortened id. */
+  private getCatalogSpecs(
+    providerId: string | undefined,
+    authType: AuthType | undefined,
+    model: string | undefined,
+  ): readonly ProviderParamSpec[] {
+    if (!providerId || !authType || !model) return [];
+    const provider = normalizeProviderParamProviderId(providerId);
+    const entry = this.overlay.find(
+      (e) =>
+        e.authType === authType &&
+        (e.model === model || e.wireId === model) &&
+        normalizeProviderParamProviderId(e.provider) === provider,
+    );
+    return (entry?.params ?? [])
+      .map((param) => ({ provider, authType, model, ...param }))
+      .sort(compareProviderParamSpecs);
   }
 
   private getProviderlessSpecs(
@@ -427,6 +464,25 @@ function freezeCatalog(catalog: ProviderParamSpecCatalog): ProviderParamSpecCata
       )
       .sort(compareProviderModelParamSpecs),
   );
+}
+
+/** `base` with the parameters of `overlay`. The rest of an entry (its capabilities…) stays. */
+function withOverlay(
+  base: ProviderParamSpecCatalog,
+  overlay: ProviderParamSpecCatalog,
+): ProviderParamSpecCatalog {
+  if (overlay.length === 0) return base;
+  const key = (e: ProviderModelParamSpec, id = e.model) =>
+    `${normalizeProviderParamProviderId(e.provider)}|${e.authType}|${id.toLowerCase()}`;
+  const own = new Map(overlay.map((e) => [key(e), e]));
+  const merged = base.map((entry) => {
+    // modelparams.dev may name a model by a short id and give the one sent as `wireId`.
+    const id = own.has(key(entry)) ? key(entry) : key(entry, entry.wireId ?? entry.model);
+    const { params } = own.get(id) ?? entry;
+    own.delete(id);
+    return { ...entry, params };
+  });
+  return freezeCatalog([...merged, ...own.values()]);
 }
 
 function parseModelParametersCatalog(raw: unknown): ProviderParamSpecCatalog | null {

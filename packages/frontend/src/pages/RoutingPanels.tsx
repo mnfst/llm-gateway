@@ -1,5 +1,5 @@
 import { For, Show, createMemo, type Component } from 'solid-js';
-import { PROVIDERS } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import { providerIcon, customProviderLogo } from '../components/ProviderIcon.js';
 import { customProviderColor } from '../services/formatters.js';
 import { authBadgeFor, authLabel } from '../components/AuthBadge.js';
@@ -101,8 +101,7 @@ export const ActiveProviderIcons: Component<ActiveProviderIconsProps> = (props) 
                 </span>
               );
             }
-            const provDef = PROVIDERS.find((p) => p.id === group.provider);
-            const provName = provDef?.name ?? group.provider;
+            const provName = () => getProvider(group.provider)?.name ?? group.provider;
             const keyCount = group.keys.length;
             return (
               <span class="routing-providers-info__icon routing-providers-info__icon--has-tooltip">
@@ -118,7 +117,7 @@ export const ActiveProviderIcons: Component<ActiveProviderIconsProps> = (props) 
                 </Show>
                 <Show when={keyCount === 1}>
                   <span class="routing-providers-info__tooltip">
-                    <strong>{provName}</strong>
+                    <strong>{provName()}</strong>
                     <span>{authLabel(group.auth_type)}</span>
                   </span>
                 </Show>

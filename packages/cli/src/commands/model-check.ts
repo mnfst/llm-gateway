@@ -58,7 +58,9 @@ export async function assertModelsDiscovered(
     try {
       providerId = resolveProviderId(provider);
     } catch {
-      providerId = null; // custom provider or unknown input — name-only check
+      // One only the install knows, or unknown input: then a name-only check.
+      const wanted = provider.trim().toLowerCase();
+      providerId = rows.some((r) => r.provider === wanted) ? wanted : null;
     }
   }
   const rowsCarryProvider = rows.some((r) => r.provider !== undefined);

@@ -1,5 +1,5 @@
 import type { AuthType, ModelRoute } from 'manifest-shared';
-import type { DiscoveredModel } from '../../model-discovery/model-fetcher';
+import { ownModelsFirst, type DiscoveredModel } from '../../model-discovery/model-fetcher';
 import { openAiModelId } from './public-model-id';
 import { routeMatches } from './route-helpers';
 
@@ -51,9 +51,9 @@ export function resolveModelRoute(
   const inProvider = provider ? named.filter((m) => m.provider.toLowerCase() === provider) : named;
   if (inProvider.length === 0) return { ok: false, reason: 'wrong_provider' };
 
-  const candidates = scope.authType
-    ? inProvider.filter((m) => m.authType === scope.authType)
-    : inProvider;
+  const candidates = ownModelsFirst(
+    scope.authType ? inProvider.filter((m) => m.authType === scope.authType) : inProvider,
+  );
   if (candidates.length === 0) return { ok: false, reason: 'wrong_auth_type' };
 
   const routeKey = (m: DiscoveredModel) =>

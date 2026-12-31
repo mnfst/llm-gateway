@@ -426,7 +426,12 @@ export class ProviderKeyService {
         (!route.authType || !m.authType || m.authType === route.authType),
     );
     if (connectionModels.some((m) => m.id === route.model)) return true;
-    if (connectionModels.length > 0) return false;
+    const served = this.discoveryService.catalogStillServes(
+      route.provider,
+      route.authType,
+      route.model,
+    );
+    if (!served && connectionModels.some((m) => !m.fromCatalog)) return false;
 
     // Qwen/Alibaba model IDs must come from native discovery. The provider has
     // region-specific routable names, so an active key alone is not enough.

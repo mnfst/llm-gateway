@@ -3,6 +3,7 @@ import { getModelPrices } from '../services/api.js';
 import { createSafeResource } from '../services/safe-resource.js';
 import { resolveProviderId } from '../services/routing-utils.js';
 import { PROVIDERS } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import { providerIcon } from './ProviderIcon.js';
 
 interface ModelPricesData {
@@ -60,7 +61,7 @@ const ModelSelectDropdown: Component<ModelSelectDropdownProps> = (props) => {
       const provId = resolveProviderId(m.provider);
       if (!provId) continue;
       if (!groupMap.has(provId)) {
-        const provDef = PROVIDERS.find((p) => p.id === provId);
+        const provDef = getProvider(provId);
         groupMap.set(provId, { provId, name: provDef?.name ?? m.provider, models: [] });
       }
       groupMap.get(provId)!.models.push({

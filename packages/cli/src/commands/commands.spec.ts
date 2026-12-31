@@ -1302,7 +1302,49 @@ describe('provider commands', () => {
       ]),
     ).toBe(1);
     expect(io2.lastJson()).toMatchObject({ error: 'unknown_provider' });
-    expect(calls2).toHaveLength(0);
+    // Only the question whether the install knows it.
+    expect(calls2.map((c) => c.url)).toEqual([`${HOST}/api/v1/provider-catalog`]);
+  });
+
+  it('connects, lists and filters on a provider only the install knows', async () => {
+    const offered = {
+      status: 200,
+      body: {
+        providers: [
+          { id: 'acme', name: 'Acme AI', connections: [{ connect: 'compatible' }] },
+          { id: 'openai', name: 'OpenAI', connections: [{ connect: 'builtin' }] },
+        ],
+      },
+    };
+    const listed = authedIo([offered]);
+    expect(await run(listed.io, ['provider', 'catalog'])).toBe(0);
+    const { providers } = listed.io.lastJson() as { providers: Array<{ id: string }> };
+    expect(providers.filter((p) => p.id === 'openai')).toHaveLength(1);
+    expect(providers.at(-1)).toEqual({
+      id: 'acme',
+      displayName: 'Acme AI',
+      authTypes: ['api_key'],
+    });
+
+    const { io, calls } = authedIo([offered, { status: 201, body: { id: 'tp-1' } }], {
+      CRED: 'acme-key',
+    });
+    const connect = ['provider', 'connect', 'Acme', '--agent', 'a', '--credential-env', 'CRED'];
+    expect(await run(io, connect)).toBe(0);
+    expect(JSON.parse(calls[1].body!)).toMatchObject({ provider: 'acme', apiKey: 'acme-key' });
+
+    const rows = [
+      { model_name: 'acme-1', provider: 'acme', auth_type: 'api_key' },
+      { model_name: 'gpt-4o', provider: 'openai', auth_type: 'api_key' },
+    ];
+    const models = authedIo([offered, { status: 200, body: rows }]);
+    expect(await run(models.io, ['models', 'a', '--provider', 'acme'])).toBe(0);
+    expect(JSON.stringify(models.io.lastJson())).not.toContain('gpt-4o');
+
+    // The model must be one of that provider, not of another.
+    const wrong = authedIo([{ status: 200, body: rows }]);
+    const configure = ['agent', 'configure', 'a', '--models', 'gpt-4o', '--provider', 'acme'];
+    expect(await run(wrong.io, configure)).toBe(1);
   });
 
   it('provider list --agent annotates connections with the agent enabled set', async () => {
@@ -4054,10 +4096,10 @@ describe('provider refresh', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('rejects an unknown provider before any network call', async () => {
+  it('rejects an unknown provider before refreshing anything', async () => {
     const { io, calls } = authedIo([]);
     expect(await run(io, ['provider', 'refresh', 'nope-ai'])).toBe(1);
-    expect(calls).toHaveLength(0);
+    expect(calls.map((c) => c.url)).toEqual([`${HOST}/api/v1/provider-catalog`]);
     expect(io.lastJson()).toMatchObject({ error: 'unknown_provider' });
   });
 
@@ -4075,6 +4117,30 @@ describe('provider refresh', () => {
     ]);
     expect(await run(io2, ['provider', 'refresh', 'openai', '--agent', 'a'])).toBe(0);
     expect(io2.lastJson()).toMatchObject({ connections: [] });
+  });
+});
+
+describe('catalog', () => {
+  const STATUS = { enabled: true, loaded: true, version: 24, lastError: null };
+
+  it('reads the catalog status', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: STATUS }]);
+    expect(await run(io, ['catalog', 'status'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/model-catalog/status`);
+    expect(io.lastJson()).toEqual(STATUS);
+  });
+
+  it('checks for a new version now and prints what applied', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: { ...STATUS, applied: true } }]);
+    expect(await run(io, ['catalog', 'refresh'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/model-catalog/refresh`);
+    expect(calls[0].method).toBe('POST');
+    expect(io.lastJson()).toMatchObject({ applied: true, version: 24 });
+  });
+
+  it('fails on an install that does not offer it (Cloud)', async () => {
+    const { io } = authedIo([{ status: 404, body: { message: 'Not Found' } }]);
+    expect(await run(io, ['catalog', 'refresh'])).toBe(1);
   });
 });
 

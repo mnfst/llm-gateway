@@ -21,6 +21,7 @@ import {
   type TierAssignment,
 } from '../services/api.js';
 import { PROVIDERS, STAGES, SPECIFICITY_STAGES, DEFAULT_STAGE } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import { customProviderColor, formatPerRequestCost } from '../services/formatters.js';
 import { inferProviderFromModel, pricePerM, resolveProviderId } from '../services/routing-utils.js';
 import { effectiveTierRoute } from '../services/effective-tier-route.js';
@@ -35,6 +36,8 @@ import ModelCapabilityBadges, {
 } from './ModelCapabilityBadges.js';
 import VirtualList from './VirtualList.js';
 import ModelDeprecationTag from './ModelDeprecationTag.jsx';
+import { getDeprecation } from '../services/model-deprecations-store.js';
+import { modelsFromCatalog } from '../services/provider-catalog-store.js';
 
 const PICKER_NARROW_QUERY = '(max-width: 640px)';
 const PICKER_GROUP_HEADER_HEIGHT = 32;
@@ -97,6 +100,9 @@ const ACTION_CAPABILITIES: readonly ModelCapability[] = ['stream', 'tools'];
 const MODALITY_ORDER: readonly ModelModality[] = ['text', 'image', 'audio', 'video'];
 const DEFAULT_MODALITIES: readonly ModelModality[] = ['text'];
 
+/** How old a list without a "Refresh models" button may be before the picker reads it again. */
+const UNATTENDED_LIST_MAX_AGE_MS = 10 * 60 * 1000;
+
 const wasFetchedToday = (fetchedAt: string | null | undefined, now: Date): boolean => {
   if (!fetchedAt) return false;
   const fetched = new Date(fetchedAt);
@@ -107,6 +113,9 @@ const wasFetchedToday = (fetchedAt: string | null | undefined, now: Date): boole
     fetched.getDate() === now.getDate()
   );
 };
+
+const wasFetchedRecently = (fetchedAt: string | null | undefined, now: Date): boolean =>
+  !!fetchedAt && now.getTime() - new Date(fetchedAt).getTime() < UNATTENDED_LIST_MAX_AGE_MS;
 
 const unavailableCapabilityLabel = (capability: ModelCapability): string => {
   if (capability === 'stream') return 'Stream unavailable';
@@ -174,18 +183,23 @@ const ModelPickerModal: Component<Props> = (props) => {
     const agentName = props.agentName;
     if (!agentName) return;
     const now = new Date();
-    const needsRefresh = (props.connectedProviders ?? []).some(
-      (provider) =>
-        provider.is_active &&
-        !provider.provider.startsWith('custom:') &&
-        !wasFetchedToday(provider.models_fetched_at, now),
+    const listed = (props.connectedProviders ?? []).filter(
+      (provider) => provider.is_active && !provider.provider.startsWith('custom:'),
     );
-    if (!needsRefresh) return;
+    // A list the catalog covers has no refresh button, so models only this key
+    // can use (a fine-tune, a deployment) show up through this one.
+    const stale = listed.some(
+      (provider) =>
+        modelsFromCatalog(provider.provider, provider.auth_type) &&
+        !wasFetchedRecently(provider.models_fetched_at, now),
+    );
+    const missedToday = listed.some((p) => !wasFetchedToday(p.models_fetched_at, now));
+    if (!stale && !missedToday) return;
 
     const refreshKey = `manifest:routing-model-refresh:${agentName}`;
-    const today = now.toDateString();
-    if (sessionStorage.getItem(refreshKey) === today) return;
-    sessionStorage.setItem(refreshKey, today);
+    const lastTry = sessionStorage.getItem(refreshKey);
+    if (stale ? wasFetchedRecently(lastTry, now) : wasFetchedToday(lastTry, now)) return;
+    sessionStorage.setItem(refreshKey, now.toISOString());
 
     void refreshModels(agentName)
       .then(() => notifyProviderRefreshed())
@@ -282,6 +296,9 @@ const ModelPickerModal: Component<Props> = (props) => {
       // same provider is connected with both auth types and they have
       // different model access levels).
       if (tabbed && m.auth_type && m.auth_type !== tab) continue;
+      // A model its provider shut down only fails: a route that uses it keeps
+      // it, flagged, but nobody can pick it anew.
+      if (m.retired || getDeprecation(m.provider, m.model_name)?.level === 'retired') continue;
       if (freeOnly && !isFreeModel(m)) continue;
       const required = requiredCapabilities();
       if (required.size > 0) {
@@ -305,16 +322,16 @@ const ModelPickerModal: Component<Props> = (props) => {
       // Groq (and use Groq's pricing) regardless of the model-id prefix.
       // Mirrors the precedence rule in RoutingTierCard.providerIdForModel.
       const provId =
-        dbProvId && dbProvId !== 'openrouter' && PROVIDERS.find((p) => p.id === dbProvId)
+        dbProvId && dbProvId !== 'openrouter' && getProvider(dbProvId)
           ? dbProvId
-          : prefixProvId && PROVIDERS.find((p) => p.id === prefixProvId)
+          : prefixProvId && getProvider(prefixProvId)
             ? prefixProvId
             : (dbProvId ?? prefixProvId);
       if (!provId) continue;
       if (allowedProviders && !allowedProviders.has(provId)) continue;
       if (!groupMap.has(provId)) {
         const isCustom = provId.startsWith('custom:');
-        const provDef = PROVIDERS.find((p) => p.id === provId);
+        const provDef = getProvider(provId);
         const name = isCustom
           ? (m.provider_display_name ?? cpNames.get(provId) ?? m.provider)
           : (provDef?.name ?? m.provider);
@@ -708,7 +725,13 @@ const ModelPickerModal: Component<Props> = (props) => {
                       : providerIcon(item.provId, 16)}
                   </span>
                   <span class="routing-modal__group-name">{item.name}</span>
-                  <Show when={props.agentName && !item.provId.startsWith('custom:')}>
+                  <Show
+                    when={
+                      props.agentName &&
+                      !item.provId.startsWith('custom:') &&
+                      !modelsFromCatalog(item.provId, activeTab())
+                    }
+                  >
                     <button
                       class="routing-modal__group-refresh"
                       disabled={refreshingProvId() !== null}

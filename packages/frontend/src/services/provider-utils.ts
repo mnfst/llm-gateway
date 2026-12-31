@@ -1,9 +1,12 @@
 import { resolveProviderMetadataIdentity } from 'manifest-shared';
 import { PROVIDERS, type ProviderDef } from './providers.js';
 import type { CustomProviderData } from './api.js';
+import { catalogOnlyProvider } from './provider-catalog-store.js';
 
-export function getProvider(id: string): ProviderDef | undefined {
-  return PROVIDERS.find((p) => p.id === id);
+/** A provider by id: one the dashboard has setup code for, else one only the catalog lists. */
+export function getProvider(id: string | null | undefined): ProviderDef | undefined {
+  if (!id) return undefined;
+  return PROVIDERS.find((p) => p.id === id) ?? catalogOnlyProvider(id);
 }
 
 /** A provider's name for display: a custom provider's own name, else the catalog name, else the id. */

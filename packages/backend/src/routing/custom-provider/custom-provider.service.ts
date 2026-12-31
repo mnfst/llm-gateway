@@ -33,6 +33,7 @@ import { isSelfHosted } from '../../common/utils/detect-self-hosted';
 import { decryptWithAny, getDecryptionSecrets } from '../../common/utils/crypto.util';
 import { ModelPricingCacheService } from '../../model-prices/model-pricing-cache.service';
 import { ModelsDevSyncService } from '../../database/models-dev-sync.service';
+import { ModelCatalogService } from '../../model-catalog/model-catalog.service';
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
 import { classifyProbeError } from './probe-error';
 
@@ -130,6 +131,9 @@ export class CustomProviderService {
     @Optional()
     @Inject(ModelsDevSyncService)
     private readonly modelsDevSync: ModelsDevSyncService | null = null,
+    @Optional()
+    @Inject(ModelCatalogService)
+    private readonly modelCatalog: ModelCatalogService | null = null,
   ) {}
 
   /**
@@ -152,7 +156,7 @@ export class CustomProviderService {
     allForTenant: CustomProvider[],
     excludeId?: string,
   ): void {
-    if (isReservedCustomProviderAlias(alias)) {
+    if (isReservedCustomProviderAlias(alias) || this.isCatalogProvider(alias)) {
       throw new BadRequestException(`Alias "${alias}" is reserved for a built-in provider`);
     }
     const dup = allForTenant.find((r) => r.id !== excludeId && r.alias?.toLowerCase() === alias);
@@ -161,10 +165,15 @@ export class CustomProviderService {
     }
   }
 
+  /** A provider only the model catalog knows publishes its models under its own id. */
+  private isCatalogProvider(alias: string): boolean {
+    return !!this.modelCatalog?.compatibleEndpoint(alias);
+  }
+
   /** Default alias for a new provider: derived from the name, or none when taken. */
   private defaultAlias(name: string, allForTenant: CustomProvider[]): string | null {
     const derived = deriveCustomProviderAlias(name);
-    if (!derived) return null;
+    if (!derived || this.isCatalogProvider(derived)) return null;
     return allForTenant.some((r) => r.alias?.toLowerCase() === derived) ? null : derived;
   }
 

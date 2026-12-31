@@ -442,6 +442,70 @@ describe('provider pages', () => {
     });
   });
 
+  it('offers a provider only the catalog lists like any other, with several keys', async () => {
+    const { getProviderCatalog } = await import('../../src/services/api/provider-catalog.js');
+    const { compatibleCatalog } = await import('../helpers/provider-catalog');
+    vi.mocked(getProviderCatalog).mockResolvedValueOnce(compatibleCatalog());
+    mockGetGlobalProviders.mockResolvedValue({
+      providers: [
+        {
+          provider: 'acme',
+          auth_type: 'api_key',
+          connection_count: 2,
+          connections: [connection('key-a', 'Default'), connection('key-b', 'Second')],
+          total_models: 1,
+          consumption_tokens: 0,
+          consumption_messages: 0,
+          consumption_cost: 0,
+          last_used_at: null,
+          sparkline_7d: [],
+        },
+      ],
+    });
+    render(() => <Byok />);
+    // Two connection rows and one tile, all under the catalog's name.
+    await waitFor(() => expect(screen.getAllByText('Acme AI')).toHaveLength(3));
+    expect(screen.queryByText('Groq')).toBeNull();
+    expect(screen.queryByText('Custom')).toBeNull();
+    const tile = (await screen.findByText(/2 active keys/)).closest('.panel') as HTMLElement;
+    await waitFor(() =>
+      expect((within(tile).getByText('Connect') as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(within(tile).getByText('Connect'));
+    await waitFor(() =>
+      expect(mockProviderSelectModal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerDeepLink: { providerId: 'acme', authType: 'api_key' },
+        }),
+      ),
+    );
+  });
+
+  it('holds the place of the providers while their list loads', async () => {
+    const { getProviderCatalog } = await import('../../src/services/api/provider-catalog.js');
+    const { resetProviderCatalog } = await import('../../src/services/provider-catalog-store.js');
+    resetProviderCatalog();
+    let answer!: (value: Awaited<ReturnType<typeof getProviderCatalog>>) => void;
+    vi.mocked(getProviderCatalog).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    render(() => <Byok />);
+    expect(screen.getByRole('status', { name: 'Loading supported providers' })).toBeDefined();
+    answer({ source: 'catalog', version: 1, providers: [] });
+    await waitFor(() =>
+      expect(screen.queryByRole('status', { name: 'Loading supported providers' })).toBeNull(),
+    );
+  });
+
+  it('says so when the provider list cannot load, and retries', async () => {
+    const { getProviderCatalog } = await import('../../src/services/api/provider-catalog.js');
+    vi.mocked(getProviderCatalog).mockRejectedValueOnce(new Error('down'));
+    render(() => <Byok />);
+    await waitFor(() =>
+      expect(screen.getByText(/Couldn't load the list of supported providers/)).toBeDefined(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByText('Groq')).toBeDefined());
+  });
+
   it('renders the BYOK (usage-based) page with custom provider connections', async () => {
     render(() => <Byok />);
 
@@ -473,6 +537,8 @@ describe('provider pages', () => {
       expect(screen.getByText('My local connections')).toBeDefined();
       expect(screen.getAllByText('Ollama').length).toBeGreaterThan(0);
     });
+    // Local models are whatever the user installed: the catalog has none to check.
+    expect(screen.queryByRole('button', { name: 'Check for model updates' })).toBeNull();
   });
 
   it('redirects the local providers page to the usage-based page in cloud', async () => {

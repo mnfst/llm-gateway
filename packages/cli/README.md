@@ -45,16 +45,17 @@ The CLI uses that server for later commands. You can select another server with 
 
 ## Useful commands
 
-| Task                           | Command                                                 |
-| ------------------------------ | ------------------------------------------------------- |
-| Check your connection          | `mnfst doctor`                                          |
-| List available agent platforms | `mnfst agent platforms`                                 |
-| List connectable providers     | `mnfst provider catalog`                                |
-| Review an agent's routing      | `mnfst routing status my-app`                           |
-| Read or set model params       | `mnfst routing params get my-app`                       |
-| Read recent requests           | `mnfst requests get --agent my-app --range 7d`          |
-| Read the requests of one tag | `mnfst requests get --tag project=website --range 7d` |
-| See all commands and options   | `mnfst --help`                                          |
+| Task                             | Command                                               |
+| -------------------------------- | ----------------------------------------------------- |
+| Check your connection            | `mnfst doctor`                                        |
+| List available agent platforms   | `mnfst agent platforms`                               |
+| List connectable providers       | `mnfst provider catalog`                              |
+| Review an agent's routing        | `mnfst routing status my-app`                         |
+| Read or set model params         | `mnfst routing params get my-app`                     |
+| Read recent requests             | `mnfst requests get --agent my-app --range 7d`        |
+| Read the requests of one tag     | `mnfst requests get --tag project=website --range 7d` |
+| Get new models now (self-hosted) | `mnfst catalog refresh`                               |
+| See all commands and options     | `mnfst --help`                                        |
 
 ## Tags
 

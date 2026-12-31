@@ -47,6 +47,14 @@ describe('isLocalServerConnected', () => {
 });
 
 describe('proposeChain', () => {
+  it('never proposes a model its plan shut down', () => {
+    const chain = proposeChain([
+      { ...model('anthropic', 'claude-opus-4', 99), retired: true },
+      model('anthropic', 'claude-opus-5', 90),
+    ]);
+    expect(chain.map((entry) => entry.model_name)).toEqual(['claude-opus-5']);
+  });
+
   it('picks the strongest model from each provider, not each credential', () => {
     const chain = proposeChain([
       model('openai', 'gpt-4.1-mini', 80, 'api_key'),

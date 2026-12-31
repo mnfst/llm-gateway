@@ -110,6 +110,7 @@ export function proposeChain(
     : undefined;
   const bestByProvider = new Map<string, AvailableModel>();
   for (const m of models) {
+    if (m.retired) continue;
     // A second credential for the same provider is useful, but it is not an
     // independent fallback. The reliability promise is about provider-level
     // redundancy, so select at most one model from each provider.

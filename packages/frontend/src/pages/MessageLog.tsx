@@ -40,7 +40,8 @@ import {
 import { createCursorPagination } from '../services/cursor-pagination.js';
 import { usePlanRangeLock } from '../services/plan-range-lock.js';
 import { getModelDisplayName, preloadModelDisplayNames } from '../services/model-display.js';
-import { PROVIDERS, SPECIFICITY_STAGES } from '../services/providers.js';
+import { SPECIFICITY_STAGES } from '../services/providers.js';
+import { getProvider } from '../services/provider-utils.js';
 import { providerIcon } from '../components/ProviderIcon.jsx';
 import { keyIcon } from '../services/key-icon.js';
 import { PLATFORM_FILTER_KEY, type TagFilters, type Tags } from 'manifest-shared';
@@ -661,7 +662,7 @@ const MessageLog: Component = () => {
   /** Resolve provider ID to display name */
   const providerDisplayName = (id: string): string => {
     if (id === 'manifest') return 'Manifest';
-    const prov = PROVIDERS.find((p) => p.id === id);
+    const prov = getProvider(id);
     if (prov) return prov.name;
     // Custom providers arrive as `custom:<uuid>` — the backend ships a label
     // map alongside the provider list so the dropdown can show their names.

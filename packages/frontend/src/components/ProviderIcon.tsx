@@ -1,8 +1,11 @@
 import type { JSX } from 'solid-js';
 import { SHARED_PROVIDER_BY_ID_OR_ALIAS, normalizeProviderName } from 'manifest-shared';
+import { catalogLogo } from '../services/provider-catalog-store.js';
+import CatalogLogo from './CatalogLogo.jsx';
 
 /**
- * Returns a branded icon for a given provider ID, or null if no icon exists.
+ * Returns a branded icon for a given provider ID, else its logo in Manifest's
+ * catalog, or null if neither exists.
  * Inline SVGs use a 0 0 24 24 viewBox.
  */
 export function providerIcon(id: string, size: number = 20): JSX.Element | null {
@@ -712,8 +715,10 @@ export function providerIcon(id: string, size: number = 20): JSX.Element | null 
         </>
       );
 
-    default:
-      return null;
+    default: {
+      const logo = catalogLogo(id);
+      return logo ? <CatalogLogo src={logo} size={size} /> : null;
+    }
   }
 }
 

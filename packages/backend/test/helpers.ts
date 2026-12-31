@@ -45,6 +45,7 @@ import { CacheInvalidation } from '../src/entities/cache-invalidation.entity';
 import { TenantTag } from '../src/entities/tenant-tag.entity';
 import { ListView } from '../src/entities/list-view.entity';
 import { PageLayout } from '../src/entities/page-layout.entity';
+import { ModelCatalogSnapshot } from '../src/entities/model-catalog-snapshot.entity';
 import { AuthModule } from '../src/auth/auth.module';
 import { HealthModule } from '../src/health/health.module';
 import { AnalyticsModule } from '../src/analytics/analytics.module';
@@ -58,6 +59,7 @@ import { CommonModule } from '../src/common/common.module';
 import { SetupModule } from '../src/setup/setup.module';
 import { CrmMetricsModule } from '../src/crm-metrics/crm-metrics.module';
 import { ModelDeprecationsModule } from '../src/model-deprecations/model-deprecations.module';
+import { ModelCatalogModule } from '../src/model-catalog/model-catalog.module';
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
 import { TagsModule } from '../src/tags/tags.module';
 import { ListViewsModule } from '../src/list-views/list-views.module';
@@ -100,6 +102,7 @@ const entities = [
   TenantTag,
   ListView,
   PageLayout,
+  ModelCatalogSnapshot,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 // Catalogs the backend downloads while it boots. No spec reads them, and
@@ -254,6 +257,8 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
   // No e2e run should download the public model deprecation catalogue. A spec
   // that needs one clears this and loads a fixture through the service.
   process.env['MODEL_DEPRECATIONS_DISABLED'] = process.env['MODEL_DEPRECATIONS_DISABLED'] || 'true';
+  // Nor Manifest's model catalog: model lists stay the built-in ones.
+  process.env['MODEL_CATALOG_DISABLED'] = process.env['MODEL_CATALOG_DISABLED'] || 'true';
   // Same for the provider-parameter catalog: the vendored copy is enough.
   process.env['MODELPARAMS_API_DISABLED'] = process.env['MODELPARAMS_API_DISABLED'] || 'true';
   const restoreFetch = stubCatalogFetches();
@@ -281,6 +286,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         SetupModule,
         CrmMetricsModule,
         ModelDeprecationsModule,
+        ModelCatalogModule,
       ],
       providers: [{ provide: APP_GUARD, useClass: MockSessionGuard }],
     })

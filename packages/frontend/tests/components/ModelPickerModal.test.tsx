@@ -280,6 +280,42 @@ describe('ModelPickerModal', () => {
       expect(mockRefreshModels).not.toHaveBeenCalled();
     });
 
+    it('reads a list without a refresh button again after ten minutes', async () => {
+      const { getProviderCatalog } = await import('../../src/services/api/provider-catalog.js');
+      const { loadProviderCatalog, resetProviderCatalog } =
+        await import('../../src/services/provider-catalog-store.js');
+      const { defaultProviderCatalog } = await import('../helpers/provider-catalog');
+      const catalog = defaultProviderCatalog();
+      for (const p of catalog.providers) {
+        for (const c of p.connections) c.modelsFromCatalog = true;
+      }
+      resetProviderCatalog();
+      vi.mocked(getProviderCatalog).mockResolvedValueOnce(catalog);
+      await loadProviderCatalog();
+      const open = (minutes: number) =>
+        render(() => (
+          <ModelPickerModal
+            tierId="default"
+            agentName="demo-agent"
+            models={baseModels}
+            tiers={[]}
+            connectedProviders={apiKeyOnly.map((provider) => ({
+              ...provider,
+              models_fetched_at: new Date(Date.now() - minutes * 60_000).toISOString(),
+            }))}
+            onSelect={vi.fn()}
+            onClose={vi.fn()}
+          />
+        )).unmount();
+
+      open(5);
+      expect(mockRefreshModels).not.toHaveBeenCalled();
+      open(15);
+      open(15);
+      expect(mockRefreshModels).toHaveBeenCalledOnce();
+      resetProviderCatalog();
+    });
+
     it('does not retry a failed refresh when the picker reopens that day', async () => {
       mockRefreshModels.mockRejectedValueOnce(new Error('refresh failed'));
       const staleProviders = apiKeyOnly.map((provider) => ({
@@ -1595,6 +1631,30 @@ describe('ModelPickerModal model deprecation tag', () => {
     // beside the label, not inside its ellipsis, so a long name cannot clip it
     expect(tags[0]?.closest('.routing-modal__model-label')).toBeNull();
     expect(tags[0]?.closest('button')?.textContent).toContain('GPT-4o');
+    resetModelDeprecationsStore();
+  });
+
+  it('does not offer models their provider shut down', () => {
+    resetModelDeprecationsStore({
+      items: [deprecation({ provider: 'openai', model: 'gpt-4o', level: 'retired' })],
+      routed: [],
+    });
+    render(() => (
+      <ModelPickerModal
+        tierId="default"
+        models={[
+          ...baseModels.slice(0, 2),
+          { ...baseModels[0]!, model_name: 'gpt-plan', display_name: 'GPT Plan', retired: true },
+        ]}
+        tiers={[]}
+        connectedProviders={apiKeyOnly}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />
+    ));
+    expect(screen.getByText('GPT-4o mini')).toBeDefined();
+    expect(screen.queryByText('GPT-4o')).toBeNull();
+    expect(screen.queryByText('GPT Plan')).toBeNull();
     resetModelDeprecationsStore();
   });
 });

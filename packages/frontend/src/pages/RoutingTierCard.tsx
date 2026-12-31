@@ -1,7 +1,7 @@
 import { createSignal, Show, type Component } from 'solid-js';
 import { DEFAULT_STAGE, PROVIDERS } from '../services/providers.js';
 import type { StageDef } from '../services/providers.js';
-import { getModelLabel } from '../services/provider-utils.js';
+import { getProvider, getModelLabel } from '../services/provider-utils.js';
 import { providerIcon, customProviderLogo } from '../components/ProviderIcon.js';
 import { authBadgeFor } from '../components/AuthBadge.js';
 import {
@@ -45,15 +45,15 @@ export function providerIdForModel(model: string, apiModels: AvailableModel[]): 
     // first-party provider the stored `m.provider` is the truth — Groq's
     // `qwen/qwen3-32b` is being served BY Groq, so it must show the Groq
     // logo (and use Groq's pricing) regardless of the model-id prefix.
-    if (dbId && dbId !== 'openrouter' && PROVIDERS.find((p) => p.id === dbId)) {
+    if (dbId && dbId !== 'openrouter' && getProvider(dbId)) {
       return dbId;
     }
     const prefixId = inferProviderFromModel(m.model_name);
-    if (prefixId && PROVIDERS.find((p) => p.id === prefixId)) return prefixId;
+    if (prefixId && getProvider(prefixId)) return prefixId;
     return dbId ?? prefixId;
   }
   const prefix = inferProviderFromModel(model);
-  if (prefix && PROVIDERS.find((p) => p.id === prefix)) return prefix;
+  if (prefix && getProvider(prefix)) return prefix;
   for (const prov of PROVIDERS) {
     if (
       prov.models.some(
@@ -337,9 +337,7 @@ const RoutingTierCard: Component<RoutingTierCardProps> = (props) => {
       }
       const prefixId = inferProviderFromModel(modelName);
       const provId =
-        prefixId && PROVIDERS.find((p) => p.id === prefixId)
-          ? prefixId
-          : resolveProviderId(info.provider);
+        prefixId && getProvider(prefixId) ? prefixId : resolveProviderId(info.provider);
       if (provId) return getModelLabel(provId, modelName);
     }
     return modelName;

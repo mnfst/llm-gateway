@@ -31,15 +31,11 @@ import {
 import { normalizeProviderName } from 'manifest-shared';
 import { keyIcon } from '../../services/key-icon.js';
 import { PROVIDERS } from '../../services/providers.js';
+import { getProvider } from '../../services/provider-utils.js';
 import ErrorState from '../../components/ErrorState.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
-import {
-  formatNumber,
-  formatCost,
-  formatTimeAgo,
-  customProviderColor,
-} from '../../services/formatters.js';
+import { formatNumber, formatCost, formatTimeAgo } from '../../services/formatters.js';
 import {
   getAgents,
   getCustomProviders as fetchCustomProviders,
@@ -63,8 +59,11 @@ import '../../styles/charts.css';
 import '../../styles/analytics-overview.css';
 import '../../styles/connection-detail.css';
 import { getModelDisplayName } from '../../services/model-display.js';
+import ProviderMark from '../../components/ProviderMark.jsx';
 import CustomProviderForm from '../../components/CustomProviderForm.jsx';
 import '../../styles/routing.css';
+import { loadProviderCatalog, modelsFromCatalog } from '../../services/provider-catalog-store.js';
+import type { AuthType } from 'manifest-shared';
 
 const AUTH_TYPE_LABELS: Record<string, string> = {
   subscription: 'Subscriptions',
@@ -159,6 +158,12 @@ const ConnectionDetail: Component = () => {
 
   const conn = () => (detail.error ? null : (detail()?.connection ?? null));
   const isCustomProvider = () => conn()?.provider?.startsWith('custom:') ?? false;
+  // Manifest's catalog keeps this list current: no refresh to offer.
+  void loadProviderCatalog();
+  const listFromCatalog = () => {
+    const c = conn();
+    return !!c && modelsFromCatalog(c.provider, c.auth_type as AuthType);
+  };
 
   // Fetch custom provider name for custom: providers
   const [customProviderData] = createResource(
@@ -184,7 +189,7 @@ const ConnectionDetail: Component = () => {
     const name = normalizeProviderName(custom.name);
     return PROVIDERS.find((p) => p.defaultLocalPort && normalizeProviderName(p.name) === name);
   };
-  const provDef = () => PROVIDERS.find((p) => p.id === conn()?.provider) ?? localProviderDef();
+  const provDef = () => getProvider(conn()?.provider) ?? localProviderDef();
   const providerDisplayName = () => {
     if (provDef()) return provDef()!.name;
     const cp = customProviderData();
@@ -752,24 +757,11 @@ const ConnectionDetail: Component = () => {
                   <div class="connection-detail__title-row">
                     <div class="connection-detail__title">
                       <span style="display: flex; align-items: center; flex-shrink: 0; width: 32px; height: 32px;">
-                        {providerIcon(provDef()?.id ?? connection().provider, 32) ?? (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              'align-items': 'center',
-                              'justify-content': 'center',
-                              width: '32px',
-                              height: '32px',
-                              'border-radius': '8px',
-                              'font-size': '16px',
-                              'font-weight': '700',
-                              color: 'white',
-                              background: customProviderColor(providerDisplayName()),
-                            }}
-                          >
-                            {providerDisplayName().charAt(0).toUpperCase()}
-                          </span>
-                        )}
+                        <ProviderMark
+                          providerId={provDef()?.id ?? connection().provider}
+                          name={providerDisplayName()}
+                          size={32}
+                        />
                       </span>
                       <h1 class="page-header__title">
                         {providerDisplayName()}
@@ -1391,7 +1383,7 @@ const ConnectionDetail: Component = () => {
                               {modelCount()} {modelCount() === 1 ? 'model' : 'models'}
                             </span>
                             {/* Custom provider models are entered by hand; discovery skips them. */}
-                            <Show when={!isCustomProvider()}>
+                            <Show when={!isCustomProvider() && !listFromCatalog()}>
                               <button
                                 class="btn btn--outline btn--sm"
                                 disabled={refreshingModels()}

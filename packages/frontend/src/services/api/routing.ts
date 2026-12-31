@@ -361,6 +361,8 @@ export interface AvailableModel {
   quality_score: number;
   display_name?: string | null;
   provider_display_name?: string | null;
+  /** The plan no longer serves it: valid on the routes that use it, not to be offered. */
+  retired?: true;
 }
 
 export function getAvailableModels(agentName: string) {

@@ -14,6 +14,7 @@ import { ProviderService } from '../routing-core/provider.service';
 import { RoutingCacheService } from '../routing-core/routing-cache.service';
 import { ModelPricingCacheService } from '../../model-prices/model-pricing-cache.service';
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
+import { ModelCatalogService } from '../../model-catalog/model-catalog.service';
 import { ModelsDevSyncService } from '../../database/models-dev-sync.service';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { validatePublicUrl } = require('../../common/utils/url-validation');
@@ -26,6 +27,8 @@ function makeDeps(overrides: {
   cached?: CustomProvider[] | null;
   modelsDevSync?: Pick<ModelsDevSyncService, 'lookupCustomProviderModel'> &
     Partial<Pick<ModelsDevSyncService, 'lookupModelAcrossProviders'>>;
+  /** Provider ids only the model catalog knows. */
+  catalogProviders?: string[];
 }) {
   const findOne = jest.fn();
   const find = jest.fn().mockResolvedValue(overrides.findResult ?? []);
@@ -83,6 +86,12 @@ function makeDeps(overrides: {
     pricingCache,
     eventBus,
     overrides.modelsDevSync as ModelsDevSyncService | undefined,
+    {
+      compatibleEndpoint: (id: string) =>
+        overrides.catalogProviders?.includes(id)
+          ? { kind: 'openai', baseUrl: 'https://api.acme.example/v1' }
+          : null,
+    } as unknown as ModelCatalogService,
   );
 
   return {
@@ -413,6 +422,17 @@ describe('CustomProviderService', () => {
         await expect(svc.create('tenant-1', { ...dto, alias: 'openai' })).rejects.toBeInstanceOf(
           BadRequestException,
         );
+      });
+
+      it('keeps the id of a provider of the model catalog for that provider', async () => {
+        const catalogProviders = ['acme'];
+        const derived = makeDeps({ findOneResults: [null], catalogProviders });
+        const cp = await derived.svc.create('tenant-1', { ...dto, name: 'Acme' });
+        expect(cp.alias).toBeNull();
+        const explicit = makeDeps({ findOneResults: [null], catalogProviders });
+        await expect(
+          explicit.svc.create('tenant-1', { ...dto, alias: 'acme' }),
+        ).rejects.toBeInstanceOf(BadRequestException);
       });
 
       it('rejects an explicit alias another provider of the tenant already uses', async () => {

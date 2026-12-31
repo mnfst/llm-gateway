@@ -50,7 +50,8 @@ vi.mock('../../src/services/routing-utils.js', () => ({
   usedKeyLabelsForModelInTier: () => new Set<string>(),
 }));
 
-vi.mock('../../src/services/provider-utils.js', () => ({
+vi.mock('../../src/services/provider-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/provider-utils.js')>()),
   getModelLabel: (_providerId: string, model: string) => model,
 }));
 
