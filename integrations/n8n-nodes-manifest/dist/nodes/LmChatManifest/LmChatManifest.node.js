@@ -194,7 +194,8 @@ class LmChatManifest {
         const credentials = await this.getCredentials('manifestApi');
         const model = this.getNodeParameter('model', itemIndex);
         const options = this.getNodeParameter('options', itemIndex, {});
-        return sdk.supplyModel(this, {
+        const context = this;
+        return sdk.supplyModel(context, {
             type: 'openai',
             baseUrl: manifestApiBaseUrl(credentials),
             apiKey: String(credentials.apiKey),

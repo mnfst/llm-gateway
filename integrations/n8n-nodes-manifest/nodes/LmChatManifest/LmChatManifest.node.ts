@@ -203,7 +203,11 @@ export class LmChatManifest implements INodeType {
 		const model = this.getNodeParameter('model', itemIndex) as string;
 		const options = this.getNodeParameter('options', itemIndex, {}) as ManifestChatModelOptions;
 
-		return sdk.supplyModel(this, {
+		// The SDK types `this` with its own copy of n8n-workflow, which can be a
+		// different version from the one this package compiles against. At run
+		// time both are the n8n instance's own.
+		const context = this as unknown as Parameters<typeof sdk.supplyModel>[0];
+		return sdk.supplyModel(context, {
 			type: 'openai',
 			baseUrl: manifestApiBaseUrl(credentials),
 			apiKey: String(credentials.apiKey),
