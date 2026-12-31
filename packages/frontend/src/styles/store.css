@@ -1158,3 +1158,13 @@ a.model-usage__row:hover {
   gap: var(--gap-xs);
   min-width: 0;
 }
+
+/* A maker's logo, drawn once for a light page and once for a dark one. */
+.maker-logo--dark,
+.dark .maker-logo--light {
+  display: none;
+}
+
+.dark .maker-logo--dark {
+  display: block;
+}

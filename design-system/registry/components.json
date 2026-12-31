@@ -1068,6 +1068,7 @@
         "routing-deprecation.css",
         "routing-providers.css",
         "routing.css",
+        "store.css",
         "syntax-highlight.css",
         "tokens.css",
         "welcome.css",
@@ -1896,6 +1897,15 @@
       ],
       "files": [
         "theme.css"
+      ]
+    },
+    "maker-logo": {
+      "classes": [
+        "maker-logo--dark",
+        "maker-logo--light"
+      ],
+      "files": [
+        "store.css"
       ]
     },
     "masked-key": {
@@ -4569,8 +4579,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 315,
-    "classes": 1601,
+    "blocks": 316,
+    "classes": 1603,
     "canonicalRules": 17,
     "ghostRules": 17
   }

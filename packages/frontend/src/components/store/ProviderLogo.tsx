@@ -1,4 +1,5 @@
 import { Show, type Component } from 'solid-js';
+import { makerLogo } from '../MakerLogo.jsx';
 import { customProviderLogo, modelIcon, providerIcon } from '../ProviderIcon.jsx';
 
 export interface ProviderLogoProps {
@@ -11,12 +12,16 @@ export interface ProviderLogoProps {
   named?: boolean;
 }
 
-/** The logo of a provider, or of a model (its own, else its maker's), or the first letter of the name. */
+/**
+ * The logo of a provider, or of a model (its own, else its maker's), or the
+ * first letter of the name when nobody has one.
+ */
 const ProviderLogo: Component<ProviderLogoProps> = (props) => {
   const logo = () =>
     (props.model ? modelIcon(props.model, props.size) : null) ??
     providerIcon(props.id, props.size) ??
-    customProviderLogo(props.name, props.size);
+    customProviderLogo(props.name, props.size) ??
+    makerLogo(props.id, props.name, props.size);
   return (
     <span
       class="provider-logo"
