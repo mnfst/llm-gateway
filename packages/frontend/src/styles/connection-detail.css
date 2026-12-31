@@ -1,4 +1,4 @@
-/* ── Provider connection detail (/providers/connections/:id) ──────────
+/* ── Provider connection detail (/models/connections/:id) ──────────
    Layout for the page header block: provider identity on the left,
    range/key filters + Manage on the right, and the metadata row
    underneath the title. Desktop keeps the one-row side-by-side header;

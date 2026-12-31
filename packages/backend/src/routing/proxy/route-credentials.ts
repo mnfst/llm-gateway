@@ -211,6 +211,8 @@ export async function resolveRouteCredentials(
     provider: string;
     authType?: AuthType;
     providerKeyLabel?: string;
+    /** The model to serve: a connection it is turned off on is skipped. */
+    model?: string;
   },
 ): Promise<ResolvedRouteCredentials> {
   const { providerKeyService, oauth } = deps;
@@ -225,6 +227,7 @@ export async function resolveRouteCredentials(
     authType,
     providerKeyLabel,
     agentId,
+    args.model,
   );
   if (!key || key.apiKey === null) {
     return { ok: false, reason: 'no_provider_key', tenantProviderId: null };
@@ -234,11 +237,9 @@ export async function resolveRouteCredentials(
   // NULL for synthetic Ollama — no persisted row to stamp (FK).
   const tenantProviderId = key.id === SYNTHETIC_OLLAMA_PROVIDER_ID ? null : key.id;
 
-  // Unpinned subscription: pin to the selected row so OAuth refresh updates
+  // Subscription: pin to the selected row so OAuth refresh updates
   // the same connection getProviderApiKey / unwrap used.
-  if (!providerKeyLabel && authType === 'subscription') {
-    providerKeyLabel = key.label;
-  }
+  if (authType === 'subscription') providerKeyLabel = key.label;
 
   const unwrapped = await resolveApiKey(
     provider,

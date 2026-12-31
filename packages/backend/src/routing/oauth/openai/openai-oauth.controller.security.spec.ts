@@ -91,6 +91,8 @@ describe('OpenaiOauthController', () => {
         'tenant-1',
         'https://app.example.com',
         'user-1',
+        undefined,
+        undefined,
       );
     });
 
@@ -103,6 +105,8 @@ describe('OpenaiOauthController', () => {
         'tenant-1',
         'http://localhost:3001',
         'user-1',
+        undefined,
+        undefined,
       );
     });
 

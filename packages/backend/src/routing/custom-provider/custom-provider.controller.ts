@@ -91,7 +91,9 @@ export class CustomProviderController {
   ) {
     // Resolve for authz — the tenant must own the agent before the server
     // probes anything on its behalf.
-    const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     return this.probeForTenant(agent.tenant_id, body);
   }
 
@@ -157,7 +159,9 @@ export class CustomProviderController {
     @Param('id') id: string,
     @Body() body: UpdateCustomProviderDto,
   ) {
-    const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     return this.updateForTenant(agent.tenant_id, ctx.userId, id, body);
   }
 
@@ -192,7 +196,9 @@ export class CustomProviderController {
     @Param('agentName') agentName: string,
     @Param('id') id: string,
   ) {
-    const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgentService.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     return this.removeForTenant(agent.tenant_id, ctx.userId, id);
   }
 

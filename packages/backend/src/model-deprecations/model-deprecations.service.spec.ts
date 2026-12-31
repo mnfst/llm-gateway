@@ -6,6 +6,7 @@ import type { HeaderTier } from '../entities/header-tier.entity';
 import type { SpecificityAssignment } from '../entities/specificity-assignment.entity';
 import type { TierAssignment } from '../entities/tier-assignment.entity';
 import type { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
+import { RouteUsagesService } from '../routing/routing-core/route-usages.service';
 import { CATALOG_FIXTURE_TEXT, FIXTURE_NOW } from './catalog-fixture.spec';
 import { ModelDeprecationCatalogService } from './model-deprecation-catalog.service';
 import { ModelDeprecationsService } from './model-deprecations.service';
@@ -45,10 +46,12 @@ describe('ModelDeprecationsService', () => {
     discovery = { getModelsForAgent: jest.fn().mockResolvedValue([]) };
     catalog = new ModelDeprecationCatalogService();
     service = new ModelDeprecationsService(
-      agentRepo as unknown as Repository<Agent>,
-      tierRepo as unknown as Repository<TierAssignment>,
-      specificityRepo as unknown as Repository<SpecificityAssignment>,
-      headerTierRepo as unknown as Repository<HeaderTier>,
+      new RouteUsagesService(
+        agentRepo as unknown as Repository<Agent>,
+        tierRepo as unknown as Repository<TierAssignment>,
+        specificityRepo as unknown as Repository<SpecificityAssignment>,
+        headerTierRepo as unknown as Repository<HeaderTier>,
+      ),
       discovery as unknown as ModelDiscoveryService,
       catalog,
     );
@@ -81,7 +84,14 @@ describe('ModelDeprecationsService', () => {
 
     expect(agentRepo.find).toHaveBeenCalledWith({
       where: { tenant_id: 't1', deleted_at: IsNull(), is_playground: false },
-      select: ['id', 'name', 'display_name', 'complexity_routing_enabled'],
+      select: [
+        'id',
+        'name',
+        'display_name',
+        'agent_platform',
+        'complexity_routing_enabled',
+        'allowed_models',
+      ],
       order: { name: 'ASC' },
     });
     expect(tierRepo.find).toHaveBeenCalledWith({ where: { agent_id: In(['a1', 'a2']) } });

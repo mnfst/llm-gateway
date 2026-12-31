@@ -1,4 +1,4 @@
-/* ── Arranged list columns (Keys, Requests) ───── */
+/* ── Arranged list columns (Keys, Requests, Models) ───── */
 .list-view-toolbar {
   display: flex;
   align-items: center;
@@ -26,6 +26,11 @@
 .list-view-th__trigger--open {
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
+}
+
+.list-view-th__trigger--sorted {
+  color: hsl(var(--foreground));
+  font-weight: 600;
 }
 
 .list-view-th__trigger:focus-visible {

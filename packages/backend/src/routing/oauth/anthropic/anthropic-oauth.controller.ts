@@ -12,7 +12,7 @@ import { TenantCtx, TenantContext } from '../../../common/decorators/tenant-cont
 import { ResolveAgentService } from '../../routing-core/resolve-agent.service';
 import { ProviderService } from '../../routing-core/provider.service';
 import { AnthropicOauthExchangeError, AnthropicOauthService } from './anthropic-oauth.service';
-import { optionalTrimmedStringQuery } from '../core/query-params';
+import { optionalStringListQuery, optionalTrimmedStringQuery } from '../core/query-params';
 
 @Controller('api/v1/oauth/anthropic')
 export class AnthropicOauthController {
@@ -34,7 +34,9 @@ export class AnthropicOauthController {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     return this.oauthService.generateAuthorizationUrl(agent.id, agent.tenant_id);
   }
 
@@ -48,6 +50,8 @@ export class AnthropicOauthController {
     @Body('code') code: string,
     @Body('state') state: string,
     @TenantCtx() ctx: TenantContext,
+    @Body('label') label?: string,
+    @Body('models') models?: string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -55,10 +59,22 @@ export class AnthropicOauthController {
     if (!code) {
       throw new HttpException('code is required', HttpStatus.BAD_REQUEST);
     }
+    const keyLabel = optionalTrimmedStringQuery(label, 'label');
+    const modelIds = optionalStringListQuery(models, 'models');
     // Resolve the agent so unknown agents still 404 even if state is valid.
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     try {
-      await this.oauthService.exchangeCode(code, state, agent.id, agent.tenant_id, ctx.userId);
+      await this.oauthService.exchangeCode(
+        code,
+        state,
+        agent.id,
+        agent.tenant_id,
+        ctx.userId,
+        keyLabel,
+        modelIds,
+      );
       return { ok: true };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Token exchange failed';
@@ -80,7 +96,9 @@ export class AnthropicOauthController {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     return (
       (await this.oauthService.findPendingForAgent(agent.id, agent.tenant_id)) ?? { state: null }
     );
@@ -97,7 +115,9 @@ export class AnthropicOauthController {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     const { notifications } = await this.providerService.removeProvider(
       agent.id,
       agent.tenant_id,

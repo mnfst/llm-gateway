@@ -86,7 +86,7 @@ const McpServer: Component = () => {
   const [enabled] = createResource(checkMcpEnabled);
 
   return (
-    <div class="container--lg">
+    <div class="container--sm">
       <Title>MCP server - Manifest</Title>
       <Meta
         name="description"

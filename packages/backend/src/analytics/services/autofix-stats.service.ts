@@ -11,7 +11,12 @@ import { InstallMetadata } from '../../entities/install-metadata.entity';
 import { isSelfHosted } from '../../common/utils/detect-self-hosted';
 import { v4 as uuid } from 'uuid';
 import { rangeCutoff, rangePreviousCutoff, isHourlyRange } from '../../common/utils/range.util';
-import { computeCutoff, sqlHourBucket, sqlDateBucket } from '../../common/utils/postgres-sql';
+import {
+  computeCutoff,
+  sqlHourBucket,
+  sqlDateBucket,
+  sqlSanitizeCost,
+} from '../../common/utils/postgres-sql';
 import {
   addTenantFilter,
   addTagFilter,
@@ -255,9 +260,17 @@ export class AutofixStatsService {
       provider: string;
       auth_type: string;
       key_label: string;
+      /** The connection that served them; null for attempts recorded before it was stored. */
+      connection_id: string | null;
+      /** When the user removed that connection, or null while it is live. */
+      removed_at: string | null;
+      /** A custom provider's name, which a removed one no longer lists elsewhere. */
+      provider_name: string | null;
       attempts: number;
       failed: number;
       succeeded: number;
+      /** Dollars spent, null when no amount is known (subscriptions and local models). */
+      cost_usd: number | null;
     }>
   > {
     const range = params.range ?? '7d';
@@ -272,11 +285,22 @@ export class AutofixStatsService {
       .addSelect('COUNT(*)', 'attempts')
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsSuccessStatus('at.status')})`, 'succeeded')
       .addSelect(`COUNT(*) FILTER (WHERE ${sqlIsFailedStatus('at.status')})`, 'failed')
+      .addSelect(`SUM(${sqlSanitizeCost('at.cost_usd')})`, 'cost_usd')
+      // The connection, not its name: a connection made again under a removed
+      // one's name starts with no history.
+      .addSelect('at.tenant_provider_id', 'connection_id')
+      .addSelect('tp.removed_at', 'removed_at')
+      .addSelect('cp.name', 'provider_name')
+      .leftJoin('tenant_providers', 'tp', 'tp.id = at.tenant_provider_id')
+      .leftJoin('custom_providers', 'cp', "at.provider = 'custom:' || cp.id")
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere(sqlIsCompletedStatus('at.status'))
       .groupBy('at.provider')
       .addGroupBy(authExpr)
-      .addGroupBy(labelExpr);
+      .addGroupBy(labelExpr)
+      .addGroupBy('at.tenant_provider_id')
+      .addGroupBy('tp.removed_at')
+      .addGroupBy('cp.name');
     addTenantFilter(qb, params.tenantId, params.agentScope);
     excludePlaygroundAgents(qb);
     addTagFilter(qb, params.tagFilters);
@@ -285,17 +309,25 @@ export class AutofixStatsService {
       provider: string;
       auth_type: string;
       key_label: string;
+      connection_id: string | null;
+      removed_at: Date | null;
+      provider_name: string | null;
       attempts: string;
       failed: string;
       succeeded: string;
+      cost_usd: string | null;
     }>();
     return rows.map((r) => ({
       provider: r.provider,
       auth_type: r.auth_type,
       key_label: r.key_label,
+      connection_id: r.connection_id ?? null,
+      removed_at: r.removed_at ? new Date(r.removed_at).toISOString() : null,
+      provider_name: r.provider_name ?? null,
       attempts: Number(r.attempts),
       failed: Number(r.failed),
       succeeded: Number(r.succeeded),
+      cost_usd: r.cost_usd === null || r.cost_usd === undefined ? null : Number(r.cost_usd),
     }));
   }
 

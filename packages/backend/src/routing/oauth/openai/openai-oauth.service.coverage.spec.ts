@@ -162,6 +162,8 @@ describe('OpenaiOauthService', () => {
         undefined,
         undefined,
         null,
+        undefined,
+        { models: undefined },
       );
       expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
       expect(providerService.recalculateTiers).not.toHaveBeenCalled();

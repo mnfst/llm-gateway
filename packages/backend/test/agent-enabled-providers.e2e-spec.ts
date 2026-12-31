@@ -89,9 +89,13 @@ describe('Direction 2 – a NEW connection is enabled only where it was asked fo
 
   it('reconnecting a disconnected connection from A does not hand it to B either', async () => {
     await auth(api().delete(`/api/v1/routing/${AGENT_A_NAME}/providers/anthropic`)).expect(200);
-    await auth(api().post(`/api/v1/routing/${AGENT_A_NAME}/providers`))
+    const removedId = isolatedProviderId;
+    const res = await auth(api().post(`/api/v1/routing/${AGENT_A_NAME}/providers`))
       .send({ provider: 'anthropic', apiKey: 'sk-ant-app-a' })
       .expect(201);
+    // A removed connection keeps its id and history: the new key is a new connection.
+    isolatedProviderId = res.body.id as string;
+    expect(isolatedProviderId).not.toBe(removedId);
 
     const enabledRows = await ds.getRepository(AgentEnabledProvider).find({
       where: { tenant_provider_id: isolatedProviderId },
@@ -110,9 +114,10 @@ describe('Direction 2 – a NEW connection is enabled only where it was asked fo
     // A row an earlier version wrote for a disconnected connection.
     await access.insert({ agent_id: agentBId, tenant_provider_id: isolatedProviderId });
 
-    await auth(api().post(`/api/v1/routing/${AGENT_A_NAME}/providers`))
+    const res = await auth(api().post(`/api/v1/routing/${AGENT_A_NAME}/providers`))
       .send({ provider: 'anthropic', apiKey: 'sk-ant-app-a' })
       .expect(201);
+    isolatedProviderId = res.body.id as string;
 
     const enabledRows = await access.findBy({ tenant_provider_id: isolatedProviderId });
     // Before the assertions, so a failing one cannot leave an extra agent behind.

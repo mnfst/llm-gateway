@@ -7,7 +7,9 @@ import { result } from '../tool-result';
 
 const LIST = z
   .enum(LIST_VIEW_IDS)
-  .describe('Which dashboard list: "keys" (the Keys list) or "requests" (the Requests log).');
+  .describe(
+    'Which dashboard list: "keys" (the Keys list), "requests" (the Requests log) or "models" (the Models page).',
+  );
 const COLUMN_REF =
   'A column id from manifest_list_view_get ("tag:team", "cost"), a tag name ("team") or a heading ("Last active").';
 

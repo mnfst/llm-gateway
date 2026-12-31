@@ -20,6 +20,7 @@ export const MANIFEST_BLOCKED_REQUEST_REASONS = [
   'manifest_invalid_request',
   'local_provider_unavailable',
   'model_not_available',
+  'model_not_allowed',
   'manifest_internal_error',
 ] as const;
 export type ManifestBlockedRequestReason = (typeof MANIFEST_BLOCKED_REQUEST_REASONS)[number];
@@ -58,6 +59,7 @@ export const MANIFEST_CODE_TO_REASON: Record<RecordableManifestCode, ManifestBlo
     M300: 'manifest_invalid_request',
     M302: 'model_not_available',
     M303: 'local_provider_unavailable',
+    M304: 'model_not_allowed',
     M500: 'manifest_internal_error',
   };
 

@@ -6,7 +6,7 @@ jest.mock('../../common/utils/detect-self-hosted', () => ({
 }));
 
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { Repository } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 import { CustomProviderService, primaryCustomConnection } from './custom-provider.service';
 import type { TenantProvider } from '../../entities/tenant-provider.entity';
 import { CustomProvider } from '../../entities/custom-provider.entity';
@@ -50,6 +50,7 @@ function makeDeps(overrides: {
     insert,
     save,
     remove,
+    update: remove,
     manager: { transaction },
   } as unknown as Repository<CustomProvider>;
 
@@ -315,7 +316,7 @@ describe('CustomProviderService', () => {
       });
       const result = await svc.list('tenant-1');
       expect(result).toBe(rows);
-      expect(find).toHaveBeenCalledWith({ where: { tenant_id: 'tenant-1' } });
+      expect(find).toHaveBeenCalledWith({ where: { tenant_id: 'tenant-1', removed_at: IsNull() } });
       expect(setCustomProviders).toHaveBeenCalledWith('tenant-1', rows);
     });
   });
@@ -1005,7 +1006,7 @@ describe('CustomProviderService', () => {
       await expect(svc.remove('tenant-1', 'cp1')).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('deletes the row and attempts provider removal', async () => {
+    it('marks the row removed and attempts provider removal', async () => {
       const cp = { id: 'cp1' } as CustomProvider;
       const { svc, removeProvider, remove, reloadPricing, emit, invalidateTenant, txManager } =
         makeDeps({
@@ -1022,7 +1023,10 @@ describe('CustomProviderService', () => {
         undefined,
         txManager,
       );
-      expect(remove).toHaveBeenCalledWith(cp);
+      expect(remove).toHaveBeenCalledWith(
+        { id: 'cp1', tenant_id: 'tenant-1' },
+        { removed_at: expect.any(String) },
+      );
       // The user-scoped custom-provider cache must be dropped so a later list()
       // doesn't serve the deleted provider from a warm cache.
       expect(invalidateTenant).toHaveBeenCalledWith('tenant-1');
@@ -1040,7 +1044,9 @@ describe('CustomProviderService', () => {
       await expect(svc.getById('cp1', 'tenant-1')).resolves.toBe(cp);
       // Tenant-scoped lookup mirrors list/update/remove — the where-clause must
       // include tenant_id so one tenant cannot read another's custom provider.
-      expect(findOne).toHaveBeenCalledWith({ where: { id: 'cp1', tenant_id: 'tenant-1' } });
+      expect(findOne).toHaveBeenCalledWith({
+        where: { id: 'cp1', tenant_id: 'tenant-1', removed_at: IsNull() },
+      });
     });
   });
 
@@ -1399,7 +1405,7 @@ describe('CustomProviderService', () => {
           'sk-stored-secret-value',
         );
         expect(findOne).toHaveBeenCalledWith({
-          where: { id: 'cp-edit-id', tenant_id: 'tenant-1' },
+          where: { id: 'cp-edit-id', tenant_id: 'tenant-1', removed_at: IsNull() },
         });
         expect(getProviders).toHaveBeenCalledWith('tenant-1');
       });
@@ -1498,7 +1504,7 @@ describe('CustomProviderService', () => {
           svc.loadStoredApiKey('tenant-attacker', 'cp-victim', BASE),
         ).resolves.toBeUndefined();
         expect(findOne).toHaveBeenCalledWith({
-          where: { id: 'cp-victim', tenant_id: 'tenant-attacker' },
+          where: { id: 'cp-victim', tenant_id: 'tenant-attacker', removed_at: IsNull() },
         });
         expect(getProviders).not.toHaveBeenCalled();
       });

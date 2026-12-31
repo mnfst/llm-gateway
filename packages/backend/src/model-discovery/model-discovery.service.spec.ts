@@ -1011,9 +1011,104 @@ describe('ModelDiscoveryService', () => {
     });
   });
 
+  describe('refusesKey', () => {
+    it('is true on a 401 only', async () => {
+      const refuses = () => service.refusesKey('openai', 'sk-1', null);
+      fetcher.fetch.mockResolvedValueOnce([]);
+      expect(await refuses()).toBe(false);
+      fetcher.fetch.mockRejectedValueOnce(new ModelListUnavailableError('no', 500));
+      expect(await refuses()).toBe(false);
+      fetcher.fetch.mockRejectedValueOnce(new Error('bug'));
+      expect(await refuses()).toBe(false);
+      fetcher.fetch.mockRejectedValueOnce(new ModelListUnavailableError('no', 401));
+      expect(await refuses()).toBe(true);
+      expect(fetcher.fetch).toHaveBeenLastCalledWith('openai', 'sk-1', 'api_key', undefined, {
+        requireAnswer: true,
+      });
+    });
+
+    it('asks the address of the region, and not at all when the region is unknown', async () => {
+      fetcher.fetch.mockResolvedValue([]);
+      await service.refusesKey('minimax', 'k', 'cn');
+      expect(fetcher.fetch.mock.calls[0][3]).toMatch(/v1$/);
+      expect(await service.refusesKey('qwen', 'k', null)).toBe(false);
+      expect(fetcher.fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('completes a choice made while connecting with the list of the provider', async () => {
+    fetcher.fetch.mockResolvedValue([makeModel({ id: 'gpt-4' }), makeModel({ id: 'gpt-5' })]);
+    const model_selection = { models: ['gpt-4'], initial: ['gpt-4'], known: [] };
+    const provider = makeProvider({ model_selection });
+    await service.discoverModels(provider);
+    expect(provider.model_selection).toEqual({ ...model_selection, known: ['gpt-4', 'gpt-5'] });
+  });
+
   /* ── getModelsForAgent ── */
 
   describe('getModelsForAgent', () => {
+    it('leaves out the models the account turned off, unless another connection has them', async () => {
+      const only = (model: string) => ({ models: [model], initial: null, known: [] });
+      const cached_models = [makeModel({ id: 'gpt-4' }), makeModel({ id: 'gpt-5' })];
+      providerRepo.find.mockResolvedValue([
+        makeProvider({ id: 'a', cached_models, model_selection: only('gpt-4') }),
+        makeProvider({
+          id: 'c',
+          provider: 'custom:cp-1',
+          cached_models: null,
+          model_selection: only('custom:cp-1/other'),
+        }),
+      ]);
+      customProviderRepo.find.mockResolvedValue([makeCustomProvider()]);
+      const ids = async () =>
+        (await service.getModelsForAgent('tenant-1')).map((model) => model.id);
+      expect(await ids()).toEqual(['gpt-4']);
+
+      providerRepo.find.mockResolvedValue([
+        makeProvider({ id: 'a', cached_models, model_selection: only('gpt-4') }),
+        makeProvider({ id: 'b', cached_models, model_selection: only('gpt-5') }),
+      ]);
+      customProviderRepo.find.mockResolvedValue([]);
+      expect(await ids()).toEqual(['gpt-4', 'gpt-5']);
+    });
+
+    it('leaves out what the limit of the key excludes, and reads the limit once', async () => {
+      const agentRepo = {
+        findOne: jest.fn().mockResolvedValue({
+          allowed_models: [{ provider: 'openai', authType: 'api_key', model: 'gpt-4' }],
+        }),
+      };
+      const limited = Object.assign(Object.create(Object.getPrototypeOf(service)), service, {
+        agentRepo,
+      }) as ModelDiscoveryService;
+      providerRepo.find.mockResolvedValue([
+        makeProvider({
+          cached_models: [makeModel({ id: 'gpt-4' }), makeModel({ id: 'gpt-5' })],
+        }),
+      ]);
+      const ids = (models: { id: string }[]) => models.map((model) => model.id);
+      expect(ids(await limited.getModelsForAgent('t', 'a'))).toEqual(['gpt-4']);
+      expect(ids(await limited.listServedModels('t', 'a'))).toEqual(['gpt-4', 'gpt-5']);
+      await limited.getAllowedModels('t', 'a');
+      expect(agentRepo.findOne).toHaveBeenCalledTimes(1);
+
+      limited.invalidateTenant('other');
+      await limited.getAllowedModels('t', 'a');
+      expect(agentRepo.findOne).toHaveBeenCalledTimes(1);
+      limited.invalidateTenant('t');
+      agentRepo.findOne.mockResolvedValue(null);
+      await expect(limited.getAllowedModels('t', 'a')).resolves.toBeNull();
+      limited.invalidate('a');
+
+      jest.useFakeTimers();
+      await limited.getAllowedModels('t', 'a');
+      jest.advanceTimersByTime(3_600_000);
+      await limited.getAllowedModels('t', 'b');
+      await limited.getAllowedModels('t', 'a');
+      jest.useRealTimers();
+      expect(agentRepo.findOne).toHaveBeenCalledTimes(5);
+    });
+
     it('hides built-in local models in cloud but keeps tunneled custom models', async () => {
       process.env['MANIFEST_MODE'] = 'cloud';
       providerRepo.find.mockResolvedValue([
@@ -1305,6 +1400,26 @@ describe('ModelDiscoveryService', () => {
   });
 
   /* ── getModelsForAgent caching ── */
+
+  describe('listConnectionModels', () => {
+    it('gives each connection its own models, custom providers included', async () => {
+      const cached = [makeModel({ id: 'gpt-4', provider: 'openai' })];
+      providerRepo.find.mockResolvedValue([
+        makeProvider({ id: 'a', cached_models: cached }),
+        makeProvider({ id: 'b', cached_models: cached }),
+        makeProvider({ id: 'c', provider: 'custom:cp-1', auth_type: 'local', cached_models: null }),
+      ]);
+      customProviderRepo.find.mockResolvedValue([makeCustomProvider()]);
+
+      const result = await service.listConnectionModels('tenant-1');
+
+      expect(result.map(({ connection, models }) => [connection.id, models[0].id])).toEqual([
+        ['a', 'gpt-4'],
+        ['b', 'gpt-4'],
+        ['c', 'custom:cp-1/custom-llm'],
+      ]);
+    });
+  });
 
   describe('getModelsForAgent (cache)', () => {
     beforeEach(() => {

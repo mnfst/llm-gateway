@@ -18,7 +18,7 @@ import { AgentEnabledProvider } from '../src/entities/agent-enabled-provider.ent
 import { TenantProvider } from '../src/entities/tenant-provider.entity';
 import { ProviderKeyService } from '../src/routing/routing-core/provider-key.service';
 import request from 'supertest';
-import { createTestApp, TEST_API_KEY } from './helpers';
+import { createTestApp, TEST_AGENT_ID, TEST_API_KEY } from './helpers';
 
 let app: INestApplication;
 
@@ -126,6 +126,47 @@ describe('Multi-key per provider — HTTP', () => {
     const rows = await listActiveOpenAi();
     expect(rows.find((r) => r.label === 'Office')).toBeDefined();
     expect(rows.find((r) => r.label === 'Work')).toBeUndefined();
+  });
+
+  it('keeps every pin of a chain that serves one model on three connections after a rename', async () => {
+    for (const [label, authType] of [
+      ['Perso', 'subscription'],
+      ['Pro', 'subscription'],
+      ['Default', 'api_key'],
+    ] as const) {
+      await auth(api().post('/api/v1/routing/test-agent/providers'))
+        .send({ provider: 'anthropic', apiKey: `sk-ant-${label}`, authType, label })
+        .expect(201);
+    }
+    const ds = app.get(DataSource);
+    const route = (authType: string, keyLabel?: string) => ({
+      provider: 'anthropic',
+      authType,
+      model: 'claude-opus-4-6',
+      ...(keyLabel ? { keyLabel } : {}),
+    });
+    await ds.query(`DELETE FROM tier_assignments WHERE agent_id = $1 AND tier = 'default'`, [
+      TEST_AGENT_ID,
+    ]);
+    await ds.query(
+      `INSERT INTO tier_assignments (id, agent_id, tier, override_route, fallback_routes, updated_at)
+       VALUES ('tier-chain-1', $1, 'default', $2, $3, NOW())`,
+      [
+        TEST_AGENT_ID,
+        JSON.stringify(route('subscription', 'Perso')),
+        JSON.stringify([route('subscription', 'Pro'), route('api_key')]),
+      ],
+    );
+
+    await auth(api().patch('/api/v1/routing/test-agent/providers/anthropic/keys/Pro'))
+      .send({ newLabel: 'Work', authType: 'subscription' })
+      .expect(200);
+
+    const tiers = await auth(api().get('/api/v1/routing/test-agent/tiers')).expect(200);
+    const tier = tiers.body.find((t: { tier: string }) => t.tier === 'default');
+    expect(tier.override_route).toEqual(route('subscription', 'Perso'));
+    expect(tier.fallback_routes).toEqual([route('subscription', 'Work'), route('api_key')]);
+    await ds.query(`DELETE FROM tier_assignments WHERE id = 'tier-chain-1'`);
   });
 
   it('PUT /providers/:provider/keys/order writes priority by index', async () => {

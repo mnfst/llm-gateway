@@ -1,0 +1,1170 @@
+/* ── The store: the Models page and its product pages ── */
+
+.provider-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.provider-logo__letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-2xs);
+  font-weight: 600;
+}
+
+/*
+ * Beside a name and a line under it, a logo sits on the middle of the first
+ * line, never of the whole block. Each place says how tall its first line is.
+ */
+.connection-band__head,
+.model-offers__row {
+  --first-line: calc(var(--font-size-sm) * 1.6);
+}
+.connection-band__head > .provider-logo,
+.model-offers__row > .provider-logo {
+  align-self: flex-start;
+  margin-top: calc((var(--first-line) - var(--logo-size)) / 2);
+}
+
+/* The buttons of the page header. */
+.store-page__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+/* ── Toolbar ── */
+.store-page__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  margin-bottom: var(--gap-md);
+}
+/* What narrows the list, said above it. */
+.store-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+  margin-bottom: var(--gap-md);
+}
+.store-chips__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 4px 0 10px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-sm);
+  background: hsl(var(--card));
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+}
+.store-chips__title {
+  color: hsl(var(--muted-foreground));
+}
+.store-chips__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  color: hsl(var(--muted-foreground));
+}
+.store-chips__remove:hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+.store-chips__more {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+  text-decoration: underline;
+}
+
+.store-page__tab,
+.model-product .panel__tab {
+  gap: var(--gap-sm);
+}
+.store-page__count {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.store-page__search,
+.store-filters__search {
+  width: 100%;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+}
+.store-page__search {
+  flex: 1;
+  min-width: 0;
+  height: 2.25rem;
+  padding: 0 12px;
+}
+.store-page__search:focus-visible,
+.store-filters__search:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px hsl(var(--ring) / 0.25);
+}
+.btn.store-page__filters-toggle {
+  display: none;
+}
+
+/*
+ * ── The page, edge to edge ──
+ * The page takes the padding of the main area back, so every separator runs
+ * from the sidebar to the edge of the window. The padding is on what the
+ * separators enclose: the header, each group of filters, the list.
+ */
+.store-page {
+  --page-top: var(--gap-xl);
+  --page-side: var(--gap-xl);
+  --page-bottom: var(--gap-2xl);
+  margin: calc(-1 * var(--page-top)) calc(-1 * var(--page-side)) calc(-1 * var(--page-bottom));
+}
+/* Wider than its parent's content box, which `container--full` caps. */
+.container--full.store-page {
+  max-width: none;
+}
+.store-page > .page-header {
+  margin-bottom: 0;
+  padding: var(--page-top) var(--page-side) var(--gap-lg);
+}
+/* What stands in for the list when it cannot load. */
+.store-page > .empty-state {
+  margin: var(--gap-lg) var(--page-side);
+}
+
+/* ── List and filters ── */
+.store-page__body {
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  align-items: start;
+}
+.store-page__list {
+  align-self: stretch;
+  min-width: 0;
+  /* As tall as the window at least, so its left border reaches the bottom. */
+  min-height: calc(100dvh - var(--header-height));
+  padding: var(--gap-lg) var(--page-side) var(--page-bottom);
+  border-left: 1px solid hsl(var(--border));
+}
+.store-page__empty .btn {
+  margin-top: var(--gap-md);
+}
+.store-page__filters {
+  position: sticky;
+  top: var(--header-height);
+  max-height: calc(100dvh - var(--header-height));
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.store-page__filters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 var(--gap-lg);
+  /* Stays at the top while the filters scroll: it says what the column is, and Clear stays at hand. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--background));
+}
+.store-page__filters-head + * > .store-filters__group:first-child,
+.store-page__filters-head + .store-filters__group {
+  border-top: none;
+}
+.store-page__filters-head h2 {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.store-filters__group {
+  min-width: 0;
+  margin: 0;
+  padding: var(--gap-md) var(--gap-lg);
+  border: none;
+  border-top: 1px solid hsl(var(--border));
+}
+.store-filters__title {
+  /* A legend sits on the border of its fieldset; floating puts it back in the flow. */
+  float: left;
+  width: 100%;
+  margin-bottom: var(--gap-sm);
+  padding: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+.store-filters__title + * {
+  clear: both;
+}
+.store-filters__search {
+  height: 2rem;
+  margin-bottom: var(--gap-sm);
+  padding: 0 10px;
+}
+.store-filters__options {
+  display: flex;
+  flex-direction: column;
+}
+.store-filters__options--long {
+  max-height: 208px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.store-filters__option {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: 28px;
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+  cursor: pointer;
+}
+.store-filters__option > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.store-filters__option > .store-filters__note {
+  flex-shrink: 0;
+  margin-left: auto;
+  overflow: visible;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.store-filters__none {
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+/* ── Connections ── */
+.provider-choices__row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--gap-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+  text-align: left;
+}
+.provider-choices__row:hover {
+  background: hsl(var(--muted));
+}
+.provider-choices__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connection-band {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: var(--gap-md);
+  padding: var(--gap-md);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  font-size: var(--font-size-sm);
+}
+.connection-band__head,
+.connection-band__foot,
+.connection-band__actions,
+.connection-band__rename,
+.store-page__found {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+.connection-band__foot {
+  justify-content: space-between;
+}
+.connection-band__name {
+  min-width: 0;
+}
+.connection-band__rename {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+.connection-band__head {
+  flex-wrap: nowrap;
+}
+.connection-band__close {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.connection-band__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-md) var(--gap-lg);
+  margin: 0;
+}
+.connection-band__facts dt {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.connection-band__facts dd {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.connection-band__problem {
+  margin: 0;
+  color: hsl(var(--destructive));
+}
+.store-page__found {
+  margin-bottom: var(--gap-md);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.provider-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-lg);
+}
+.provider-choices > .store-page__search {
+  flex: none;
+}
+.provider-choices__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-xs);
+  clear: both;
+}
+.provider-choices__row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: 40px;
+}
+.provider-choices__custom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  padding-top: var(--gap-md);
+  border-top: 1px solid hsl(var(--border));
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}
+.provider-choices__custom .btn {
+  flex-shrink: 0;
+}
+
+/* The provider forms bring their own title and back arrow: the panel has both. */
+.connect-panel .provider-detail {
+  padding: 0;
+}
+.connect-panel .modal-back-btn,
+.connect-panel .provider-detail > .routing-modal__header {
+  display: none;
+}
+
+.replace-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  font-size: var(--font-size-sm);
+}
+.replace-key p {
+  margin: 0;
+}
+.replace-key__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+.replace-key__field .store-page__search {
+  flex: none;
+}
+.replace-key__error {
+  color: hsl(var(--destructive));
+}
+.replace-key__error:empty {
+  display: none;
+}
+.replace-key__actions {
+  display: flex;
+  gap: var(--gap-sm);
+}
+
+/* ── Table: a grid, so that rows off screen need no layout ── */
+.model-table {
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  overflow-x: auto;
+}
+.model-table__body {
+  min-width: 860px;
+  height: calc(100dvh - 316px);
+  min-height: 360px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.model-table__row {
+  display: grid;
+  /* The columns in the order the account arranged them (ModelTable sets it). */
+  grid-template-columns: var(--model-table-columns);
+  align-items: center;
+  gap: var(--gap-sm);
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 var(--gap-md);
+  border-bottom: 1px solid hsl(var(--border));
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+}
+.model-table__row--head {
+  min-width: 860px;
+  height: 40px;
+  /* Same width as the rows, whose scroller keeps room for its bar. */
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+.model-table__row--item {
+  cursor: pointer;
+}
+.model-table__row--item:hover,
+.model-table__row--open {
+  background: hsl(var(--muted) / 0.5);
+}
+.model-table__cell {
+  min-width: 0;
+}
+.model-table__model,
+.model-table__provider {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-width: 0;
+}
+.model-table__text {
+  display: block;
+}
+.model-table__name,
+.model-table__text,
+.model-table__number {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-table__name {
+  font-weight: 500;
+  color: inherit;
+  text-decoration: none;
+}
+.model-table__muted {
+  color: hsl(var(--muted-foreground));
+}
+.model-table__number {
+  /* A number ends its column: keep it clear of the text that follows. */
+  padding-right: var(--gap-sm);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* A heading shows its whole hover background: nothing clips it. */
+.model-table__row--head > .model-table__number {
+  display: flex;
+  justify-content: flex-end;
+  overflow: visible;
+}
+.model-table__features {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: hsl(var(--muted-foreground));
+}
+.feature-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: hsl(var(--muted-foreground));
+}
+.feature-icon svg {
+  width: 14px;
+  height: 14px;
+}
+.model-table__action {
+  display: flex;
+  align-items: center;
+}
+
+/* ── Product page of a model, the same in the panel and on its page ── */
+.model-product {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-lg);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+}
+/* The head of the page, as in a store: a card of the opposite colour with the
+   logo on a tile, the name, what the item is and its button. */
+.model-product__hero {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-lg);
+  padding: var(--gap-lg);
+  border-radius: var(--radius-lg, var(--radius));
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+.model-product__logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 88px;
+  height: 88px;
+  border-radius: 20px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+.model-product__title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-xs);
+  min-width: 0;
+}
+.model-product__title strong {
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.model-product__what,
+.model-product__none,
+.model-product__source {
+  margin: 0;
+}
+.model-product__what {
+  opacity: 0.85;
+}
+/* Icons and text line up in the button. */
+.btn.model-product__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--gap-sm);
+  border-color: hsl(var(--background));
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+.btn.model-product__cta:hover:not(:disabled) {
+  opacity: 0.9;
+}
+.model-product__none,
+.model-product__source {
+  color: hsl(var(--muted-foreground));
+}
+.model-product__source {
+  margin-top: var(--gap-sm);
+  font-size: var(--font-size-xs);
+}
+/* The facts side by side, a line between two of them. */
+.model-product__facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  row-gap: var(--gap-md);
+}
+.model-product__facts > div {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 110px;
+  padding: 0 var(--gap-md);
+  border-left: 1px solid hsl(var(--border));
+  text-align: center;
+}
+.model-product__facts > div:first-child {
+  border-left: none;
+}
+.model-product__facts dt {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.model-product__facts dd {
+  margin: 0;
+  font-size: var(--font-size-base, 15px);
+  font-weight: 600;
+}
+.model-product__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.model-product__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-full, 999px);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+/* The name to send, under the provider it goes to. */
+.model-offers__send {
+  min-height: 44px;
+  background: hsl(var(--muted) / 0.4);
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.model-offers__send > code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--foreground));
+}
+/* The other ways to get the model are another subject: a line sets them apart. */
+.model-product__others {
+  padding-top: var(--gap-lg);
+  border-top: 1px solid hsl(var(--border));
+}
+/* In the panel the line runs from one edge to the other; the padding is inside. */
+.side-panel__body .model-product__others {
+  margin-inline: calc(-1 * var(--gap-lg));
+  padding-inline: var(--gap-lg);
+}
+.model-product__heading {
+  margin: 0 0 var(--gap-sm);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.model-offers {
+  margin: 0;
+  padding: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  list-style: none;
+}
+.model-offers__row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  padding: var(--gap-sm) var(--gap-md);
+}
+.model-offers__row {
+  min-height: 56px;
+  box-sizing: border-box;
+}
+.model-offers__row + .model-offers__row,
+.model-offers > li + li > .model-offers__row {
+  border-top: 1px solid hsl(var(--border));
+}
+.model-offers__names,
+.model-offers__price {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.model-offers__names {
+  flex: 1;
+}
+.model-offers__price {
+  flex-shrink: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.model-offers__names > :last-child,
+.model-offers__price > :last-child {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.model-offers__on {
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: hsl(var(--success));
+}
+
+/* "Get it from": one line per offer, its status and its switch in columns. */
+.model-offers--table .model-offers__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 104px 80px 104px 48px;
+  gap: var(--gap-sm);
+  min-height: 48px;
+  font-size: var(--font-size-sm);
+}
+.model-offers--table .model-offers__row--head {
+  min-height: 36px;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+.model-offers__provider {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-width: 0;
+}
+.model-offers__text,
+.model-offers__number {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-offers__number {
+  padding-right: var(--gap-sm);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.model-offers__status {
+  color: hsl(var(--muted-foreground));
+}
+
+/* ── Use a model in a key ── */
+.route-model__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+  margin: 0 0 var(--gap-lg);
+  padding: 0;
+  border: none;
+}
+.route-model__group legend {
+  margin-bottom: var(--gap-sm);
+  padding: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.route-model__option {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  padding: var(--gap-sm) var(--gap-md);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.route-model__option--stacked {
+  align-items: flex-start;
+}
+.route-model__option--off {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.route-model__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.route-model__hint {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+@media (max-width: 1100px) {
+  .store-page__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .store-page__list {
+    min-height: 0;
+    border-left: none;
+  }
+  .store-page__filters {
+    border-bottom: 1px solid hsl(var(--border));
+  }
+  .btn.store-page__filters-toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  .store-page__filters {
+    display: none;
+    position: static;
+    max-height: none;
+  }
+  .store-page__filters--open {
+    display: block;
+    order: -1;
+  }
+}
+
+@media (max-width: 1024px) {
+  .store-page {
+    --page-top: var(--gap-lg);
+    --page-side: var(--gap-md);
+    --page-bottom: var(--gap-xl);
+  }
+}
+
+@media (max-width: 768px) {
+  .store-page {
+    --page-top: var(--gap-md);
+    --page-side: var(--gap-md);
+    --page-bottom: var(--gap-md);
+  }
+  .provider-choices__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .store-page__toolbar {
+    flex-wrap: wrap;
+  }
+  .store-page__toolbar > .store-page__search {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .store-page__filters-toggle {
+    margin-left: auto;
+  }
+}
+
+/* ── Models of a connection ── */
+.choose-models,
+.connect-panel__get {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+.choose-models__asked,
+.connect-panel__get {
+  margin: 0 0 var(--gap-md);
+  font-size: var(--font-size-sm);
+}
+.choose-models .store-page__search {
+  flex: none;
+}
+.choose-models__chips,
+.choose-models__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+.choose-models__chip {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-pill);
+  background: none;
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  color: hsl(var(--foreground));
+  cursor: pointer;
+}
+.choose-models__chip:hover,
+.choose-models__chip--on {
+  background: hsl(var(--muted));
+}
+.choose-models__chip--on {
+  border-color: hsl(var(--foreground));
+  font-weight: 600;
+}
+.choose-models__list {
+  height: calc(100dvh - 420px);
+  min-height: 260px;
+  overflow-y: auto;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+}
+.choose-models__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  box-sizing: border-box;
+  padding: 0 var(--gap-md);
+  border-bottom: 1px solid hsl(var(--border));
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.choose-models__row:hover {
+  background: hsl(var(--muted) / 0.5);
+}
+.choose-models__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choose-models__new {
+  flex-shrink: 0;
+  padding: 0 var(--gap-sm);
+  border-radius: var(--radius-pill);
+  background: hsl(var(--success) / 0.15);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+.choose-models__facts {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+  font-variant-numeric: tabular-nums;
+}
+.choose-models__later {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.choose-models__change {
+  margin-right: auto;
+  font-size: var(--font-size-sm);
+}
+.choose-models__warning {
+  margin-left: var(--gap-sm);
+  color: hsl(var(--warning));
+}
+.replace-model__model {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.connect-panel__get .choose-models__row {
+  height: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: default;
+}
+
+/* Limit the models of keys */
+.choose-models__row--off {
+  color: hsl(var(--muted-foreground));
+}
+.limit-models__ways {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  margin: 0 0 var(--gap-md);
+  padding: 0;
+  border: none;
+}
+.limit-models__way {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px var(--gap-md);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.limit-models__way > span {
+  display: flex;
+  flex-direction: column;
+}
+.limit-models__way strong + span {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+.key-limit-badge {
+  display: inline-block;
+  margin-left: var(--gap-sm);
+  padding: 0 var(--gap-sm);
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted));
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+
+/* Replace a model */
+.replace-model {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+.replace-model__all {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  font-size: var(--font-size-sm);
+}
+.replace-model__all label {
+  flex-shrink: 0;
+}
+.replace-model__all .select {
+  flex: 1;
+  min-width: 0;
+}
+.replace-model__key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  padding: var(--gap-md);
+}
+.replace-model__key + .replace-model__key {
+  border-top: 1px solid hsl(var(--border));
+}
+.replace-model__key-head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  font-size: var(--font-size-sm);
+}
+.replace-model__key-head .btn {
+  margin-left: auto;
+}
+.replace-model__use {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-sm);
+}
+.replace-model__why {
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+/* A line of "Your last 30 days" opens the usage of the model on that connection. */
+.model-offers__row--link {
+  width: 100%;
+  border: none;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.model-offers__row--link:hover {
+  background: hsl(var(--muted) / 0.5);
+}
+
+/* ── Usage of a model ──────────────────────────── */
+.model-usage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-lg);
+}
+.model-usage__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+.model-usage__spacer {
+  flex: 1;
+}
+.model-usage__stats {
+  margin-bottom: 0;
+}
+.model-usage__keys-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm);
+}
+.model-usage__table {
+  display: flex;
+  flex-direction: column;
+}
+.model-usage__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) 88px 112px 104px 64px;
+  align-items: center;
+  gap: var(--gap-md);
+  padding: 10px 8px;
+  border-top: 1px solid hsl(var(--border));
+  color: inherit;
+  text-decoration: none;
+  font-size: var(--font-size-sm);
+}
+a.model-usage__row:hover {
+  background: hsl(var(--muted) / 0.5);
+}
+.model-usage__row--head {
+  border-top: none;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+}
+.model-usage__key {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-width: 0;
+  font-weight: 500;
+}
+.model-usage__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-usage__muted {
+  color: hsl(var(--muted-foreground));
+}
+.model-usage__number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.model-usage__manage {
+  text-align: right;
+  font-weight: 500;
+  text-decoration: underline;
+}
+.model-product__facts dd {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  min-width: 0;
+}
+
+/* A maker's logo, drawn once for a light page and once for a dark one. */
+.maker-logo--dark,
+.dark .maker-logo--light {
+  display: none;
+}
+
+.dark .maker-logo--dark {
+  display: block;
+}

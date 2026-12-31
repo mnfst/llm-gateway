@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import { ModelDiscoveryService } from './model-discovery.service';
 import { ProviderModelFetcherService } from './provider-model-fetcher.service';
 import { ProviderModelRegistryService } from './provider-model-registry.service';
@@ -179,7 +180,7 @@ describe('ModelDiscoveryService — boundary conditions', () => {
       await service.getModelsForAgent('tenant-isolated');
 
       expect(customProviderRepo.find).toHaveBeenCalledWith({
-        where: { tenant_id: 'tenant-isolated' },
+        where: { tenant_id: 'tenant-isolated', removed_at: IsNull() },
       });
     });
   });
@@ -195,7 +196,7 @@ describe('ModelDiscoveryService — boundary conditions', () => {
       );
       expect(result).toBeUndefined();
       expect(customProviderRepo.find).toHaveBeenCalledWith({
-        where: { tenant_id: 'tenant-b' },
+        where: { tenant_id: 'tenant-b', removed_at: IsNull() },
       });
     });
   });

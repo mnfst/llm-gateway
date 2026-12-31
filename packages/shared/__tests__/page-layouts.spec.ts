@@ -29,7 +29,13 @@ describe('page layouts', () => {
   it('knows the pages that have a layout', () => {
     expect(isPageLayoutId('overview')).toBe(true);
     expect(isPageLayoutId('key_overview')).toBe(true);
+    expect(isPageLayoutId('model_overview')).toBe(true);
     expect(isPageLayoutId('keys')).toBe(false);
+    expect(ids(resolvePageLayout(PAGE_LAYOUT_DEFINITIONS.model_overview, null).blocks)).toEqual([
+      'stats',
+      'chart',
+      'keys',
+    ]);
     expect(ids(resolvePageLayout(PAGE_LAYOUT_DEFINITIONS.key_overview, null).blocks)).toEqual([
       'stats',
       'chart',

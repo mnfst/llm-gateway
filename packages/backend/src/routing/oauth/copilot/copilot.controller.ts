@@ -17,7 +17,9 @@ export class CopilotController {
 
   @Post(':agentName/copilot/device-code')
   async copilotDeviceCode(@TenantCtx() ctx: TenantContext, @Param() params: AgentNameParamDto) {
-    await this.resolveAgentService.resolve(ctx.tenantId, params.agentName);
+    await this.resolveAgentService.resolve(ctx.tenantId, params.agentName, {
+      allowPlayground: true,
+    });
     return this.copilotAuth.requestDeviceCode();
   }
 
@@ -27,10 +29,16 @@ export class CopilotController {
     @Param() params: AgentNameParamDto,
     @Body() body: CopilotPollDto,
   ) {
-    const agent = await this.resolveAgentService.resolve(ctx.tenantId, params.agentName);
+    const agent = await this.resolveAgentService.resolve(ctx.tenantId, params.agentName, {
+      allowPlayground: true,
+    });
     const result = await this.copilotAuth.pollForToken(body.deviceCode);
     if (result.status === 'complete' && result.token) {
-      const label = await this.providerService.nextOAuthLabel(agent.tenant_id, 'copilot');
+      const label = await this.providerService.nextOAuthLabel(
+        agent.tenant_id,
+        'copilot',
+        body.label,
+      );
       const { provider: record } = await this.providerService.upsertProvider(
         agent.id,
         agent.tenant_id,
@@ -40,6 +48,8 @@ export class CopilotController {
         undefined,
         label,
         ctx.userId,
+        undefined,
+        { models: body.models },
       );
       try {
         await this.discoveryService.discoverModels(record);

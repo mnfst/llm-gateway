@@ -14,7 +14,8 @@ import {
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
+import { isModelSelected, isNewModel } from 'manifest-shared';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { TenantProvider } from '../entities/tenant-provider.entity';
 import { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
@@ -111,7 +112,7 @@ export class TenantProvidersController {
   /**
    * Enable one connection on every agent of the tenant (inactive ones and the
    * Playground included). A new connection is enabled only on the agent it was
-   * connected through; the workspace Providers page and the CLI without
+   * connected through; the Models page and the CLI without
    * --agent call this to make theirs tenant-wide, which also covers OAuth
    * sign-ins whose flow cannot carry that choice.
    */
@@ -176,10 +177,21 @@ export class TenantProvidersController {
    * display names. No usage aggregation — see ProviderUsageController.
    */
   @Get()
-  async listProviders(@TenantCtx() ctx: TenantContext) {
+  async listProviders(
+    @TenantCtx() ctx: TenantContext,
+    @Query('include_removed') includeRemoved?: string,
+  ) {
     const tenantId = ctx.tenantId;
+    const withRemoved = includeRemoved === 'true';
     const providers = filterProvidersForDeployment(
-      tenantId ? await this.providerRepo.find({ where: { tenant_id: tenantId } }) : [],
+      tenantId
+        ? [
+            ...(await this.providerRepo.find({
+              where: { tenant_id: tenantId, removed_at: IsNull() },
+            })),
+            ...(withRemoved ? await this.removedWithHistory(tenantId) : []),
+          ]
+        : [],
     );
     // A custom provider (`custom:<uuid>`) keeps its name and models on its own
     // row, and never fills its connection's `cached_models`.
@@ -187,6 +199,17 @@ export class TenantProvidersController {
     const customByKey = new Map(
       customProviders.map((cp) => [CustomProviderService.providerKey(cp.id), cp]),
     );
+    // A removed custom provider is no longer listed, but its requests still name it.
+    const customNames = new Map(
+      customProviders.map((cp) => [CustomProviderService.providerKey(cp.id), cp.name]),
+    );
+    if (tenantId && withRemoved) {
+      const removed: Array<{ id: string; name: string }> = await this.providerRepo.query(
+        `SELECT id, name FROM custom_providers WHERE tenant_id = $1 AND removed_at IS NOT NULL`,
+        [tenantId],
+      );
+      for (const cp of removed) customNames.set(CustomProviderService.providerKey(cp.id), cp.name);
+    }
 
     // Group providers and build response
     const grouped = new Map<
@@ -200,9 +223,16 @@ export class TenantProvidersController {
           key_prefix: string | null;
           priority: number;
           connected_at: string;
+          updated_at: string;
           models_fetched_at: string | null;
           cached_model_count: number;
+          /** How many of them the account uses. */
+          active_model_count: number;
+          /** How many the provider added since the account chose. */
+          new_model_count: number;
           is_active: boolean;
+          /** Set only on a removed connection, listed when asked for its history. */
+          removed_at?: string;
         }>;
         total_models: number;
       }
@@ -211,46 +241,41 @@ export class TenantProvidersController {
     for (const p of providers) {
       const key = `${p.provider}::${p.auth_type}`;
       const existing = grouped.get(key);
-      const models = customByKey.get(p.provider)?.models ?? p.cached_models;
-      const modelCount = Array.isArray(models) ? models.length : 0;
+      const custom = customByKey.get(p.provider);
 
-      if (existing) {
-        existing.connections.push({
-          id: p.id,
-          label: p.label,
-          key_prefix: p.key_prefix,
-          priority: p.priority,
-          connected_at: p.connected_at,
-          models_fetched_at: p.models_fetched_at,
-          cached_model_count: modelCount,
-          is_active: p.is_active,
-        });
-        existing.total_models = Math.max(existing.total_models, modelCount);
-      } else {
-        grouped.set(key, {
-          provider: p.provider,
-          auth_type: p.auth_type,
-          connections: [
-            {
-              id: p.id,
-              label: p.label,
-              key_prefix: p.key_prefix,
-              priority: p.priority,
-              connected_at: p.connected_at,
-              models_fetched_at: p.models_fetched_at,
-              cached_model_count: modelCount,
-              is_active: p.is_active,
-            },
-          ],
-          total_models: modelCount,
-        });
-      }
+      const selection = this.discoveryService.selectionOf(p);
+      const ids = custom?.models
+        ? custom.models.map((m) => CustomProviderService.modelKey(custom.id, m.model_name))
+        : this.discoveryService.connectionModels(p).map((m) => m.id);
+      const modelCount = ids.length;
+      const group = existing ?? {
+        provider: p.provider,
+        auth_type: p.auth_type,
+        connections: [],
+        total_models: 0,
+      };
+      grouped.set(key, group);
+      group.connections.push({
+        id: p.id,
+        label: p.label,
+        key_prefix: p.key_prefix,
+        priority: p.priority,
+        connected_at: p.connected_at,
+        updated_at: p.updated_at,
+        models_fetched_at: p.models_fetched_at,
+        cached_model_count: modelCount,
+        active_model_count: ids.filter((id) => isModelSelected(selection, id)).length,
+        new_model_count: ids.filter((id) => isNewModel(selection, id)).length,
+        is_active: p.is_active,
+        ...(p.removed_at ? { removed_at: new Date(p.removed_at).toISOString() } : {}),
+      });
+      group.total_models = Math.max(group.total_models, modelCount);
     }
 
     const result = Array.from(grouped.values()).map((g) => ({
       provider: g.provider,
       auth_type: g.auth_type,
-      display_name: customByKey.get(g.provider)?.name ?? null,
+      display_name: customNames.get(g.provider) ?? null,
       connection_count: g.connections.length,
       connections: g.connections,
       total_models: g.total_models,
@@ -270,5 +295,20 @@ export class TenantProvidersController {
       providers: result,
       model_counts: Object.fromEntries(modelCountByProvider),
     };
+  }
+
+  /** Removed connections that still name requests, for the filters of the history. */
+  private async removedWithHistory(tenantId: string): Promise<TenantProvider[]> {
+    const removed = await this.providerRepo.find({
+      where: { tenant_id: tenantId, removed_at: Not(IsNull()) },
+    });
+    if (removed.length === 0) return [];
+    const used: Array<{ id: string }> = await this.providerRepo.query(
+      `SELECT DISTINCT tenant_provider_id AS id FROM agent_messages
+        WHERE tenant_id = $1 AND tenant_provider_id = ANY($2)`,
+      [tenantId, removed.map((row) => row.id)],
+    );
+    const ids = new Set(used.map((row) => row.id));
+    return removed.filter((row) => ids.has(row.id));
   }
 }

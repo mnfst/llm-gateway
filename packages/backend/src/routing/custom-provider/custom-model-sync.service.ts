@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { CustomProvider, CustomProviderModel } from '../../entities/custom-provider.entity';
 import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
 import { trackPendingWork } from '../../common/utils/pending-work';
@@ -48,7 +48,7 @@ export class CustomModelSyncService {
       .map((p) => CustomProviderService.extractId(p.provider));
     if (connected.length === 0) return false;
     const rows = await this.repo.find({
-      where: { tenant_id: tenantId, id: In([...new Set(connected)]) },
+      where: { tenant_id: tenantId, id: In([...new Set(connected)]), removed_at: IsNull() },
     });
     const due = rows.filter((cp) => isLocalCustomProviderName(cp.name) || this.isDue(cp.id));
     const grew = await Promise.all(due.map((cp) => this.sync(cp)));
@@ -114,7 +114,8 @@ export class CustomModelSyncService {
     listed: readonly CustomProviderModel[],
   ): Promise<number> {
     const row = await repo.findOne({
-      where: { id: read.id, tenant_id: read.tenant_id },
+      // A provider removed while its server was read keeps the list it had.
+      where: { id: read.id, tenant_id: read.tenant_id, removed_at: IsNull() },
       lock: { mode: 'pessimistic_write' },
     });
     if (!row || row.base_url !== read.base_url || row.api_kind !== read.api_kind) return 0;

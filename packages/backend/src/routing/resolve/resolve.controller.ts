@@ -66,6 +66,8 @@ export class ResolveController {
     let registered = 0;
 
     for (const item of body.providers) {
+      // A custom provider only takes API keys, connected by whoever manages it.
+      if (item.provider.toLowerCase().startsWith('custom:')) continue;
       let isNew: boolean;
       if (item.token) {
         const allowed = await this.providerService.agentMayReportSubscriptionToken(

@@ -1914,13 +1914,28 @@ describe('provider commands', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('provider disconnect requires --yes and forwards authType/label', async () => {
+  it('provider disconnect requires --yes, then removes the one connection it names', async () => {
     const io = makeIo({ env: { MANIFEST_URL: HOST, MANIFEST_API_KEY: 'k' } });
     expect(await run(io, ['provider', 'disconnect', '--provider', 'openai', '--agent', 'a'])).toBe(
       1,
     );
 
-    const { io: ok, calls } = authedIo([{ status: 200, body: { ok: true } }]);
+    const listed = {
+      providers: [
+        {
+          provider: 'openai',
+          auth_type: 'api_key',
+          connections: [
+            { id: 'c/1', label: 'Main' },
+            { id: 'c2', label: 'Other' },
+          ],
+        },
+      ],
+    };
+    const { io: ok, calls } = authedIo([
+      { status: 200, body: listed },
+      { status: 200, body: { ok: true, changes: [], undo: null } },
+    ]);
     expect(
       await run(ok, [
         'provider',
@@ -1933,31 +1948,40 @@ describe('provider commands', () => {
         'api_key',
         '--connection',
         'Main',
+        '--replace-with',
+        'openai/gpt-5',
         '--yes',
       ]),
     ).toBe(0);
-    expect(calls[0].method).toBe('DELETE');
-    expect(calls[0].url).toBe(
-      `${HOST}/api/v1/routing/a/providers/openai?authType=api_key&label=Main`,
-    );
+    expect(calls[1]).toMatchObject({
+      method: 'DELETE',
+      url: `${HOST}/api/v1/providers/connections/c%2F1`,
+      body: '{"replace_with":"openai/gpt-5"}',
+    });
     expect(ok.errLines).toEqual([]);
   });
 
   it('provider disconnect --label still works and says it is now --connection', async () => {
-    const { io, calls } = authedIo([{ status: 200, body: { ok: true } }]);
+    const { io, calls } = authedIo([
+      {
+        status: 200,
+        body: { providers: [{ provider: 'openai', connections: [{ id: 'c1', label: 'Main' }] }] },
+      },
+      { status: 200, body: { ok: true } },
+    ]);
     expect(
       await run(io, [
         'provider',
         'disconnect',
         'openai',
-        '--agent',
-        'a',
         '--label',
         'Main',
+        '--no-replacement',
         '--yes',
       ]),
     ).toBe(0);
-    expect(calls[0].url).toBe(`${HOST}/api/v1/routing/a/providers/openai?label=Main`);
+    expect(calls[1].url).toBe(`${HOST}/api/v1/providers/connections/c1`);
+    expect(calls[1].body).toBe('{"without_replacement":true}');
     expect(io.errLines).toEqual(['--label is now --connection.']);
   });
 });
@@ -3886,7 +3910,7 @@ describe('view', () => {
 
   it('refuses an unknown list, a missing list and a missing column before any call', async () => {
     const { io, calls } = authedIo([]);
-    expect(await run(io, ['view', 'show', 'models'])).toBe(1);
+    expect(await run(io, ['view', 'show', 'providers'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'invalid_list' });
     expect(await run(io, ['view', 'reset'])).toBe(1);
     expect(io.lastJson()).toMatchObject({ error: 'missing_argument' });
@@ -4117,6 +4141,283 @@ describe('provider refresh', () => {
     ]);
     expect(await run(io2, ['provider', 'refresh', 'openai', '--agent', 'a'])).toBe(0);
     expect(io2.lastJson()).toMatchObject({ connections: [] });
+  });
+});
+
+describe('store', () => {
+  const MODEL = {
+    id: 'openai/gpt-5-5',
+    name: 'GPT-5.5',
+    maker_name: 'OpenAI',
+    active: true,
+    context_window: 400000,
+    features: ['tools'],
+    offers: [
+      { provider: 'openai', auth_type: 'subscription', input_price: null },
+      { provider: 'openai', auth_type: 'api_key', input_price: 5 },
+      { provider: 'openrouter', auth_type: 'api_key', input_price: 6 },
+    ],
+  };
+
+  it('lists models on one line each, without the detail of the offers', async () => {
+    const plan = { ...MODEL, offers: [MODEL.offers[0]] };
+    const { io, calls } = authedIo([{ status: 200, body: { models: [MODEL, plan] } }]);
+    expect(await run(io, ['store', 'list'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/models`);
+    expect(io.lastJson()).toMatchObject({
+      count: 2,
+      models: [
+        { id: 'openai/gpt-5-5', input_price_from: 5, providers: ['openai', 'openrouter'] },
+        { input_price_from: null },
+      ],
+    });
+  });
+
+  it('sends every filter to the server, with provider aliases resolved', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: { models: [] } }]);
+    const argv = ['store', 'list', '--search', 'gpt 5', '--active', '--provider', 'google'];
+    argv.push('--auth-type', 'api_key', '--maker', 'openai', '--feature', 'tools');
+    argv.push('--feature', 'vision', '--min-context', '100000', '--max-input-price', '2');
+    expect(await run(io, argv)).toBe(0);
+    expect(new URL(calls[0].url).search).toBe(
+      '?search=gpt+5&active=true&min_context=100000&max_input_price=2&provider=gemini&auth_type=api_key&maker=openai&feature=tools&feature=vision',
+    );
+  });
+
+  it('filters on a provider only the model catalog of the install knows', async () => {
+    const catalog = {
+      providers: [{ id: 'acme', name: 'Acme AI', connections: [{ connect: 'compatible' }] }],
+    };
+    const { io, calls } = authedIo([
+      { status: 200, body: catalog },
+      { status: 200, body: { models: [] } },
+    ]);
+    expect(await run(io, ['store', 'list', '--provider', 'Acme'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/provider-catalog`);
+    expect(new URL(calls[1].url).search).toBe('?provider=acme');
+    const unknown = authedIo([{ status: 200, body: catalog }]);
+    expect(await run(unknown.io, ['store', 'list', '--provider', 'nope'])).toBe(1);
+    expect(unknown.io.lastJson()).toMatchObject({ error: 'unknown_provider' });
+  });
+
+  it('shows one model, and refuses what is not a store id', async () => {
+    const { io, calls } = authedIo([{ status: 200, body: MODEL }]);
+    expect(await run(io, ['store', 'show', 'openai/gpt-5-5'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/models/openai/gpt-5-5`);
+    expect(await run(io, ['store', 'show', 'gpt-5-5'])).toBe(1);
+    expect(await run(io, ['store', 'keys', 'openai/gpt-5-5'])).toBe(0);
+  });
+});
+
+describe('models replace', () => {
+  const RESULT = { applied: true, changes: [], unresolved: [], undo: { rules: [], redirects: [] } };
+
+  it('replaces with the suggestions, or with one model, for some keys only', async () => {
+    const reply = () => ({ status: 200, body: RESULT });
+    const { io, calls } = authedIo([reply(), reply(), reply()]);
+    expect(await run(io, ['models', 'replace', 'openai/gpt-4o', '--dry-run'])).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/models/replace`);
+    expect(JSON.parse(calls[0].body!)).toEqual({ model: 'openai/gpt-4o', dry_run: true });
+    const argv = ['models', 'replace', 'openai/gpt-4o', '--with', 'openai/gpt-5'];
+    argv.push('--agent', 'My Bot', '--except', 'hermes');
+    expect(await run(io, argv)).toBe(0);
+    expect(JSON.parse(calls[1].body!)).toEqual({
+      model: 'openai/gpt-4o',
+      with: 'openai/gpt-5',
+      agents: ['my-bot'],
+      except: ['hermes'],
+      dry_run: false,
+    });
+    expect(await run(io, ['models', 'replace', 'openai/gpt-4o', '--with', 'none'])).toBe(0);
+    expect(JSON.parse(calls[2].body!).with).toBeNull();
+    expect(io.lastJson()).toEqual(RESULT);
+  });
+
+  it('undoes a replacement from its saved output, and refuses a file without one', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnfst-undo-'));
+    const write = (name: string, content: string) => {
+      fs.writeFileSync(path.join(dir, name), content);
+      return path.join(dir, name);
+    };
+    const { io, calls } = authedIo([
+      { status: 200, body: { ok: true } },
+      { status: 200, body: { ok: true } },
+    ]);
+    expect(
+      await run(io, ['models', 'undo-replace', write('out.json', JSON.stringify(RESULT))]),
+    ).toBe(0);
+    expect(calls[0].url).toBe(`${HOST}/api/v1/models/replace/undo`);
+    expect(JSON.parse(calls[0].body!)).toEqual(RESULT.undo);
+    expect(
+      await run(io, ['models', 'undo-replace', write('undo.json', JSON.stringify(RESULT.undo))]),
+    ).toBe(0);
+    expect(await run(io, ['models', 'undo-replace', write('dry.json', '{"undo":null}')])).toBe(1);
+    expect(io.lastJson()).toMatchObject({ error: 'invalid_undo_file' });
+    expect(await run(io, ['models', 'undo-replace', write('bad.json', 'not json')])).toBe(1);
+    expect(await run(io, ['models', 'undo-replace', path.join(dir, 'missing.json')])).toBe(1);
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe('agent models', () => {
+  const PATH = `${HOST}/api/v1/agent-models`;
+  const row = (model: string, provider = 'openai', authType = 'api_key') => ({
+    provider,
+    authType,
+    model,
+  });
+  const LIMITS = {
+    keys: [{ name: 'john', allowed: null, routed: [] }],
+    models: [
+      row('a'),
+      row('a', 'openai', 'subscription'),
+      row('b', 'gemini'),
+      row('c', 'acme'),
+    ].map((model) => ({
+      ...model,
+      name: 'Name',
+      active: true,
+    })),
+  };
+  const replies = () => [
+    { status: 200, body: LIMITS },
+    { status: 200, body: { updated: 1 } },
+    { status: 200, body: LIMITS },
+  ];
+  const set = async (...flags: string[]) => {
+    const { io, calls } = authedIo(replies());
+    const code = await run(io, ['agent', 'models', 'set', 'john', ...flags]);
+    return { code, io, calls, sent: calls[1]?.body && JSON.parse(calls[1].body) };
+  };
+
+  it('reads the limit of a key', async () => {
+    const { io, calls } = authedIo(replies());
+    expect(await run(io, ['agent', 'models', 'get', 'john'])).toBe(0);
+    expect(calls[0].url).toBe(`${PATH}?agent=john`);
+    expect(io.lastJson()).toEqual(LIMITS);
+  });
+
+  it('limits a key to every offer of a model, or to one of them', async () => {
+    const all = await set('--models', 'a, b');
+    expect(all.code).toBe(0);
+    expect(all.calls[1]).toMatchObject({ url: PATH, method: 'PATCH' });
+    expect(all.sent).toEqual({
+      agents: ['john'],
+      models: [row('a'), row('a', 'openai', 'subscription'), row('b', 'gemini')],
+    });
+    expect(all.io.lastJson()).toEqual(LIMITS.keys[0]);
+    const one = await set('--add', 'a', '--provider', 'openai', '--auth-type', 'subscription');
+    expect(one.sent).toEqual({ agents: ['john'], add: [row('a', 'openai', 'subscription')] });
+  });
+
+  it('takes a provider only the model catalog knows, and refuses one nobody knows', async () => {
+    const one = await set('--add', 'c', '--provider', 'Acme');
+    expect(one.sent).toEqual({ agents: ['john'], add: [row('c', 'acme')] });
+    const unknown = await set('--add', 'c', '--provider', 'nope');
+    expect(unknown.code).toBe(1);
+    expect(unknown.io.lastJson()).toMatchObject({ error: 'unknown_provider' });
+  });
+
+  it('removes the limit, or one model', async () => {
+    expect((await set('--all')).sent).toEqual({ agents: ['john'], models: null });
+    expect((await set('--remove', 'b')).sent).toEqual({
+      agents: ['john'],
+      remove: [row('b', 'gemini')],
+    });
+  });
+
+  it('says what takes the place of a model the routes lose', async () => {
+    const sent = async (...flags: string[]) => (await set('--remove', 'b', ...flags)).sent;
+    expect(await sent('--replace-with', 'openai/a')).toMatchObject({ replace_with: 'openai/a' });
+    expect(await sent('--replace-with', 'none')).toMatchObject({ replace_with: null });
+    expect(await sent('--no-replacement')).toMatchObject({ without_replacement: true });
+    const both = await set('--remove', 'b', '--replace-with', 'x', '--no-replacement');
+    expect(both.io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+    expect(both.calls).toHaveLength(0);
+  });
+
+  it('refuses an unknown model, no choice, and two at once', async () => {
+    const unknown = await set('--models', 'nope');
+    expect(unknown.code).toBe(1);
+    expect(unknown.io.lastJson()).toMatchObject({ error: 'model_not_found' });
+    for (const flags of [[], ['--all', '--add', 'a']]) {
+      const wrong = await set(...flags);
+      expect(wrong.io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+      expect(wrong.calls).toHaveLength(0);
+    }
+  });
+});
+
+describe('provider models', () => {
+  const CONNECTIONS = {
+    providers: [{ provider: 'openai', auth_type: 'api_key', connections: [{ id: 'c/1' }] }],
+  };
+  const PATH = `${HOST}/api/v1/providers/connections/c%2F1/models`;
+  const MODELS = { connection_id: 'c/1', all: false, models: [] };
+  const replies = () => [
+    { status: 200, body: CONNECTIONS },
+    { status: 200, body: MODELS },
+    { status: 200, body: MODELS },
+  ];
+
+  it('reads the models of a connection', async () => {
+    const { io, calls } = authedIo(replies());
+    expect(await run(io, ['provider', 'models', 'get', 'openai'])).toBe(0);
+    expect(calls[1].url).toBe(PATH);
+    expect(io.lastJson()).toEqual(MODELS);
+  });
+
+  it('replaces the choice, or goes back to every model', async () => {
+    const some = authedIo(replies());
+    const argv = ['provider', 'models', 'set', 'openai'];
+    expect(await run(some.io, [...argv, '--models', 'a, b'])).toBe(0);
+    expect(some.calls[1]).toMatchObject({ url: PATH, method: 'PUT', body: '{"models":["a","b"]}' });
+    const all = authedIo(replies());
+    expect(await run(all.io, [...argv, '--all'])).toBe(0);
+    expect(all.calls[1].body).toBe('{"models":null}');
+  });
+
+  it('changes part of the choice, then shows the result', async () => {
+    const { io, calls } = authedIo(replies());
+    const argv = ['provider', 'models', 'set', 'openai', '--add', 'a', '--remove', 'b'];
+    expect(await run(io, argv)).toBe(0);
+    expect(calls[1]).toMatchObject({
+      url: `${HOST}/api/v1/models/selection`,
+      method: 'PATCH',
+    });
+    expect(JSON.parse(calls[1].body!)).toEqual({
+      changes: [{ connection_id: 'c/1', activate: ['a'], deactivate: ['b'] }],
+    });
+    expect(calls[2].url).toBe(PATH);
+  });
+
+  it('passes on what replaces a model the routes lose', async () => {
+    const argv = ['provider', 'models', 'set', 'openai'];
+    const whole = authedIo(replies());
+    expect(await run(whole.io, [...argv, '--models', 'a', '--no-replacement'])).toBe(0);
+    expect(JSON.parse(whole.calls[1].body!)).toEqual({ models: ['a'], without_replacement: true });
+    const part = authedIo(replies());
+    expect(await run(part.io, [...argv, '--remove', 'b', '--replace-with', 'openai/a'])).toBe(0);
+    expect(JSON.parse(part.calls[1].body!)).toMatchObject({ replace_with: 'openai/a' });
+  });
+
+  it('refuses no choice, and two at once', async () => {
+    for (const flags of [[], ['--all', '--models', 'a'], ['--all', '--add', 'a']]) {
+      const { io, calls } = authedIo([]);
+      expect(await run(io, ['provider', 'models', 'set', 'openai', ...flags])).toBe(1);
+      expect(io.lastJson()).toMatchObject({ error: 'invalid_flag' });
+      expect(calls).toHaveLength(0);
+    }
+  });
+
+  it('chooses the models while connecting with a key, not with a sign-in', async () => {
+    const { io, calls } = authedIo([{ status: 201, body: { id: 'c1' } }], { KEY: 'sk-1' });
+    const argv = ['provider', 'connect', 'openai', '--agent', 'john', '--models', 'a, b'];
+    expect(await run(io, [...argv, '--credential-env', 'KEY'])).toBe(0);
+    expect(JSON.parse(calls[0].body!)).toMatchObject({ models: ['a', 'b'] });
+    const sub = authedIo([]);
+    expect(await run(sub.io, [...argv, '--auth-type', 'subscription'])).toBe(1);
+    expect(sub.io.lastJson()).toMatchObject({ error: 'invalid_flag' });
   });
 });
 

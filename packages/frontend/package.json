@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src/",
+    "logos:refresh": "node scripts/sync-maker-logos.mjs",
     "typecheck": "node ../../node_modules/typescript7/bin/tsc --noEmit --singleThreaded --incremental false --tsBuildInfoFile null"
   },
   "dependencies": {

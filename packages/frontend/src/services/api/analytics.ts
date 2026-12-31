@@ -7,6 +7,9 @@ export type PivotedTimeseries = Promise<{
   timeseries: Array<Record<string, number | string>>;
 }>;
 
+/** `total` is null when requests were made and none has a known cost. */
+export type CostTimeseries = Promise<Awaited<PivotedTimeseries> & { total?: number | null }>;
+
 export type UsageTimeseries = Promise<{
   tokenUsage: Awaited<PivotedTimeseries>;
   messageUsage: Awaited<PivotedTimeseries>;
@@ -153,14 +156,14 @@ export function getPerAgentCostTimeseries(
   range = '24h',
   label?: string,
   connectionId?: string,
-): PivotedTimeseries {
+): CostTimeseries {
   return fetchJson('/provider-analytics/per-agent-cost-timeseries', {
     auth_type: authType,
     provider,
     range,
     ...(label !== undefined ? { label } : {}),
     ...(connectionId ? { connection_id: connectionId } : {}),
-  }) as PivotedTimeseries;
+  }) as CostTimeseries;
 }
 
 export function getConnectionDetail(connectionId: string) {
@@ -330,9 +333,17 @@ export interface ProviderReliabilityRow {
   auth_type: string;
   /** Folded key label (NULL reads Default): the other half. */
   key_label: string;
+  /** The connection that served them; null for attempts recorded before it was stored. */
+  connection_id?: string | null;
+  /** When the user removed that connection, or null while it is live. */
+  removed_at?: string | null;
+  /** A custom provider's name, which a removed one no longer lists elsewhere. */
+  provider_name?: string | null;
   attempts: number;
   failed: number;
   succeeded: number;
+  /** Dollars spent, null when no amount is known. */
+  cost_usd?: number | null;
 }
 
 /** One-line definition surfaced by the ⓘ tooltips next to "Recovered requests". */

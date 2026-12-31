@@ -201,9 +201,10 @@ TypeORM migrations run automatically on every boot — fresh installs come up wi
 
 Signing up leaves you with an empty instance. Three steps to a routed request:
 
-1. **Connect a provider.** In the sidebar, **Providers → Usage-based** to paste
-   an API key (OpenAI, Anthropic, Gemini, …), **Subscriptions** to reuse a plan
-   you already pay for, or **Local** for Ollama / LM Studio / llama.cpp.
+1. **Connect a provider.** In the sidebar, **Models → + Add**, then pick one
+   under **Pay per use** to paste an API key (OpenAI, Anthropic, Gemini, …),
+   **Subscriptions** to reuse a plan you already pay for, or **Local** for
+   Ollama / LM Studio / llama.cpp.
    Manifest discovers the available models as soon as the connection is saved.
 
 2. **Copy your agent's key.** Each agent has its own key, shown when you create
@@ -343,7 +344,7 @@ Because the container detects self-hosted mode automatically (via `/.dockerenv`)
 ollama pull llama3.1:8b
 ```
 
-2. In the dashboard, go to Providers → API Keys → click the **Ollama** tile.
+2. In the dashboard, go to Models → + Add → click the **Ollama** tile.
 3. Manifest reaches Ollama at `http://host.docker.internal:11434` and syncs the available models.
 
 ### LM Studio
@@ -351,7 +352,7 @@ ollama pull llama3.1:8b
 1. Install LM Studio from https://lmstudio.ai, load at least one chat model, and start the local server. **Bind to `0.0.0.0`** so the Manifest container can reach it:
    - GUI: Developer tab → enable "Serve on Local Network" (LM Studio persists this across restarts).
    - CLI: `lms server start --bind 0.0.0.0 --port 1234 --cors`
-2. Providers → API Keys → click the **LM Studio** tile.
+2. Models → + Add → click the **LM Studio** tile.
 3. Manifest probes `http://host.docker.internal:1234/v1`, discovers your loaded models, and connects them in one click.
 
 ### llama.cpp
@@ -364,7 +365,7 @@ ollama pull llama3.1:8b
 
    `llama-server` only listens on `0.0.0.0` if you pass `--host 0.0.0.0`; the default bind isn't reachable from Docker.
 
-2. Providers → API Keys → click the **llama.cpp** tile.
+2. Models → + Add → click the **llama.cpp** tile.
 3. Manifest probes `http://host.docker.internal:8080/v1`, lists the model your server loaded, and connects it in one click. Pre-b3800 builds that don't expose `/v1/models` get a hint to upgrade or fall back to **Add custom provider**.
 
 ### Any other OpenAI-compatible server
@@ -372,7 +373,7 @@ ollama pull llama3.1:8b
 For vLLM, text-generation-webui, TogetherAI proxies, Azure OpenAI gateways, or anything else that speaks OpenAI's HTTP API:
 
 1. Start your server on the host bound to `0.0.0.0`.
-2. Providers → API Keys → **Add custom provider** → type the URL (e.g. `http://host.docker.internal:8000/v1`).
+2. Models → + Add → **Add custom provider** → type the URL (e.g. `http://host.docker.internal:8000/v1`).
 3. Click **Fetch models** to auto-populate the model list from the server's `/v1/models` endpoint.
 
 ### Running Ollama on another machine

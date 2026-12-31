@@ -41,6 +41,7 @@ describe('ProviderController', () => {
     };
     mockDiscoveryService = {
       discoverModels: jest.fn().mockResolvedValue([]),
+      refusesKey: jest.fn().mockResolvedValue(false),
     };
     mockOllamaSync = {
       sync: jest.fn().mockResolvedValue({ count: 0 }),
@@ -292,6 +293,39 @@ describe('ProviderController', () => {
   });
 
   /* ── upsertProvider ── */
+
+  describe('upsertProvider with verify', () => {
+    const connect = (body: object) =>
+      controller.upsertProvider(mockCtx, mockAgentName, {
+        provider: 'openai',
+        apiKey: 'sk-typo',
+        verify: true,
+        ...body,
+      });
+
+    beforeEach(() => {
+      mockProviderService.upsertProvider.mockResolvedValue({ provider: { id: 'p1' }, isNew: true });
+    });
+
+    it('saves nothing when the provider refuses the key', async () => {
+      mockDiscoveryService.refusesKey.mockResolvedValueOnce(true);
+      await expect(connect({})).rejects.toThrow('OpenAI refused this key');
+      expect(mockDiscoveryService.refusesKey).toHaveBeenCalledWith('openai', 'sk-typo', null);
+      expect(mockProviderService.upsertProvider).not.toHaveBeenCalled();
+    });
+
+    it('saves a key the provider does not refuse', async () => {
+      await connect({});
+      expect(mockProviderService.upsertProvider).toHaveBeenCalled();
+    });
+
+    it('asks only about an API key, and only when told to', async () => {
+      await connect({ verify: undefined });
+      await connect({ authType: 'subscription' });
+      await connect({ apiKey: undefined });
+      expect(mockDiscoveryService.refusesKey).not.toHaveBeenCalled();
+    });
+  });
 
   describe('upsertProvider', () => {
     it('should call service and return mapped result (with apiKey)', async () => {

@@ -8,6 +8,7 @@ import { registerTagTools } from './tools/tags.tools';
 import { registerListViewTools } from './tools/list-views.tools';
 import { registerPageLayoutTools } from './tools/page-layouts.tools';
 import { registerModelTools } from './tools/models.tools';
+import { registerStoreTools } from './tools/store.tools';
 import { registerProviderTools } from './tools/providers.tools';
 import { registerRequestTools } from './tools/requests.tools';
 import { registerRoutingTools } from './tools/routing.tools';
@@ -50,6 +51,7 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);
   registerModelTools(server, deps, operator);
+  registerStoreTools(server, deps, operator);
   registerRequestTools(server, deps, operator);
   registerGuideTool(server);
   return server;

@@ -155,7 +155,13 @@ describe('XaiOauthService', () => {
         expires_in: 3600,
       }),
     );
-    const url = await svc.generateAuthorizationUrl('agent-1', 'tenant-1', undefined, 'user-1');
+    const url = await svc.generateAuthorizationUrl(
+      'agent-1',
+      'tenant-1',
+      undefined,
+      'user-1',
+      'Work',
+    );
     const parsed = new URL(url);
     const state = parsed.searchParams.get('state')!;
 
@@ -172,7 +178,7 @@ describe('XaiOauthService', () => {
     expect(body.has('code_challenge')).toBe(false);
     expect(body.has('code_challenge_method')).toBe(false);
 
-    expect(providerService.nextOAuthLabel).toHaveBeenCalledWith('tenant-1', 'xai');
+    expect(providerService.nextOAuthLabel).toHaveBeenCalledWith('tenant-1', 'xai', 'Work');
     expect(providerService.upsertProvider).toHaveBeenCalledWith(
       'agent-1',
       'tenant-1',
@@ -182,6 +188,8 @@ describe('XaiOauthService', () => {
       undefined,
       'X Account',
       'user-1',
+      undefined,
+      { models: undefined },
     );
     expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
     expect(providerService.recalculateTiers).not.toHaveBeenCalled();

@@ -35,6 +35,20 @@ const ToastItem: Component<{ toast: Toast }> = (props) => {
         innerHTML={icons[props.toast.type] ?? ''}
       />
       <span class="toast__message">{props.toast.message}</span>
+      <For each={props.toast.actions}>
+        {(action) => (
+          <button
+            type="button"
+            class="toast__action"
+            onClick={() => {
+              dismissToast(props.toast.id);
+              action.run();
+            }}
+          >
+            {action.label}
+          </button>
+        )}
+      </For>
       <button
         class="toast__dismiss"
         onClick={() => dismissToast(props.toast.id)}

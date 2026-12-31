@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 
@@ -10,6 +10,7 @@ let mockSearchModelAccessor: (() => string | undefined) | null = null;
 let mockSearchTick: (() => number) | null = null;
 const mockSetSearchParams = vi.fn();
 const mockNavigate = vi.fn();
+const requestTick = vi.hoisted(() => ({ read: (): number => 0, bump: () => {} }));
 const pingBox = vi.hoisted(() => ({ read: (): number => 0, set: (_value: number) => {} }));
 // Read by useParams, so bumping it switches keys in place like the router does.
 let mockAgentTick: (() => number) | null = null;
@@ -39,6 +40,7 @@ vi.mock('@solidjs/router', () => ({
         return mockSearchParams.connections;
       },
       get request() {
+        requestTick.read();
         return mockSearchParams.request;
       },
       get range() {
@@ -180,7 +182,9 @@ vi.mock('../../src/components/MultiSelect.jsx', () => ({
     >
       <option value="">{props.placeholder}</option>
       {props.options?.map((o: any) => (
-        <option value={o.value}>{o.label}</option>
+        <option value={o.value} data-description={o.description}>
+          {o.label}
+        </option>
       ))}
     </select>
   ),
@@ -427,6 +431,36 @@ describe('MessageLog', () => {
       expect(ms.textContent).toContain('Anthropic · Team');
       expect(ms.textContent).toContain('All connections');
     });
+  });
+
+  it('keeps a removed connection that served requests in the filter', async () => {
+    mockGetMessages.mockResolvedValue(messagesData);
+    const base = await mockGetProviderConnections();
+    mockGetProviderConnections.mockResolvedValueOnce({
+      ...base,
+      providers: [
+        {
+          ...base.providers[0],
+          connections: [
+            ...base.providers[0].connections,
+            {
+              ...base.providers[0].connections[0],
+              id: 'conn-gone',
+              label: 'Old',
+              is_active: false,
+              removed_at: '2026-12-20T10:00:00.000Z',
+            },
+          ],
+        },
+        ...base.providers.slice(1),
+      ],
+    });
+    const { container } = render(() => <MessageLog />);
+    await vi.waitFor(() => {
+      const option = connectionMultiselect(container)?.querySelector('option[value="conn-gone"]');
+      expect(option?.getAttribute('data-description')).toBe('Pay per use · removed');
+    });
+    expect(mockGetProviderConnections).toHaveBeenLastCalledWith({ includeRemoved: true });
   });
 
   it('sends the selected connection ids to the API', async () => {
@@ -1788,6 +1822,21 @@ describe('MessageLog', () => {
   });
 
   describe('URL parameters and the request drawer', () => {
+    // The panel follows the address, so these tests write it like the router does.
+    const followAddress = () => {
+      const [tick, setTick] = createSignal(0);
+      requestTick.read = tick;
+      mockSetSearchParams.mockImplementation((next: { request?: string }) => {
+        if (!('request' in next)) return;
+        mockSearchParams = { ...mockSearchParams, request: next.request };
+        setTick((n) => n + 1);
+      });
+    };
+    afterEach(() => {
+      requestTick.read = () => 0;
+      mockSetSearchParams.mockReset();
+    });
+
     it('names a connection of a custom provider by the label the filter options ship', async () => {
       mockAgentName = '';
       mockGetProviderConnections.mockResolvedValueOnce({
@@ -1888,17 +1937,19 @@ describe('MessageLog', () => {
 
     it('opens ?request= in the drawer, closes it and clears the parameter', async () => {
       mockSearchParams = { request: 'req-1' };
+      followAddress();
       mockGetMessages.mockResolvedValue(messagesData);
       render(() => <MessageLog />);
       const drawer = screen.getByTestId('request-drawer');
       expect(drawer.getAttribute('data-message-id')).toBe('req-1');
       fireEvent.click(screen.getByTestId('drawer-close'));
       expect(drawer.getAttribute('data-message-id')).toBe('');
-      expect(mockSetSearchParams).toHaveBeenCalledWith({ request: undefined });
+      expect(mockSetSearchParams).toHaveBeenCalledWith({ request: undefined }, { scroll: false });
     });
 
     it('closes the drawer on a page click outside it and outside the rows', async () => {
       mockSearchParams = { request: 'req-1' };
+      followAddress();
       mockGetMessages.mockResolvedValue(messagesData);
       const { container } = render(() => <MessageLog />);
       const drawer = screen.getByTestId('request-drawer');
@@ -1913,6 +1964,7 @@ describe('MessageLog', () => {
       cell.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(mockSetSearchParams.mock.calls.slice(before)).not.toContainEqual([
         { request: undefined },
+        { scroll: false },
       ]);
       // Anywhere else on the page: closes.
       fireEvent.click(container.firstElementChild!);

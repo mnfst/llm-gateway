@@ -110,8 +110,9 @@ export class AgentEnabledProvidersController {
     const agent = await this.resolveAgent(agentName, ctx.tenantId);
     if (!agent) throw new HttpException('Agent not found', HttpStatus.NOT_FOUND);
 
+    // A removed connection cannot be given to a key again.
     const provider = await this.tenantProviderRepo.findOne({
-      where: { id: tenantProviderId, tenant_id: agent.tenant_id },
+      where: { id: tenantProviderId, tenant_id: agent.tenant_id, removed_at: IsNull() },
     });
     if (!provider) throw new HttpException('Provider not found', HttpStatus.NOT_FOUND);
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen } from "@solidjs/testing-library";
+import { fireEvent, render, screen } from "@solidjs/testing-library";
 import ToastContainer from "../../src/components/ToastContainer";
 import { addToast, dismissToast, toasts } from "../../src/services/toast-store";
 
@@ -31,6 +31,15 @@ describe("ToastContainer", () => {
     addToast("success", "Done");
     render(() => <ToastContainer />);
     expect(screen.getByLabelText("Dismiss notification")).toBeDefined();
+  });
+
+  it("runs the action of a toast and closes it", () => {
+    let undone = 0;
+    addToast("success", "Saved", undefined, { label: "Undo", run: () => undone++ });
+    render(() => <ToastContainer />);
+    fireEvent.click(screen.getByText("Undo"));
+    expect(undone).toBe(1);
+    expect(toasts()).toHaveLength(0);
   });
 
   it("has role=alert for accessibility", () => {

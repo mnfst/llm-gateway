@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ResolveService } from '../resolve/resolve.service';
 import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
 import { ProviderKeyService } from '../routing-core/provider-key.service';
+import { ModelRedirectsService } from '../routing-core/model-redirects.service';
 import { OpenaiOauthService } from '../oauth/openai/openai-oauth.service';
 import { MinimaxOauthService } from '../oauth/minimax/minimax-oauth.service';
 import { AnthropicOauthService } from '../oauth/anthropic/anthropic-oauth.service';
@@ -55,7 +56,11 @@ import { ThinkingBlockCache } from './thinking-block-cache';
 import type { DiscoveredModel } from '../../model-discovery/model-fetcher';
 import { AgentModelParamsService } from '../routing-core/agent-model-params.service';
 import { ProviderParamSpecService } from '../routing-core/provider-param-spec.service';
-import { buildFriendlyResponse, getDashboardUrl } from './proxy-friendly-response';
+import {
+  buildFriendlyResponse,
+  getDashboardUrl,
+  getModelAccessUrl,
+} from './proxy-friendly-response';
 import { formatManifestError, type ManifestErrorCode } from '../../common/errors/error-codes';
 import { ManifestError } from '../../common/errors/manifest-error';
 import {
@@ -73,10 +78,12 @@ import {
 } from './stream-warmup';
 import { toChatCompletionsRequest } from './responses-adapter';
 import { messagesToChatCompletionsRequest } from './anthropic-messages-adapter';
+import { ModelRefusedError, REFUSED_FOR, type RefusedModel } from '../routing-core/model-access';
 import { effectiveRoutesForResponseMode } from '../routing-core/response-mode-guard';
 import { subscriptionPreferredRoute } from '../routing-core/route-helpers';
 import {
   explicitModelRouteCandidate,
+  modelsNamedBy,
   openAiModelId,
   OPENAI_MODEL_ID_AUTO,
   routeForOpenAiModelId,
@@ -89,6 +96,8 @@ import { readFailedAttempt } from './attempt-recording-capture';
 
 type ResolvedRouting = Awaited<ReturnType<ResolveService['resolve']>> & {
   explicit_model_override?: boolean;
+  /** The model the request named was replaced: the route is the one that took its place. */
+  redirected?: boolean;
   explicit_model_unavailable?: string;
 };
 
@@ -269,6 +278,7 @@ export class ProxyService {
     private readonly modelParamsService: AgentModelParamsService,
     private readonly providerParamSpecs: ProviderParamSpecService,
     private readonly autofixService: AutofixService,
+    private readonly redirects: ModelRedirectsService,
   ) {}
 
   async proxyRequest(opts: ProxyRequestOptions): Promise<ProxyResult> {
@@ -319,6 +329,9 @@ export class ProxyService {
         `No route available for agent=${agentId}: ` +
           `tier=${resolved.tier} confidence=${resolved.confidence} reason=${resolved.reason}`,
       );
+      if (resolved.refused_model) {
+        return this.buildModelRefusedResult(stream, agentName, resolved.refused_model);
+      }
       const unavailableModel =
         resolved.explicit_model_unavailable ?? resolved.override_model_unavailable;
       if (unavailableModel) {
@@ -332,6 +345,7 @@ export class ProxyService {
       provider: route.provider,
       auth_type: route.authType,
       provider_key_label: route.keyLabel ?? undefined,
+      model: route.model,
     });
 
     const primaryModel = normalizeProviderModel(route.provider, route.model);
@@ -349,7 +363,8 @@ export class ProxyService {
     const explicitModelOverride = resolved.explicit_model_override === true;
     const startProviderAttempt: StartProviderAttempt | undefined =
       explicitModelOverride && startAttempt
-        ? (attempt) => startAttempt({ ...attempt, direct: true })
+        ? (attempt) =>
+            startAttempt({ ...attempt, direct: resolved.redirected ? 'redirect' : 'direct' })
         : startAttempt;
     const scopeKey = modelParamsScopeForRouting({
       tier: resolved.tier,
@@ -462,34 +477,41 @@ export class ProxyService {
       );
     }
 
-    let forward = await this.fallbackService.tryForwardToProvider({
-      provider: route.provider,
-      apiKey: credentials.apiKey,
-      model: primaryModel,
-      body,
-      resolveChatBody,
-      stream,
-      sessionKey,
-      reasoningCacheKey: sessionCacheKey,
-      providerCacheKey,
-      signal,
-      agentId,
-      tenantId,
-      rawApiKey: credentials.rawApiKey,
-      // Always the selected row's label (see resolveRouteCredentials), so the
-      // forwarded connection and the recorded one can never diverge.
-      providerKeyLabel: credentials.keyLabel,
-      authType: route.authType,
-      apiMode,
-      resourceUrl: credentials.resourceUrl,
-      providerRegion: credentials.providerRegion,
-      signatureLookup,
-      thinkingLookup,
-      clientAnthropicBeta: headers?.['anthropic-beta'],
-      paramMergeContext,
-      tenantProviderId: credentials.tenantProviderId,
-      startProviderAttempt,
-    });
+    let forward: ForwardResult;
+    try {
+      forward = await this.fallbackService.tryForwardToProvider({
+        provider: route.provider,
+        apiKey: credentials.apiKey,
+        model: primaryModel,
+        body,
+        resolveChatBody,
+        stream,
+        sessionKey,
+        reasoningCacheKey: sessionCacheKey,
+        providerCacheKey,
+        signal,
+        agentId,
+        tenantId,
+        rawApiKey: credentials.rawApiKey,
+        // Always the selected row's label (see resolveRouteCredentials), so the
+        // forwarded connection and the recorded one can never diverge.
+        providerKeyLabel: credentials.keyLabel,
+        authType: route.authType,
+        apiMode,
+        resourceUrl: credentials.resourceUrl,
+        providerRegion: credentials.providerRegion,
+        signatureLookup,
+        thinkingLookup,
+        clientAnthropicBeta: headers?.['anthropic-beta'],
+        paramMergeContext,
+        tenantProviderId: credentials.tenantProviderId,
+        startProviderAttempt,
+      });
+    } catch (error) {
+      // A tool of the request runs on a model that is turned off.
+      if (!(error instanceof ModelRefusedError)) throw error;
+      return this.buildModelRefusedResult(stream, agentName, error.refused);
+    }
     const autofixOriginalAttempt = forward.attempt;
     const autofixOriginalProviderCallStarted = forward.providerCallStarted;
 
@@ -816,6 +838,7 @@ export class ProxyService {
       stream: ctx.stream,
       authType: ctx.authType,
       agentId: ctx.agentId,
+      tenantId: ctx.tenantId,
       tenantProviderId: ctx.tenantProviderId,
       providerKeyLabel: ctx.keyLabel,
       startProviderAttempt: ctx.startProviderAttempt,
@@ -845,12 +868,14 @@ export class ProxyService {
     );
     const route = resolved.route;
     if (!route) {
+      if (resolved.refused_model) throw new ModelRefusedError(resolved.refused_model);
       return this.retryHealedOnOriginalTransport(healedBody, originalForward, ctx);
     }
     const credentials = await this.resolveCredentials(ctx.agentId, ctx.tenantId, {
       provider: route.provider,
       auth_type: route.authType,
       provider_key_label: route.keyLabel ?? undefined,
+      model: route.model,
     });
     if (!credentials.ok) {
       return this.retryHealedOnOriginalTransport(healedBody, originalForward, ctx);
@@ -910,6 +935,8 @@ export class ProxyService {
       signal: ctx.signal,
       stream: ctx.stream,
       authType: ctx.authType,
+      agentId: ctx.agentId,
+      tenantId: ctx.tenantId,
       tenantProviderId: ctx.tenantProviderId,
       providerKeyLabel: ctx.keyLabel,
       startProviderAttempt: ctx.startProviderAttempt,
@@ -973,7 +1000,9 @@ export class ProxyService {
     if (requestedModel && requestedModel !== OPENAI_MODEL_ID_AUTO) {
       const explicit = await this.resolveExplicitModel(agentId, tenantId, requestedModel, headers);
       if (explicit) return explicit;
+      const refused = await this.refusedExplicitModel(agentId, tenantId, requestedModel);
       return {
+        refused_model: refused ?? undefined,
         tier: 'default' as const,
         route: null,
         fallback_routes: null,
@@ -1048,6 +1077,11 @@ export class ProxyService {
       if (headerTier) return headerTier;
     }
 
+    const redirect = await this.redirects.find(agentId, async () =>
+      modelsNamedBy(requestedModel, await this.modelDiscovery.listServedModels(tenantId, agentId)),
+    );
+    if (redirect) return this.redirectRouting(agentId, tenantId, redirect);
+
     const models = await this.modelDiscovery.getModelsForAgent(tenantId, agentId);
     // What the connections list themselves decides first, exactly as if the
     // model catalog had added nothing to them.
@@ -1075,6 +1109,23 @@ export class ProxyService {
     }
 
     return this.explicitRouting(agentId, tenantId, route);
+  }
+
+  /**
+   * Why no route serves the model a request names: the key or the account
+   * turned it off. Null when no connection lists it, which is M302.
+   */
+  private async refusedExplicitModel(
+    agentId: string,
+    tenantId: string,
+    requestedModel: string,
+  ): Promise<RefusedModel | null> {
+    const served = await this.modelDiscovery.listServedModels(tenantId, agentId);
+    const route =
+      routeForOpenAiModelId(requestedModel, served) ??
+      subscriptionPreferredRoute(requestedModel, served);
+    const by = route && (await this.providerKeyService.refusedBy(tenantId, route, agentId));
+    return by ? { model: requestedModel, by } : null;
   }
 
   /**
@@ -1148,6 +1199,25 @@ export class ProxyService {
     };
   }
 
+  /** The model that took the place of the one the request names. */
+  private async redirectRouting(
+    agentId: string,
+    tenantId: string,
+    route: NonNullable<ResolvedRouting['route']>,
+  ): Promise<ResolvedRouting> {
+    const routing = await this.explicitRouting(agentId, tenantId, route);
+    if (await this.providerKeyService.hasRouteCredentials(tenantId, route, agentId)) {
+      return { ...routing, redirected: true };
+    }
+    const by = await this.providerKeyService.refusedBy(tenantId, route, agentId);
+    return {
+      ...routing,
+      route: null,
+      refused_model: by ? { model: route.model, by } : undefined,
+      explicit_model_unavailable: route.model,
+    };
+  }
+
   private routeCredentialDeps(): RouteCredentialDeps {
     return {
       providerKeyService: this.providerKeyService,
@@ -1165,7 +1235,12 @@ export class ProxyService {
   private resolveCredentials(
     agentId: string,
     tenantId: string,
-    resolved: { provider: string; auth_type?: AuthType; provider_key_label?: string },
+    resolved: {
+      provider: string;
+      auth_type?: AuthType;
+      provider_key_label?: string;
+      model: string;
+    },
   ): Promise<ResolvedRouteCredentials> {
     return resolveRouteCredentials(this.routeCredentialDeps(), {
       agentId,
@@ -1173,6 +1248,7 @@ export class ProxyService {
       provider: resolved.provider,
       authType: resolved.auth_type,
       providerKeyLabel: resolved.provider_key_label,
+      model: resolved.model,
     });
   }
 
@@ -1408,7 +1484,7 @@ export class ProxyService {
       model,
       provider: overrides.provider ?? resolved.route?.provider ?? '',
       confidence: resolved.confidence,
-      reason: directOverride ? 'direct' : resolved.reason,
+      reason: directOverride ? (resolved.redirected ? 'redirect' : 'direct') : resolved.reason,
       auth_type: resolved.route?.authType,
       specificity_category: resolved.specificity_category,
       provider_key_label: resolved.route?.keyLabel ?? undefined,
@@ -1517,6 +1593,19 @@ export class ProxyService {
     const dashboardUrl = getDashboardUrl(this.config, agentName, 'routing');
     const content = formatManifestError('M302', { model, dashboardUrl });
     return buildFriendlyResponse(content, stream, 'model_not_available', 'M302');
+  }
+
+  private buildModelRefusedResult(
+    stream: boolean,
+    agentName: string | undefined,
+    { model, by }: RefusedModel,
+  ): ProxyResult {
+    const content = formatManifestError('M304', {
+      model,
+      scope: REFUSED_FOR[by],
+      dashboardUrl: getModelAccessUrl(this.config, by, agentName),
+    });
+    return buildFriendlyResponse(content, stream, 'model_not_allowed', 'M304');
   }
 
   /** Session-scoped cache lookups threaded into every provider forward. */

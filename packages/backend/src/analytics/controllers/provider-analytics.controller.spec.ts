@@ -357,7 +357,7 @@ describe('ProviderAnalyticsController', () => {
           makeQb({
             rawMany: [
               { model: 'gpt-4o', tokens: 60, cost: 1.0, messages: 2 },
-              { model: 'gpt-4o-mini', tokens: 40, cost: 0.2, messages: 2 },
+              { model: 'gpt-4o-mini', tokens: 40, cost: null, messages: 2 },
             ],
           }),
         )

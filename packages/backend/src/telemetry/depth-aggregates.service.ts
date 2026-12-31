@@ -78,7 +78,7 @@ const FEATURES_SQL = `
       WHERE n.is_active AND n.action IN ('notify', 'both')) AS spend_alerts,
     (SELECT COUNT(*) FROM notification_rules n
       WHERE n.is_active AND n.action IN ('block', 'both')) AS spend_limits,
-    (SELECT COUNT(*) FROM custom_providers) AS custom_providers,
+    (SELECT COUNT(*) FROM custom_providers c WHERE c.removed_at IS NULL) AS custom_providers,
     (SELECT COUNT(*) FROM tenant_providers p WHERE p.is_active) AS provider_connections,
     (SELECT COUNT(*) FROM tenant_providers p
       WHERE p.is_active AND p.auth_type = 'subscription') AS subscription_connections,

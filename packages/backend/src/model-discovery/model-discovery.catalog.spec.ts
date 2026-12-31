@@ -190,4 +190,102 @@ describe('ModelDiscoveryService — Manifest model catalog', () => {
       expect(update).not.toHaveBeenCalled();
     });
   });
+
+  it('gives the Models page the list the routes read, catalog additions included', async () => {
+    const service = build({ modelsFor: () => [entry('gpt-6-sol'), entry('gpt-6.3-nova')] });
+    const [{ connection: served, models }] = await service.listConnectionModels('tenant-1');
+    expect(served.id).toBe('tp-1');
+    expect(models.map((m) => m.id)).toEqual(['gpt-6-sol', 'gpt-6.3-nova']);
+    expect(models[1]).toMatchObject({ fromCatalog: true, authType: 'subscription' });
+    expect((await service.getModelsForAgent('tenant-1')).map((m) => m.id)).toEqual(
+      models.map((m) => m.id),
+    );
+  });
+
+  const find = (service: ModelDiscoveryService) =>
+    (service as unknown as { providerRepo: { find: jest.Mock } }).providerRepo.find;
+  const choice = (models: string[], known: string[]) => ({
+    ...connection,
+    model_selection: { models, initial: null, known },
+  });
+
+  it('turns on a model the catalog adds after an account chose its models', async () => {
+    const service = build({ modelsFor: () => [entry('gpt-6-sol'), entry('gpt-6.3-nova')] });
+    const chosen = choice(['gpt-6-sol'], ['gpt-6-sol']);
+    find(service).mockResolvedValue([chosen]);
+    expect((await service.getModelsForAgent('tenant-1')).map((m) => m.id)).toEqual([
+      'gpt-6-sol',
+      'gpt-6.3-nova',
+    ]);
+    expect(service.selectionOf(chosen as unknown as TenantProvider)?.models).toEqual([
+      'gpt-6-sol',
+      'gpt-6.3-nova',
+    ]);
+  });
+
+  it('keeps a catalog model off once the account knew it and left it out', async () => {
+    const service = build({ modelsFor: () => [entry('gpt-6-sol'), entry('gpt-6.3-nova')] });
+    const chosen = choice(['gpt-6-sol'], ['gpt-6-sol', 'gpt-6.3-nova']);
+    find(service).mockResolvedValue([chosen]);
+    expect((await service.getModelsForAgent('tenant-1')).map((m) => m.id)).toEqual(['gpt-6-sol']);
+    // Still listed as served, so a request that names it is told it is off, not unknown.
+    expect((await service.listServedModels('tenant-1', 'agent-1')).map((m) => m.id)).toEqual([
+      'gpt-6-sol',
+      'gpt-6.3-nova',
+    ]);
+  });
+
+  const store = (service: ModelDiscoveryService, row: object, models: DiscoveredModel[]) =>
+    (
+      service as unknown as {
+        storeModels: (p: TenantProvider, m: DiscoveredModel[], o: object) => Promise<unknown>;
+      }
+    ).storeModels(row as TenantProvider, models, {});
+
+  it('counts what the catalog adds today as known when a first choice is settled', async () => {
+    const service = build({ modelsFor: () => [entry('gpt-6-sol'), entry('gpt-6.3-nova')] });
+    const row = choice(['gpt-6-sol'], []);
+    await store(service, row, [cached('gpt-6-sol')]);
+    expect(row.model_selection).toEqual({
+      models: ['gpt-6-sol'],
+      initial: null,
+      known: ['gpt-6-sol', 'gpt-6.3-nova'],
+    });
+    // Chosen with it in sight, so it stays off.
+    expect(service.selectionOf(row as unknown as TenantProvider)?.models).toEqual(['gpt-6-sol']);
+  });
+
+  it('keeps a catalog model on once the provider lists it itself', async () => {
+    const service = build({ modelsFor: () => [entry('gpt-6-sol'), entry('gpt-6.3-nova')] });
+    const row = choice(['gpt-6-sol'], ['gpt-6-sol']);
+    await store(service, row, [cached('gpt-6-sol'), cached('gpt-6.3-nova'), cached('gpt-7')]);
+    // The provider's own new model stays off; the one the catalog had turned on stays on.
+    expect(row.model_selection.models).toEqual(['gpt-6-sol', 'gpt-6.3-nova']);
+    expect(update).toHaveBeenCalledWith(
+      'tp-1',
+      expect.objectContaining({ model_selection: row.model_selection }),
+    );
+  });
+
+  it('leaves a settled choice alone on a refresh that carries nothing over', async () => {
+    const service = build({ modelsFor: () => [] });
+    const row = choice(['gpt-6-sol'], ['gpt-6-sol']);
+    await store(service, row, [cached('gpt-6-sol'), cached('gpt-7')]);
+    expect(row.model_selection.models).toEqual(['gpt-6-sol']);
+    expect(update.mock.calls[0][1]).not.toHaveProperty('model_selection');
+  });
+
+  it('reads the choice as it is where the account uses every model, or on a custom provider', () => {
+    const service = build({ modelsFor: () => [entry('gpt-6.3-nova')] });
+    expect(service.selectionOf(connection as unknown as TenantProvider)).toBeNull();
+    const custom = { ...choice(['a'], ['a']), provider: 'custom:1' };
+    expect(service.selectionOf(custom as unknown as TenantProvider)).toBe(custom.model_selection);
+  });
+
+  it('lists a model once per way of connecting, the stored one first', () => {
+    const service = build({ modelsFor: () => [entry('gpt-6.3-nova'), entry('gpt-6.3-nova')] });
+    const twice = { ...connection, cached_models: [cached('gpt-6-sol'), cached('gpt-6-sol')] };
+    const models = service.connectionModels(twice as unknown as TenantProvider);
+    expect(models.map((m) => m.id)).toEqual(['gpt-6-sol', 'gpt-6.3-nova']);
+  });
 });

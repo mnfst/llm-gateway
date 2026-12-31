@@ -36,6 +36,14 @@ describe('toast-store', () => {
     expect(found!.duration).toBe(2000);
   });
 
+  it('stays longer with an action, and only offers the last one', () => {
+    const first = toast.success('Saved', undefined, { label: 'Undo', run: () => undefined });
+    const second = toast.success('Saved', undefined, { label: 'Undo', run: () => undefined });
+    expect(toasts().map((t) => t.id)).toEqual([second]);
+    expect(first).not.toBe(second);
+    expect(toasts()[0]!.duration).toBe(10000);
+  });
+
   it('does not stack a toast that is already on screen', () => {
     const first = toast.error('Could not copy the instructions');
     const second = toast.error('Could not copy the instructions');

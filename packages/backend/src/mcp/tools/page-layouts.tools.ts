@@ -13,7 +13,7 @@ import { result } from '../tool-result';
 const PAGE = z
   .enum(PAGE_LAYOUT_IDS)
   .describe(
-    'Which dashboard page: "overview" (the global Overview) or "key_overview" (the Overview of a key; one layout for every key).',
+    'Which dashboard page: "overview" (the global Overview), "key_overview" (the Overview of a key; one layout for every key) or "model_overview" (the Usage tab of a model; one layout for every model).',
   );
 const BLOCK_REF =
   'A block id from manifest_page_layout_get ("chart", "model_usage") or a block name ("Usage chart").';

@@ -1,0 +1,326 @@
+import { Title } from '@solidjs/meta';
+import { useSearchParams } from '@solidjs/router';
+import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
+import { isOfferActive, type ModelOfferRow } from 'manifest-shared';
+import ErrorState from '../components/ErrorState.jsx';
+import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
+import RemoveConnectionPanel from '../components/store/RemoveConnectionPanel.jsx';
+import ConnectionBand from '../components/store/ConnectionBand.jsx';
+import ReplaceModelPanel from '../components/store/ReplaceModelPanel.jsx';
+import RouteModelPanel from '../components/store/RouteModelPanel.jsx';
+import ShareModelsPanel from '../components/store/ShareModelsPanel.jsx';
+import ConnectPanel from '../components/store/ConnectPanel.jsx';
+import ModelPanel from '../components/store/ModelPanel.jsx';
+import ModelTable, { ModelTableSkeleton } from '../components/store/ModelTable.jsx';
+import ProviderLogo from '../components/store/ProviderLogo.jsx';
+import StoreFilters, { ActiveFilters } from '../components/store/StoreFilters.jsx';
+import { connectionTitle, findConnections, type Connection } from '../services/connections.js';
+import { createListView } from '../services/list-view.js';
+import { turnOffOffer, turnOnOffer } from '../services/offer-switch.js';
+import { usePanel } from '../services/panel.js';
+import { createStoreData } from '../services/store-data.js';
+import { filterLines, sortRows } from '../services/store-rows.js';
+import {
+  countStoreFilters,
+  queryList,
+  readStoreFilter,
+  readStoreSort,
+  writeStoreSort,
+  STORE_FILTER_PARAMS,
+  type StoreFilterParam,
+  type StoreSort,
+  usageSummary,
+} from '../services/store-view.js';
+import { modelView, servedBy } from '../services/model-product.js';
+import CatalogUpdateButton from '../components/CatalogUpdateButton.jsx';
+import '../styles/store.css';
+
+type Tab = 'active' | 'all';
+
+const ROWS_WHILE_LOADING = 8;
+
+/** Every model Manifest can serve, and the ones the account uses. */
+const Models: Component = () => {
+  const [query, setQuery] = useSearchParams();
+  const [filtersOpen, setFiltersOpen] = createSignal(false);
+  const store = createStoreData();
+  const { models, all, connections, usageByConnection, usageLoading } = store;
+  const panel = usePanel();
+  const listView = createListView({ list: 'models', keys: () => [] });
+
+  /** An account that uses no model yet lands on the catalogue, not on an empty list. */
+  const tab = (): Tab => {
+    if (query['tab'] === 'all' || query['tab'] === 'active') return query['tab'];
+    return all().some((item) => item.offers.some(isOfferActive)) ? 'active' : 'all';
+  };
+  const filter = createMemo(() => readStoreFilter(query));
+  const sort = () => readStoreSort(query);
+  const matching = createMemo(() => {
+    const lines = filterLines(all(), filter());
+    return { all: lines, active: lines.filter(({ offer }) => isOfferActive(offer)) };
+  });
+  const usageRows = (row: ModelOfferRow) =>
+    store.usageOf(row.item.id).filter((use) => servedBy(row.offer, use.provider, use.auth_type));
+  const shown = createMemo(() => sortRows(matching()[tab()], sort(), usageRows));
+  const get = ({ offer }: ModelOfferRow) =>
+    panel.show('get', `${offer.auth_type}:${offer.provider}:${offer.model}`);
+  const flip = async ({ item, offer }: ModelOfferRow, on: boolean) => {
+    const done = on
+      ? (await turnOnOffer(item, offer, panel), true)
+      : await turnOffOffer(item, offer, (view) => panel.show('models', view));
+    if (done) store.reload();
+  };
+
+  const change = (params: Record<string, string | string[] | undefined>) =>
+    setQuery(params, { replace: true, scroll: false });
+  const changeFilter = (param: StoreFilterParam, values: string[]) => change({ [param]: values });
+  const clearFilters = () =>
+    change(Object.fromEntries(STORE_FILTER_PARAMS.map((param) => [param, undefined])));
+  const clearEverything = () => {
+    clearFilters();
+    change({ q: undefined });
+  };
+  const changeSort = (next: StoreSort) => change({ sort: writeStoreSort(next) });
+
+  const filterCount = () => countStoreFilters(query);
+  const connection = () => {
+    const [id] = queryList(query['connection']);
+    return connections().find((candidate) => candidate.id === id);
+  };
+  /** The connections the filters point at: the one of the address, and those of a ticked provider. */
+  const picked = createMemo(() => {
+    const providers = filter().providers ?? [];
+    return connections().filter(
+      (candidate) => candidate.id === connection()?.id || providers.includes(candidate.provider),
+    );
+  });
+  const connected = createMemo(() => new Set(connections().map((c) => c.provider)));
+  /** Closing a card takes off the filter that brought it. */
+  const close = (closed: Connection) => {
+    if (closed.id === connection()?.id) changeFilter('connection', []);
+    changeFilter(
+      'provider',
+      (filter().providers ?? []).filter((provider) => provider !== closed.provider),
+    );
+  };
+  const found = () => (connection() ? [] : findConnections(connections(), filter().search ?? ''));
+  const repair = (picked: Connection) => {
+    if (picked.authType !== 'local' && !picked.custom && picked.active) {
+      panel.show('key', picked.id);
+    } else {
+      panel.show('connect', `${picked.authType}:${picked.provider}`);
+    }
+  };
+  const narrowed = () => filterCount() > 0 || !!filter().search;
+
+  const TabButton: Component<{ tab: Tab; label: string }> = (props) => (
+    <button
+      type="button"
+      role="tab"
+      class="panel__tab store-page__tab"
+      classList={{ 'panel__tab--active': tab() === props.tab }}
+      aria-selected={tab() === props.tab}
+      onClick={() => change({ tab: props.tab })}
+    >
+      {props.label}
+      <span class="store-page__count">{matching()[props.tab].length}</span>
+    </button>
+  );
+
+  const Empty: Component = () => (
+    <div class="empty-state store-page__empty">
+      <Show
+        when={narrowed()}
+        fallback={
+          <>
+            <div class="empty-state__title">You use no model yet</div>
+            <p>Pick one in All, then connect a provider that serves it.</p>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              onClick={() => change({ tab: 'all' })}
+            >
+              See all models
+            </button>
+          </>
+        }
+      >
+        <div class="empty-state__title">No model matches</div>
+        <p>
+          {tab() === 'active' && matching().all.length > 0
+            ? `You do not use them yet: ${matching().all.length} in All.`
+            : 'Try another name, or fewer filters.'}
+        </p>
+        <Show
+          when={tab() === 'active' && matching().all.length > 0}
+          fallback={
+            <button type="button" class="btn btn--outline btn--sm" onClick={clearEverything}>
+              Clear filters
+            </button>
+          }
+        >
+          <button
+            type="button"
+            class="btn btn--outline btn--sm"
+            onClick={() => change({ tab: 'all' })}
+          >
+            See them in All
+          </button>
+        </Show>
+      </Show>
+    </div>
+  );
+
+  return (
+    <div class="container--full store-page">
+      <Title>Models | Manifest</Title>
+      <div class="page-header">
+        <div>
+          <h1>Models</h1>
+          <span class="breadcrumb">Every model Manifest can serve, and the ones you use.</span>
+        </div>
+        <div class="store-page__actions">
+          <CatalogUpdateButton onUpdated={store.reload} />
+          <button type="button" class="btn btn--primary btn--sm" onClick={() => panel.show('add')}>
+            + Add
+          </button>
+        </div>
+      </div>
+
+      <Show
+        when={!models.error}
+        fallback={
+          <ErrorState
+            title="The models could not be loaded"
+            error={models.error}
+            onRetry={store.retry}
+          />
+        }
+      >
+        <div class="store-page__body">
+          <aside
+            id="store-filters"
+            class="store-page__filters"
+            classList={{ 'store-page__filters--open': filtersOpen() }}
+            aria-label="Filters"
+          >
+            <div class="store-page__filters-head">
+              <h2>Filters</h2>
+              <Show when={filterCount() > 0}>
+                <button type="button" class="btn btn--ghost btn--sm" onClick={clearFilters}>
+                  Clear
+                </button>
+              </Show>
+            </div>
+            <StoreFilters
+              items={all()}
+              query={query}
+              onChange={changeFilter}
+              showLocal={store.selfHosted()}
+              connected={connected()}
+            />
+          </aside>
+          <div class="store-page__list">
+            <div class="store-page__toolbar">
+              <div class="panel__tabs" role="tablist" aria-label="Models">
+                <TabButton tab="active" label="Active" />
+                <TabButton tab="all" label="All" />
+              </div>
+              <input
+                type="search"
+                class="store-page__search"
+                placeholder="Search a model, a maker or a provider"
+                aria-label="Search models"
+                value={filter().search ?? ''}
+                onInput={(event) => change({ q: event.currentTarget.value || undefined })}
+              />
+              <button
+                type="button"
+                class="btn btn--outline btn--sm store-page__filters-toggle"
+                aria-expanded={filtersOpen()}
+                aria-controls="store-filters"
+                onClick={() => setFiltersOpen(!filtersOpen())}
+              >
+                {filterCount() > 0 ? `Filters (${filterCount()})` : 'Filters'}
+              </button>
+            </div>
+            <ActiveFilters
+              items={all()}
+              query={query}
+              onChange={changeFilter}
+              connectionName={(id) => {
+                const named = connections().find((candidate) => candidate.id === id);
+                return named && connectionTitle(named, connections());
+              }}
+              onShowAll={tab() === 'active' ? () => change({ tab: 'all' }) : undefined}
+              moreInAll={matching().all.length - matching().active.length}
+            />
+            <For each={picked()}>
+              {(one) => (
+                <ConnectionBand
+                  connection={one}
+                  usage={usageByConnection().get(one.id)}
+                  usageLoading={usageLoading()}
+                  onRepair={() => repair(one)}
+                  onChooseModels={() => panel.show('models', one.id)}
+                  onChanged={store.reload}
+                  onRemove={() => panel.show('remove', one.id)}
+                  onClose={() => close(one)}
+                />
+              )}
+            </For>
+            <Show when={found().length > 0}>
+              <div class="store-page__found" role="group" aria-label="Your connections">
+                <span>Your connections</span>
+                <For each={found()}>
+                  {(match) => (
+                    <button
+                      type="button"
+                      class="btn btn--outline btn--sm"
+                      onClick={() => change({ connection: match.id, q: undefined })}
+                    >
+                      <ProviderLogo id={match.logoId} name={match.name} size={16} />
+                      {connectionTitle(match, connections())}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+            <Show when={models.latest} fallback={<ModelTableSkeleton rows={ROWS_WHILE_LOADING} />}>
+              <Show when={shown().length > 0} fallback={<Empty />}>
+                <ModelTable
+                  rows={shown()}
+                  listView={listView}
+                  sort={sort()}
+                  onSort={changeSort}
+                  opened={panel.view()?.kind === 'model' ? panel.view()!.id : undefined}
+                  onOpen={(row) => panel.show('model', modelView(row.item.id, row.offer))}
+                  usageOf={(row) => usageSummary(usageRows(row))}
+                  onGet={get}
+                  onSwitch={flip}
+                  resetKey={JSON.stringify([tab(), sort(), filter()])}
+                />
+              </Show>
+            </Show>
+          </div>
+        </div>
+      </Show>
+      <ModelPanel store={store} panel={panel} />
+      <ConnectPanel panel={panel} store={store} />
+      <ChooseModelsPanel panel={panel} store={store} />
+      <RemoveConnectionPanel
+        panel={panel}
+        store={store}
+        onRemoved={() => {
+          changeFilter('connection', []);
+          store.reload();
+        }}
+      />
+      <ShareModelsPanel panel={panel} store={store} />
+      <ReplaceModelPanel panel={panel} onReplaced={store.reload} />
+      <RouteModelPanel panel={panel} store={store} />
+    </div>
+  );
+};
+
+export default Models;

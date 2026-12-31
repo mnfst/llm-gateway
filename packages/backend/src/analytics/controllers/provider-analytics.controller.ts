@@ -335,7 +335,7 @@ export class ProviderAnalyticsController {
       .createQueryBuilder('at')
       .select('at.agent_name', 'agent_name')
       .addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
-      .addSelect(`COALESCE(SUM(${costExpr}), 0)`, 'cost')
+      .addSelect(`SUM(${costExpr})`, 'cost')
       .addSelect(sqlCountMessages(), 'messages')
       .addSelect('MAX(at.timestamp)', 'last_used')
       .addSelect('MAX(a.agent_platform)', 'agent_platform')
@@ -365,7 +365,7 @@ export class ProviderAnalyticsController {
       .createQueryBuilder('at')
       .select('at.model', 'model')
       .addSelect('COALESCE(SUM(at.input_tokens + at.output_tokens), 0)', 'tokens')
-      .addSelect(`COALESCE(SUM(${costExpr}), 0)`, 'cost')
+      .addSelect(`SUM(${costExpr})`, 'cost')
       .addSelect(sqlCountMessages(), 'messages')
       .where('at.tenant_id = :tid', { tid: tenantId })
       .andWhere('at.timestamp >= :cutoff', { cutoff: cutoff30d })
@@ -426,7 +426,7 @@ export class ProviderAnalyticsController {
             agent_name: String(r['agent_name']),
             agent_platform: r['agent_platform'] ? String(r['agent_platform']) : null,
             tokens_30d: tokens,
-            cost_30d: Number(r['cost'] ?? 0),
+            cost_30d: knownCost(r['cost']),
             messages_30d: Number(r['messages'] ?? 0),
             attempts_30d: Number(r['attempts'] ?? 0),
             succeeded_30d: Number(r['succeeded'] ?? 0),
@@ -444,7 +444,7 @@ export class ProviderAnalyticsController {
         return {
           model: String(r['model']),
           tokens,
-          cost: Number(r['cost'] ?? 0),
+          cost: knownCost(r['cost']),
           messages: Number(r['messages'] ?? 0),
           pct_of_total: totalModelTokens > 0 ? Math.round((tokens / totalModelTokens) * 100) : 0,
         };
@@ -456,4 +456,9 @@ export class ProviderAnalyticsController {
   private validateRange(range?: string): string {
     return range === '7d' || range === '30d' || range === '90d' || range === '365d' ? range : '24h';
   }
+}
+
+/** A sum with no known price stays unknown, never $0. */
+function knownCost(sum: unknown): number | null {
+  return sum == null ? null : Number(sum);
 }

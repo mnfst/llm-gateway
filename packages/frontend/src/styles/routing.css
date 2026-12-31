@@ -460,6 +460,16 @@
   overflow: visible;
 }
 
+/* Pointed at from the page of a model, for a moment. */
+.routing-card {
+  transition:
+    background-color 0.4s ease,
+    border-color 0.4s ease;
+}
+.routing-card.routing-card--highlight {
+  background: hsl(var(--warning) / 0.18);
+  border-color: hsl(var(--warning));
+}
 .dark .routing-card {
   background: rgba(255, 255, 255, 0.03);
 }
@@ -569,6 +579,7 @@
 }
 
 .routing-card__main {
+  min-width: 6em;
   font-size: var(--font-size-xs);
   font-weight: 500;
   color: hsl(var(--foreground));
@@ -1453,7 +1464,8 @@
 
 .fallback-list__model {
   flex: 1;
-  min-width: 0;
+  /* The connection beside it shrinks first, so the name stays readable. */
+  min-width: 6em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -87,6 +87,8 @@ describe('OpenaiOauthService', () => {
         undefined,
         undefined,
         null,
+        undefined,
+        { models: undefined },
       );
 
       const storedBlob: OAuthTokenBlob = JSON.parse(

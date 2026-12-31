@@ -705,6 +705,7 @@ vi.mock('../../src/pages/RoutingActions.js', async (importOriginal) => ({
 }));
 
 import Routing from '../../src/pages/Routing';
+import { isHighlighted, startHighlight } from '../../src/services/route-highlight';
 
 const baseProvider = {
   id: 'p1',
@@ -763,6 +764,16 @@ describe('Routing page', () => {
     await waitFor(() => {
       expect(screen.getByText('No providers connected')).toBeDefined();
     });
+  });
+
+  it('points at the cards a link from the page of a model names, once the routing shows', async () => {
+    useSearchParams.mockReturnValue([{ highlight: 'default,vip' }, setSearchParamsFn]);
+    expect(isHighlighted('default')).toBe(false);
+    render(() => <Routing />);
+    await waitFor(() => expect(isHighlighted('default')).toBe(true));
+    expect(isHighlighted('vip')).toBe(true);
+    expect(isHighlighted('simple')).toBe(false);
+    startHighlight([]);
   });
 
   it('renders all three section tabs when providers are connected', async () => {
@@ -1411,6 +1422,39 @@ describe('Routing page', () => {
         [work, { ...work, keyLabel: 'Personal' }],
       );
     });
+  });
+
+  it('says so when a specificity tier already has the model on that connection', async () => {
+    const route = { provider: 'openai', authType: 'api_key', model: 'spec-fb' };
+    mockGetSpecificityAssignments.mockResolvedValue([
+      {
+        id: 's1',
+        agent_id: 'a',
+        category: 'coding',
+        is_active: true,
+        override_route: null,
+        auto_assigned_route: null,
+        fallback_routes: [route],
+        updated_at: '2025-01-01',
+      },
+    ]);
+    render(() => <Routing />);
+    await waitFor(() => expect(screen.getByTestId('modals')).toBeDefined());
+    await waitFor(() =>
+      expect((lastModalsProps!.getTier as (id: string) => unknown)('coding')).toBeDefined(),
+    );
+    (lastModalsProps!.onAddFallback as (...args: unknown[]) => void)(
+      'coding',
+      'spec-fb',
+      'openai',
+      'api_key',
+    );
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        'This model already uses that connection in this route',
+      ),
+    );
+    expect(mockSetSpecificityFallbacks).not.toHaveBeenCalled();
   });
 
   it('renders the loading skeleton while connectedProviders is loading', () => {

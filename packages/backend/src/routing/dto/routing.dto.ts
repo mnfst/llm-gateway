@@ -9,6 +9,7 @@ import {
   Matches,
   MaxLength,
   ArrayMinSize,
+  ArrayNotEmpty,
   ValidateNested,
   IsBoolean,
   ValidateBy,
@@ -110,6 +111,19 @@ export class ConnectProviderDto {
   @IsOptional()
   @IsBoolean()
   enableForAllAgents?: boolean;
+
+  /** The models to use on the new connection, and no other. Every model when left out. */
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  models?: string[];
+
+  /** Ask the provider first, and save nothing when it refuses the key. */
+  @IsOptional()
+  @IsBoolean()
+  verify?: boolean;
 }
 
 export class AgentProviderParamDto {
@@ -222,6 +236,18 @@ export class CopilotPollDto {
   @IsString()
   @IsNotEmpty()
   deviceCode!: string;
+
+  /** The connection being signed in to again. */
+  @IsOptional()
+  @IsString()
+  label?: string;
+
+  /** The models to use on the new connection, and no other. */
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  models?: string[];
 }
 
 export class SetFallbacksDto {

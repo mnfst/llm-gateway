@@ -28,6 +28,8 @@ interface RoutingActionsInput {
  * offer the same model id. For the same reason only the full tuple makes a
  * duplicate, so one model can be a fallback on several connections.
  */
+export const DUPLICATE_ROUTE_MESSAGE = 'This model already uses that connection in this route';
+
 export function withFallbackRoute(
   routes: ModelRoute[],
   modelName: string,
@@ -189,7 +191,10 @@ export function createRoutingActions(input: RoutingActionsInput) {
       providerKeyLabel,
       replaceIndex,
     );
-    if (!updatedRoutes) return;
+    if (!updatedRoutes) {
+      toast.error(DUPLICATE_ROUTE_MESSAGE);
+      return;
+    }
     const updated = updatedRoutes.map((r) => r.model);
     setFallbackOverrides((prev) => ({ ...prev, [tierId]: updated }));
     setAddingFallback(tierId);

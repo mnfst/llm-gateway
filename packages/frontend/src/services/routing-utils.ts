@@ -27,13 +27,19 @@ export function usedKeyLabelsForModelInTier(
   /** When a route has no explicit key pin, the proxy uses the first key
    *  by priority. Pass that label here so it gets counted as "used". */
   defaultKeyLabel?: string,
+  /** The provider and sign-in type of the connections asked about. Connection
+   *  names are only unique within one, so routes of another one never count. */
+  connection?: { provider?: string | null; authType?: AuthType | null },
 ): Set<string> {
   const used = new Set<string>();
   if (!tier) return used;
+  const sameConnections = (route: ModelRoute): boolean =>
+    (!connection?.provider || route.provider.toLowerCase() === connection.provider.toLowerCase()) &&
+    (!connection?.authType || route.authType === connection.authType);
   // Check primary
   if (excludeSlot !== 'primary') {
     const primary = effectiveTierRoute(tier);
-    if (primary && primary.model === modelName) {
+    if (primary && primary.model === modelName && sameConnections(primary)) {
       const label = primary.keyLabel ?? defaultKeyLabel;
       if (label) used.add(label.toLowerCase());
     }
@@ -44,7 +50,7 @@ export function usedKeyLabelsForModelInTier(
     if (excludeSlot === i) continue;
     const r = routes[i];
     if (!r) continue;
-    if (r.model === modelName) {
+    if (r.model === modelName && sameConnections(r)) {
       const label = r.keyLabel ?? defaultKeyLabel;
       if (label) used.add(label.toLowerCase());
     }
@@ -89,7 +95,10 @@ export function availableRouteKeysForModel(
 ): RoutingProvider[] {
   const keys = activeRouteKeys(providers, providerId, authType);
   if (keys.length === 0) return keys;
-  const used = usedKeyLabelsForModelInTier(tier, modelName, excludeSlot, keys[0]?.label);
+  const used = usedKeyLabelsForModelInTier(tier, modelName, excludeSlot, keys[0]?.label, {
+    provider: providerId,
+    authType,
+  });
   return keys.filter((key) => !used.has(key.label.toLowerCase()));
 }
 

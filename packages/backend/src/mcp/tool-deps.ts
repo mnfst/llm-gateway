@@ -1,3 +1,4 @@
+import type { ConnectionRemovalService } from '../store/connection-removal.service';
 import { DataSource, Repository } from 'typeorm';
 import type { Cache } from 'cache-manager';
 import { TenantProvider } from '../entities/tenant-provider.entity';
@@ -27,6 +28,12 @@ import { ModelPricesService } from '../model-prices/model-prices.service';
 import { TenantTagsService } from '../tags/tenant-tags.service';
 import { ListViewsService } from '../list-views/list-views.service';
 import { PageLayoutsService } from '../page-layouts/page-layouts.service';
+import { StoreCatalogService } from '../store/store-catalog.service';
+import { StoreKeysService } from '../store/store-keys.service';
+import { KeyLimitsService } from '../store/key-limits.service';
+import { ModelSelectionService } from '../store/model-selection.service';
+import { ModelReplaceService } from '../store/model-replace.service';
+import { ModelUsesService } from '../store/model-uses.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 
 /**
@@ -62,6 +69,13 @@ export interface McpToolDeps {
   listViews: ListViewsService;
   pageLayouts: PageLayoutsService;
   routeTest: RouteTestService;
+  store: StoreCatalogService;
+  storeKeys: StoreKeysService;
+  modelSelection: ModelSelectionService;
+  connectionRemoval: ConnectionRemovalService;
+  keyLimits: KeyLimitsService;
+  modelUses: ModelUsesService;
+  modelReplace: ModelReplaceService;
   tenantProviderRepo: Repository<TenantProvider>;
   agentEnabledProviderRepo: Repository<AgentEnabledProvider>;
   agentRepo: Repository<Agent>;

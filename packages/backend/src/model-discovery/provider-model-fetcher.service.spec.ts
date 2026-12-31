@@ -33,6 +33,13 @@ describe('ProviderModelFetcherService', () => {
       },
     );
 
+    it('says what the provider answered, without a previous list when asked to', async () => {
+      fetchSpy.mockResolvedValue(new Response('', { status: 401 }));
+      const ask = service.fetch('openai', 'key', 'api_key', undefined, { requireAnswer: true });
+      await expect(ask).rejects.toMatchObject({ status: 401 });
+      expect(await service.fetch('openai', 'key', 'api_key')).toEqual([]);
+    });
+
     it.each([401, 408, 429, 503])('throws on a %i', async (status) => {
       fetchSpy.mockResolvedValue(new Response('', { status }));
       await expect(fetchAgain('openai')).rejects.toThrow(`openai returned ${status}`);

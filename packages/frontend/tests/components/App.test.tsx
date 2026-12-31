@@ -5,8 +5,11 @@ const routerState = vi.hoisted(() => ({
   pathname: "/",
 }));
 
+const navigateMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@solidjs/router", () => ({
   useLocation: () => routerState,
+  useNavigate: () => navigateMock,
 }));
 
 vi.mock("../../src/components/Header.jsx", () => ({
@@ -69,7 +72,42 @@ import App from "../../src/App";
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
+  navigateMock.mockClear();
   routerState.pathname = "/";
+});
+
+describe("App page asked for before sign-up", () => {
+  const remember = (path: string) =>
+    localStorage.setItem(
+      "manifest_pending_destination",
+      JSON.stringify({ path, at: Date.now() }),
+    );
+
+  it("waits while the root path only redirects", () => {
+    remember("/models/anthropic/claude-opus-4-6");
+    render(() => <App>content</App>);
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem("manifest_pending_destination")).not.toBeNull();
+  });
+
+  it("opens it once the person reaches the dashboard, and only once", () => {
+    remember("/models/anthropic/claude-opus-4-6");
+    routerState.pathname = "/overview";
+    render(() => <App>content</App>);
+    expect(navigateMock).toHaveBeenCalledWith("/models/anthropic/claude-opus-4-6", {
+      replace: true,
+    });
+    expect(localStorage.getItem("manifest_pending_destination")).toBeNull();
+  });
+
+  it("does not move a person who is already on it", () => {
+    remember("/models/anthropic/claude-opus-4-6");
+    routerState.pathname = "/models/anthropic/claude-opus-4-6";
+    render(() => <App>content</App>);
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem("manifest_pending_destination")).toBeNull();
+  });
 });
 
 describe("App live events", () => {

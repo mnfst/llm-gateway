@@ -47,6 +47,11 @@ import Sparkline from '../components/Sparkline.jsx';
 import FilterSelect from '../components/FilterSelect.jsx';
 import Select from '../components/Select.jsx';
 import { authLabel, authBadgeFor } from '../components/AuthBadge.jsx';
+import {
+  RemovedConnectionRow,
+  RemovedConnectionsToggle,
+} from '../components/RemovedConnections.jsx';
+import { connectionReliability, removedConnections } from '../services/connection-reliability.js';
 import { PLATFORM_GROUP_BY, type TagFilters, type Tags } from 'manifest-shared';
 import { keyIcon } from '../services/key-icon.js';
 import TagFilter, { tagFilterOptionsFrom } from '../components/TagFilter.jsx';
@@ -406,12 +411,26 @@ const GlobalOverview: Component = () => {
     () => ({ a: agentPing(), r: routingPing() }),
     async () => {
       try {
-        return (await getGlobalProviders()).providers;
+        // Removed connections that still name requests come too: they keep
+        // the dashboard on screen once the last live one is gone.
+        return (await getGlobalProviders({ includeRemoved: true })).providers;
       } catch {
         return [];
       }
     },
   );
+  // The connections the table lists: the removed ones sit behind their own line.
+  const liveConfig = () => {
+    const config = providerConfig();
+    if (config === undefined) return undefined;
+    return config.flatMap((group) => {
+      const live = group.connections.filter((connection) => !connection.removed_at);
+      if (group.connections.length > 0 && live.length === 0) return [];
+      return [{ ...group, connections: live, connection_count: live.length }];
+    });
+  };
+  const hadConnections = () =>
+    (providerConfig() ?? []).some((group) => group.connections.some((c) => c.removed_at));
 
   // USAGE resource — the expensive 30d aggregation, fetched independently. Its
   // source carries the SSE ping signals (new message activity → analyticsPing,
@@ -539,7 +558,7 @@ const GlobalOverview: Component = () => {
   // `providers()` stays `undefined` until config resolves so the existing
   // `providers() !== undefined` "has loaded" checks keep working.
   const providers = () => {
-    const config = providerConfig();
+    const config = liveConfig();
     if (config === undefined) return undefined;
     return mergeUsage(config, providerUsage()) as unknown as ProviderGroup[];
   };
@@ -742,6 +761,10 @@ const GlobalOverview: Component = () => {
   // ── Derived data ─────────────────────────────────────────────────────
   const agentList = () => (agents() ?? []) as AgentRow[];
   const providerList = () => (providers() ?? []) as ProviderGroup[];
+  // Removed connections that served requests in the period: one line stands
+  // for them until it is asked to show them.
+  const removedList = createMemo(() => removedConnections(providerReliability()));
+  const [showRemoved, setShowRemoved] = createSignal(false);
 
   // The key column of Recent Requests shows the same icon as the Keys table.
   const keyPlatforms = createMemo(
@@ -761,7 +784,9 @@ const GlobalOverview: Component = () => {
 
   // Onboarding: detect empty states
   const hasNoAgents = () => agents() !== undefined && agentList().length === 0;
-  const hasNoProviders = () => providers() !== undefined && providerList().length === 0;
+  // An account whose connections were all removed keeps its history on screen.
+  const hasNoProviders = () =>
+    providers() !== undefined && providerList().length === 0 && !hadConnections();
 
   // The New key dialog opens on demand only. A first-time account gets its
   // "default" key instead (C10): self-hosted admins land here straight from
@@ -905,7 +930,7 @@ const GlobalOverview: Component = () => {
             Connect a model provider to start routing your keys' LLM calls.
           </div>
           <A
-            href="/providers/subscriptions"
+            href="/models?panel=add"
             class="btn btn--primary btn--sm"
             style="text-decoration: none;"
           >
@@ -1362,14 +1387,14 @@ const GlobalOverview: Component = () => {
                                 style="cursor: pointer;"
                                 onClick={() => {
                                   if (connection.id)
-                                    navigate(`/providers/connections/${connection.id}`);
+                                    navigate(`/models/connections/${connection.id}`);
                                 }}
                                 onKeyDown={(event) => {
                                   if (event.target !== event.currentTarget || !connection.id)
                                     return;
                                   if (event.key === 'Enter' || event.key === ' ') {
                                     event.preventDefault();
-                                    navigate(`/providers/connections/${connection.id}`);
+                                    navigate(`/models/connections/${connection.id}`);
                                   }
                                 }}
                                 tabindex={connection.id ? 0 : undefined}
@@ -1456,13 +1481,12 @@ const GlobalOverview: Component = () => {
                                   </Show>
                                 </td>
                                 {(() => {
-                                  const wantedLabel = (connection.label || 'Default').toLowerCase();
                                   const rel = () =>
-                                    providerReliability()?.find(
-                                      (r) =>
-                                        r.provider === group.provider &&
-                                        r.auth_type === group.auth_type &&
-                                        (r.key_label ?? 'Default').toLowerCase() === wantedLabel,
+                                    connectionReliability(
+                                      providerReliability(),
+                                      group.provider,
+                                      group.auth_type,
+                                      connection,
                                     );
                                   return (
                                     <>
@@ -1514,6 +1538,27 @@ const GlobalOverview: Component = () => {
                             );
                           }}
                         </For>
+                        <Show when={showRemoved()}>
+                          <For each={removedList()}>
+                            {(connection) => (
+                              <RemovedConnectionRow
+                                connection={connection}
+                                onOpen={(id) =>
+                                  navigate(
+                                    `/messages?connections=${encodeURIComponent(id)}&range=${effectiveChartRange()}${tagFilterQuery(tagFilters())}`,
+                                  )
+                                }
+                              />
+                            )}
+                          </For>
+                        </Show>
+                        <Show when={removedList().length > 0}>
+                          <RemovedConnectionsToggle
+                            list={removedList()}
+                            shown={showRemoved()}
+                            onToggle={() => setShowRemoved((shown) => !shown)}
+                          />
+                        </Show>
                         <Show when={providerList().length === 0}>
                           <tr>
                             <td

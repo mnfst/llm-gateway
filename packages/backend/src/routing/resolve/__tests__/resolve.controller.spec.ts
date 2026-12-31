@@ -155,6 +155,21 @@ describe('ResolveController', () => {
       expect(providerService.registerSubscriptionProvider).not.toHaveBeenCalled();
     });
 
+    it('never connects a custom provider, which only takes API keys', async () => {
+      const body: RegisterSubscriptionsDto = {
+        providers: [
+          { provider: 'custom:c0ffee00-0000-4000-8000-00000000c0de', token: 'sk-token-123' },
+          { provider: 'Custom:c0ffee00-0000-4000-8000-00000000c0de' },
+        ],
+      };
+
+      await expect(controller.registerSubscriptions(body, mockReq())).resolves.toEqual({
+        registered: 0,
+      });
+      expect(providerService.upsertProvider).not.toHaveBeenCalled();
+      expect(providerService.registerSubscriptionProvider).not.toHaveBeenCalled();
+    });
+
     it('uses upsertProvider when an item carries a token', async () => {
       providerService.upsertProvider.mockResolvedValueOnce({
         provider: {} as never,

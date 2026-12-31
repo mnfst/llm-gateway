@@ -7,10 +7,7 @@ const PRO_RANGES = new Set(['30d', '90d', '365d']);
 
 const withLock = (
   initialRange: string,
-  body: (
-    lock: ReturnType<typeof usePlanRangeLock<string>>,
-    setRange: (v: string) => void,
-  ) => void,
+  body: (lock: ReturnType<typeof usePlanRangeLock<string>>, setRange: (v: string) => void) => void,
 ) => {
   createRoot((dispose) => {
     const [range, setRange] = createSignal(initialRange);

@@ -134,7 +134,7 @@
   /* Center on the FIRST text line (half the gap between the 18px line box
      and the element's height): exact on the common one-line option, still
      first-line-anchored if a long label wraps. */
-  margin-top: calc((18px - 13px) / 2);
+  margin-top: calc((18px - 14px) / 2);
 }
 
 .custom-select__option--top > svg,

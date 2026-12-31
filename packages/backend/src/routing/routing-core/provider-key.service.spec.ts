@@ -22,7 +22,7 @@ describe('ProviderKeyService — selection projections', () => {
     svc = new ProviderKeyService(
       {} as never, // providerRepo
       {} as never, // pricingCache
-      {} as never, // discoveryService
+      { selectionOf: (p: { model_selection?: unknown }) => p.model_selection ?? null } as never, // discoveryService
       {} as never, // routingCache
       {} as never, // providerService
       null, // accessRepo (optional)
@@ -272,7 +272,7 @@ describe('ProviderKeyService — filterProvidersForAgent (per-agent visibility)'
     const svc = new ProviderKeyService(
       providerRepo as never, // providerRepo
       {} as never, // pricingCache
-      {} as never, // discoveryService
+      { selectionOf: (p: { model_selection?: unknown }) => p.model_selection ?? null } as never, // discoveryService
       routingCache as never, // routingCache
       {} as never, // providerService
       enabledRepo as never, // enabledProviderRepo

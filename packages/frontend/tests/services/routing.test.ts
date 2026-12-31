@@ -1,61 +1,66 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { agentPath, legacyKeyPath, safeDecodeURIComponent } from "../../src/services/routing";
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { agentPath, legacyKeyPath, safeDecodeURIComponent } from '../../src/services/routing';
 import {
   connectProvider,
   disconnectProvider,
   getComplexityStatus,
   renameProviderKey,
   toggleComplexity,
-} from "../../src/services/api/routing";
+} from '../../src/services/api/routing';
 
-describe("agentPath", () => {
-  it("builds path with agent name", () => {
-    expect(agentPath("my-agent", "/overview")).toBe("/keys/my-agent/overview");
+describe('agentPath', () => {
+  it('builds path with agent name', () => {
+    expect(agentPath('my-agent', '/overview')).toBe('/keys/my-agent/overview');
   });
-  it("encodes special characters in agent name", () => {
-    expect(agentPath("my agent", "/overview")).toBe("/keys/my%20agent/overview");
+  it('encodes special characters in agent name', () => {
+    expect(agentPath('my agent', '/overview')).toBe('/keys/my%20agent/overview');
   });
-  it("returns root when agent is null", () => {
-    expect(agentPath(null, "/overview")).toBe("/");
+  it('returns root when agent is null', () => {
+    expect(agentPath(null, '/overview')).toBe('/');
   });
 });
-describe("legacyKeyPath", () => {
+describe('legacyKeyPath', () => {
   it.each([
-    ["/harnesses", "", "", "/keys"],
-    ["/harnesses", "?view=table", "", "/keys?view=table"],
-    ["/harnesses/demo-agent", "", "", "/keys/demo-agent"],
-    ["/harnesses/demo-agent/settings", "?x=1", "#y", "/keys/demo-agent/settings?x=1#y"],
-    ["/harnesses/demo-agent/limits", "", "", "/keys/demo-agent/guardrails"],
-    ["/harnesses/demo-agent/messages", "", "", "/keys/demo-agent/requests"],
-    ["/harnesses/demo-agent/messages/", "?range=7d", "", "/keys/demo-agent/requests?range=7d"],
-    ["/agents", "", "", "/keys"],
-    ["/agents/demo-agent/routing", "", "", "/keys/demo-agent/routing"],
-    ["/agents/demo-agent/limits/", "?a=1", "", "/keys/demo-agent/guardrails?a=1"],
-    ["/agents/my%20agent/messages", "?request=r1", "#top", "/keys/my%20agent/requests?request=r1#top"],
-    ["/agents/100%/messages", "", "", "/keys/100%/requests"],
-    ["/agents/my%20agent/", "", "", "/keys/my%20agent/"],
-  ])("maps %s%s%s to %s", (pathname, search, hash, expected) => {
+    ['/harnesses', '', '', '/keys'],
+    ['/harnesses', '?view=table', '', '/keys?view=table'],
+    ['/harnesses/demo-agent', '', '', '/keys/demo-agent'],
+    ['/harnesses/demo-agent/settings', '?x=1', '#y', '/keys/demo-agent/settings?x=1#y'],
+    ['/harnesses/demo-agent/limits', '', '', '/keys/demo-agent/guardrails'],
+    ['/harnesses/demo-agent/messages', '', '', '/keys/demo-agent/requests'],
+    ['/harnesses/demo-agent/messages/', '?range=7d', '', '/keys/demo-agent/requests?range=7d'],
+    ['/agents', '', '', '/keys'],
+    ['/agents/demo-agent/routing', '', '', '/keys/demo-agent/routing'],
+    ['/agents/demo-agent/limits/', '?a=1', '', '/keys/demo-agent/guardrails?a=1'],
+    [
+      '/agents/my%20agent/messages',
+      '?request=r1',
+      '#top',
+      '/keys/my%20agent/requests?request=r1#top',
+    ],
+    ['/agents/100%/messages', '', '', '/keys/100%/requests'],
+    ['/agents/my%20agent/', '', '', '/keys/my%20agent/'],
+  ])('maps %s%s%s to %s', (pathname, search, hash, expected) => {
     expect(legacyKeyPath(pathname, search, hash)).toBe(expected);
   });
 });
-describe("safeDecodeURIComponent", () => {
-  it("decodes a well-formed name", () => {
-    expect(safeDecodeURIComponent("my%20agent")).toBe("my agent");
+describe('safeDecodeURIComponent', () => {
+  it('decodes a well-formed name', () => {
+    expect(safeDecodeURIComponent('my%20agent')).toBe('my agent');
   });
-  it("answers a malformed name as it is instead of throwing", () => {
-    expect(safeDecodeURIComponent("100%")).toBe("100%");
-    expect(safeDecodeURIComponent("%E0%A4%A")).toBe("%E0%A4%A");
+  it('answers a malformed name as it is instead of throwing', () => {
+    expect(safeDecodeURIComponent('100%')).toBe('100%');
+    expect(safeDecodeURIComponent('%E0%A4%A')).toBe('%E0%A4%A');
   });
 });
-describe("getComplexityStatus", () => {
+describe('getComplexityStatus', () => {
   beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn());
+    vi.stubGlobal('fetch', vi.fn());
   });
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("calls the correct endpoint and returns the parsed response", async () => {
+  it('calls the correct endpoint and returns the parsed response', async () => {
     const payload = { enabled: true };
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
@@ -63,25 +68,25 @@ describe("getComplexityStatus", () => {
       json: () => Promise.resolve(payload),
     } as Response);
 
-    const result = await getComplexityStatus("my-agent");
+    const result = await getComplexityStatus('my-agent');
 
     expect(fetch).toHaveBeenCalledWith(
-      expect.stringContaining("/routing/my-agent/complexity/status"),
-      expect.objectContaining({ credentials: "include" }),
+      expect.stringContaining('/routing/my-agent/complexity/status'),
+      expect.objectContaining({ credentials: 'include' }),
     );
     expect(result).toEqual(payload);
   });
 });
 
-describe("toggleComplexity", () => {
+describe('toggleComplexity', () => {
   beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn());
+    vi.stubGlobal('fetch', vi.fn());
   });
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("calls the correct endpoint with POST and returns the parsed response", async () => {
+  it('calls the correct endpoint with POST and returns the parsed response', async () => {
     const payload = { enabled: false };
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
@@ -89,74 +94,85 @@ describe("toggleComplexity", () => {
       text: () => Promise.resolve(JSON.stringify(payload)),
     } as Response);
 
-    const result = await toggleComplexity("my-agent");
+    const result = await toggleComplexity('my-agent');
 
     expect(fetch).toHaveBeenCalledWith(
-      expect.stringContaining("/routing/my-agent/complexity/toggle"),
-      expect.objectContaining({ method: "POST" }),
+      expect.stringContaining('/routing/my-agent/complexity/toggle'),
+      expect.objectContaining({ method: 'POST' }),
     );
     expect(result).toEqual(payload);
   });
 });
 
-describe("multi-key provider API helpers", () => {
+describe('multi-key provider API helpers', () => {
   beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn());
+    vi.stubGlobal('fetch', vi.fn());
   });
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("connectProvider forwards label in the JSON body", async () => {
+  it('connectProvider forwards label in the JSON body', async () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       status: 200,
-      text: () => Promise.resolve(JSON.stringify({ id: "p1", provider: "openai", auth_type: "api_key", is_active: true, label: "Work", priority: 1 })),
+      text: () =>
+        Promise.resolve(
+          JSON.stringify({
+            id: 'p1',
+            provider: 'openai',
+            auth_type: 'api_key',
+            is_active: true,
+            label: 'Work',
+            priority: 1,
+          }),
+        ),
     } as Response);
 
-    await connectProvider("my-agent", {
-      provider: "openai",
-      apiKey: "sk-test",
-      authType: "api_key",
-      label: "Work",
+    await connectProvider('my-agent', {
+      provider: 'openai',
+      apiKey: 'sk-test',
+      authType: 'api_key',
+      label: 'Work',
     });
 
     const call = vi.mocked(fetch).mock.calls[0]!;
     expect(JSON.parse(call[1]!.body as string)).toEqual({
-      provider: "openai",
-      apiKey: "sk-test",
-      authType: "api_key",
-      label: "Work",
+      provider: 'openai',
+      apiKey: 'sk-test',
+      authType: 'api_key',
+      label: 'Work',
+      verify: true,
     });
   });
 
-  it("disconnectProvider appends label query param when provided", async () => {
+  it('disconnectProvider appends label query param when provided', async () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       status: 200,
       text: () => Promise.resolve(JSON.stringify({ ok: true, notifications: [] })),
     } as Response);
 
-    await disconnectProvider("my-agent", "openai", "api_key", "Work");
+    await disconnectProvider('my-agent', 'openai', 'api_key', 'Work');
 
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/routing\/my-agent\/providers\/openai\?authType=api_key&label=Work/),
-      expect.objectContaining({ method: "DELETE" }),
+      expect.objectContaining({ method: 'DELETE' }),
     );
   });
 
-  it("renameProviderKey targets the labeled key endpoint with PATCH", async () => {
+  it('renameProviderKey targets the labeled key endpoint with PATCH', async () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       status: 200,
-      text: () => Promise.resolve(JSON.stringify({ id: "p1", label: "Home", priority: 0 })),
+      text: () => Promise.resolve(JSON.stringify({ id: 'p1', label: 'Home', priority: 0 })),
     } as Response);
 
-    await renameProviderKey("my-agent", "openai", "Personal", "Home", "api_key");
+    await renameProviderKey('my-agent', 'openai', 'Personal', 'Home', 'api_key');
 
     const call = vi.mocked(fetch).mock.calls[0]!;
     expect(call[0]).toMatch(/\/routing\/my-agent\/providers\/openai\/keys\/Personal/);
-    expect(call[1]!.method).toBe("PATCH");
-    expect(JSON.parse(call[1]!.body as string)).toEqual({ newLabel: "Home", authType: "api_key" });
+    expect(call[1]!.method).toBe('PATCH');
+    expect(JSON.parse(call[1]!.body as string)).toEqual({ newLabel: 'Home', authType: 'api_key' });
   });
 });

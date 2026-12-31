@@ -37,6 +37,10 @@ interface PendingKiroOAuth {
   tenantId: string;
   /** Acting user, audit only (tenant_providers.created_by_user_id). */
   createdByUserId: string | null;
+  /** The connection being signed in to again, by its label. */
+  label?: string;
+  /** The models to use on the new connection, and no other. */
+  models?: string[];
   region: string;
   expiresAt: number;
   pollIntervalMs: number;
@@ -116,6 +120,8 @@ export class KiroOauthService {
     tenantId: string,
     createdByUserId?: string | null,
     options: KiroAuthorizationOptions = {},
+    label?: string,
+    models?: string[],
   ): Promise<KiroOAuthStartResult> {
     this.cleanupExpired();
     const { region, startUrl } = this.resolveAuthorizationOptions(options);
@@ -133,6 +139,8 @@ export class KiroOauthService {
       agentId,
       tenantId,
       createdByUserId: createdByUserId ?? null,
+      label,
+      models,
       region,
       expiresAt,
       pollIntervalMs,
@@ -212,7 +220,11 @@ export class KiroOauthService {
       cs: pending.clientSecret,
       region: pending.region,
     };
-    const label = await this.providerService.nextOAuthLabel(pending.tenantId, 'kiro');
+    const label = await this.providerService.nextOAuthLabel(
+      pending.tenantId,
+      'kiro',
+      pending.label,
+    );
     const { provider: savedProvider } = await this.providerService.upsertProvider(
       pending.agentId,
       pending.tenantId,
@@ -222,6 +234,8 @@ export class KiroOauthService {
       undefined,
       label,
       pending.createdByUserId,
+      undefined,
+      { models: pending.models },
     );
     try {
       await this.discoveryService.discoverModels(savedProvider);

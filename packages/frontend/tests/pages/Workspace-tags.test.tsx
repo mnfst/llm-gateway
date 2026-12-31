@@ -12,6 +12,15 @@ vi.mock('@solidjs/router', () => ({
   useSearchParams: () => [{}, vi.fn()] as const,
 }));
 
+// The panel has its own tests (keyLimits.test.tsx).
+const showPanel = vi.hoisted(() => vi.fn());
+vi.mock('../../src/services/panel.js', () => ({ usePanel: () => ({ show: showPanel }) }));
+vi.mock('../../src/components/store/LimitModelsPanel.jsx', () => ({
+  default: (props: { onSaved: () => void }) => (
+    <button data-testid="limit-saved" onClick={() => props.onSaved()} />
+  ),
+}));
+
 vi.mock('@solidjs/meta', () => ({
   Title: (props: any) => <title>{props.children}</title>,
   Meta: () => null,
@@ -54,8 +63,9 @@ vi.mock('../../src/components/BulkTagsModal.jsx', () => ({
 
 import Workspace from '../../src/pages/Workspace';
 
-const agent = (name: string, tags?: Record<string, string>) => ({
+const agent = (name: string, tags?: Record<string, string>, model_limit: number | null = null) => ({
   agent_name: name,
+  model_limit,
   display_name: name,
   message_count: 1,
   last_active: '2026-12-14',
@@ -125,6 +135,29 @@ describe('Workspace tags', () => {
     const cells = container.querySelectorAll('tbody tr')[1]!.querySelectorAll('td');
     expect([cells[2]!.textContent, cells[3]!.textContent]).toEqual(['Acme Corp', 'weflayr']);
     expect(container.querySelector('tbody .tag-chip')).toBeNull();
+  });
+
+  it('limits the models of the selected keys, or of one, and shows the limits', async () => {
+    mockGetAgents.mockResolvedValue({
+      agents: [
+        agent('one'),
+        agent('two', undefined, 0),
+        agent('three', undefined, 1),
+        agent('four', undefined, 5),
+      ],
+    });
+    render(() => <Workspace />);
+    fireEvent.click(await screen.findByLabelText('Select one'));
+    fireEvent.click(screen.getByLabelText('Select two'));
+    fireEvent.click(screen.getByText('Limit models'));
+    expect(showPanel).toHaveBeenLastCalledWith('limit', 'one,two');
+    fireEvent.click(screen.getByTestId('limit-saved'));
+    await waitFor(() => expect(screen.queryByText('Limit models')).toBeNull());
+    fireEvent.click(screen.getByLabelText('Actions for three'));
+    fireEvent.click(await screen.findByText('Limit models'));
+    expect(showPanel).toHaveBeenLastCalledWith('limit', 'three');
+    const badges = [...document.querySelectorAll('.key-limit-badge')].map((el) => el.textContent);
+    expect(badges).toEqual(['No model', '1 model', '5 models']);
   });
 
   it('selects rows, opens the bulk dialogs and clears the selection when done', async () => {

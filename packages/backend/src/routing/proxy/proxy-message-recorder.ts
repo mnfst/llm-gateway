@@ -732,7 +732,7 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
         provider: canonical.provider,
         auth_type: start.authType ?? null,
         routing_tier: start.direct ? 'direct' : undefined,
-        routing_reason: start.direct ? 'direct' : undefined,
+        routing_reason: start.direct,
         tenant_provider_id: start.tenantProviderId ?? null,
         // Stamped from the start so an attempt that never reaches a terminal
         // writer still names the connection it used.
@@ -755,7 +755,7 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
       model: opts.attemptStart?.model ?? null,
       auth_type: opts.attemptStart?.authType ?? null,
       routing_tier: opts.attemptStart?.direct ? 'direct' : undefined,
-      routing_reason: opts.attemptStart?.direct ? 'direct' : undefined,
+      routing_reason: opts.attemptStart?.direct,
       tenant_provider_id: opts.attemptStart?.tenantProviderId ?? null,
       provider_key_label: opts.attemptStart?.keyLabel ?? null,
       error_message: null,

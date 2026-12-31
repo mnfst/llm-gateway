@@ -179,6 +179,18 @@ describe('RequestDrawer', () => {
     expect(container.querySelector('.drawer-kv:nth-child(2)')?.textContent).toContain(type);
   });
 
+  it('says which model the caller asked for when a replacement sent it elsewhere', async () => {
+    const replaced = { routing_reason: 'redirect', requested_model: 'openai/gpt-4o' };
+    mockGetMessageDetails.mockResolvedValue({ message: { ...fullMessage, ...replaced } });
+    render(() => <RequestDrawer messageId="request-1234567890" onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('openai/gpt-4o, replaced')).toBeDefined());
+
+    const lone = { ...fullMessage, ...replaced, attempts: undefined, model: 'gpt-5' };
+    mockGetMessageDetails.mockResolvedValue({ message: lone });
+    render(() => <RequestDrawer messageId="request-2" onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getAllByText('openai/gpt-4o, replaced')).toHaveLength(2));
+  });
+
   it('shows the key name and its tags in the header', async () => {
     mockGetMessageDetails.mockResolvedValue({
       message: { ...fullMessage, agent_name: 'support-bot', tags: { team: 'growth' } },

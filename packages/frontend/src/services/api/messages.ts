@@ -40,6 +40,8 @@ export interface MessageDetailResponse {
     /** The tags the request carried: its key's tags at send time. */
     tags?: Tags;
     model: string | null;
+    /** The model the caller wrote in the body. */
+    requested_model?: string | null;
     status: string;
     autofix_status: AutofixStatus | null;
     error_message: string | null;

@@ -35,18 +35,15 @@ import { getProvider } from '../../services/provider-utils.js';
 import ErrorState from '../../components/ErrorState.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
-import { formatNumber, formatCost, formatTimeAgo } from '../../services/formatters.js';
+import { formatNumber, costLabel, formatTimeAgo } from '../../services/formatters.js';
 import {
   getAgents,
   getCustomProviders as fetchCustomProviders,
   getGlobalProviders,
 } from '../../services/api.js';
 import { ReportedMutationError } from '../../services/api/core.js';
-import {
-  renameConnection,
-  disconnectConnection,
-  refreshConnectionModels,
-} from '../../services/api/routing.js';
+import { eraseConnectionHistory, removeConnection } from '../../services/api/store.js';
+import { renameConnection, refreshConnectionModels } from '../../services/api/routing.js';
 import UnifiedChartCard, { type ChartTab } from '../../components/UnifiedChartCard.jsx';
 import ConnectionDetailSkeleton from '../../components/ConnectionDetailSkeleton.jsx';
 import InfoTooltip from '../../components/InfoTooltip.jsx';
@@ -65,23 +62,11 @@ import '../../styles/routing.css';
 import { loadProviderCatalog, modelsFromCatalog } from '../../services/provider-catalog-store.js';
 import type { AuthType } from 'manifest-shared';
 
-const AUTH_TYPE_LABELS: Record<string, string> = {
-  subscription: 'Subscriptions',
-  api_key: 'Usage-based',
-  local: 'Local',
-};
-
-const BACK_LINKS: Record<string, string> = {
-  subscription: '/providers/subscriptions',
-  api_key: '/providers/usage-based',
-  local: '/providers/local',
-};
-
 interface AgentRow {
   agent_name: string;
   agent_platform: string | null;
   tokens_30d: number;
-  cost_30d: number;
+  cost_30d: number | null;
   attempts_30d?: number;
   succeeded_30d?: number;
   pct_of_total: number;
@@ -91,7 +76,7 @@ interface AgentRow {
 interface ModelRow {
   model: string;
   tokens: number;
-  cost: number;
+  cost: number | null;
   pct_of_total: number;
 }
 
@@ -207,15 +192,14 @@ const ConnectionDetail: Component = () => {
     `/messages?connections=${encodeURIComponent(params.connectionId)}&range=${chartRange()}${extra}`;
   const viewMore = () => <span class="view-more-link">View more</span>;
 
-  const backLink = () =>
-    BACK_LINKS[conn()?.auth_type ?? 'subscription'] ?? '/providers/subscriptions';
-  const backLabel = () => AUTH_TYPE_LABELS[conn()?.auth_type ?? 'subscription'] ?? 'Providers';
+  // The list of models, filtered on this connection.
+  const backLink = () => `/models?connection=${encodeURIComponent(params.connectionId)}`;
 
   // Set breadcrumb for Header
   createEffect(() => {
     const c = conn();
     if (c) {
-      setConnectionBreadcrumb(providerDisplayName(), backLink(), backLabel(), c.provider, c.label);
+      setConnectionBreadcrumb(providerDisplayName(), backLink(), 'Models', c.provider, c.label);
     }
   });
   onCleanup(() => setConnectionBreadcrumb(null));
@@ -606,7 +590,7 @@ const ConnectionDetail: Component = () => {
     const id = activeLocalConnectionId();
     if (id && id !== params.connectionId && inactiveLocalServer()) {
       closeManageModal();
-      navigate(`/providers/connections/${encodeURIComponent(id)}`, { replace: true });
+      navigate(`/models/connections/${encodeURIComponent(id)}`, { replace: true });
     }
   });
 
@@ -656,12 +640,21 @@ const ConnectionDetail: Component = () => {
     if (deletingConnection()) return;
     const c = conn();
     if (!c) return;
-    if (!c.is_active && !deleteConfirmMatches()) return;
+    // A live connection is removed from the Models page, which first settles
+    // the routes that use it.
+    if (c.is_active) {
+      navigate(
+        `/models?connection=${encodeURIComponent(c.id)}&panel=remove:${encodeURIComponent(c.id)}`,
+      );
+      return;
+    }
+    if (!deleteConfirmMatches()) return;
     setDeletingConnection(true);
     try {
-      await disconnectConnection(c.provider, c.auth_type as any, c.label);
+      await removeConnection(c.id, { without_replacement: true });
+      await eraseConnectionHistory(c.id);
       toast.success('Connection removed');
-      navigate(backLink());
+      navigate('/models');
     } catch (e: any) {
       if (!(e instanceof ReportedMutationError)) {
         toast.error(e?.message ?? 'Failed to disconnect');
@@ -747,7 +740,7 @@ const ConnectionDetail: Component = () => {
                   href={backLink()}
                   style="color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); text-decoration: none;"
                 >
-                  ← {backLabel()}
+                  ← Models
                 </A>
               </div>
 
@@ -953,15 +946,11 @@ const ConnectionDetail: Component = () => {
                 }
               >
                 {(() => {
-                  const totalCost = createMemo(() => {
-                    const ts = agentCostTimeseries();
-                    if (!ts) return undefined;
-                    let sum = 0;
-                    for (const row of ts.timeseries) {
-                      for (const a of ts.agents) sum += Number(row[a] ?? 0);
-                    }
-                    return sum;
-                  });
+                  /** Null, shown as a dash, when requests were made and no cost is known. */
+                  const totalCost = () => {
+                    const total = agentCostTimeseries()?.total;
+                    return total === undefined ? 0 : total;
+                  };
                   return (
                     <UnifiedChartCard
                       activeTab={chartView()}
@@ -973,11 +962,7 @@ const ConnectionDetail: Component = () => {
                       tokensValue={analytics()!.summary.tokens.value}
                       tokensTrendPct={analytics()!.summary.tokens.trend_pct}
                       costValue={
-                        !isByok()
-                          ? undefined
-                          : agentCostTimeseries.error
-                            ? null
-                            : (totalCost() ?? 0)
+                        !isByok() ? undefined : agentCostTimeseries.error ? null : totalCost()
                       }
                       range={chartRange()}
                       agentTimeseries={filteredAgentTimeseries() ?? undefined}
@@ -1175,7 +1160,7 @@ const ConnectionDetail: Component = () => {
                               </td>
                               <Show when={isByok()}>
                                 <td style="font-weight: 600; color: hsl(var(--foreground));">
-                                  {formatCost(m.cost) ?? '$0.00'}
+                                  {costLabel(m.cost, 'api_key')}
                                 </td>
                               </Show>
                             </tr>
@@ -1258,7 +1243,7 @@ const ConnectionDetail: Component = () => {
                                 </div>
                               </td>
                               <Show when={isByok()}>
-                                <td>{formatCost(agent.cost_30d) ?? '$0.00'}</td>
+                                <td>{costLabel(agent.cost_30d, 'api_key')}</td>
                               </Show>
                               <td class="rel-col">{formatNumber(agent.attempts_30d ?? 0)}</td>
                               <td class="rel-col">
@@ -1529,7 +1514,7 @@ const ConnectionDetail: Component = () => {
                         onBack={closeManageModal}
                         onDeleted={() => {
                           closeManageModal();
-                          navigate(backLink());
+                          navigate('/models');
                         }}
                       />
                     </div>

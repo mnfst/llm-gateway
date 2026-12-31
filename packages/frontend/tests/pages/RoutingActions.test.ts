@@ -24,7 +24,7 @@ vi.mock("../../src/services/toast-store.js", () => ({
   },
 }));
 
-import { createRoutingActions } from "../../src/pages/RoutingActions";
+import { createRoutingActions, withFallbackRoute } from "../../src/pages/RoutingActions";
 
 const baseTier: TierAssignment = {
   id: "t1",
@@ -183,6 +183,28 @@ describe("createRoutingActions", () => {
       const { actions } = setupActions();
       await actions.handleAddFallback("simple", "fb-1", "openai", "api_key");
       expect(mockSetFallbacks).not.toHaveBeenCalled();
+      expect(mockToastError).toHaveBeenCalledWith(
+        "This model already uses that connection in this route",
+      );
+    });
+
+    it("chains one model on two subscriptions and a paid key, in any order", () => {
+      const sub = (keyLabel: string) => ({
+        provider: "anthropic",
+        authType: "subscription" as const,
+        model: "claude-opus",
+        keyLabel,
+      });
+      const one = withFallbackRoute([], "claude-opus", "anthropic", "subscription", "Perso");
+      const two = withFallbackRoute(one!, "claude-opus", "anthropic", "subscription", "Pro");
+      const three = withFallbackRoute(two!, "claude-opus", "anthropic", "api_key");
+      expect(three).toEqual([
+        sub("Perso"),
+        sub("Pro"),
+        { provider: "anthropic", authType: "api_key", model: "claude-opus" },
+      ]);
+      // The same connection twice is refused.
+      expect(withFallbackRoute(three!, "claude-opus", "anthropic", "subscription", "Pro")).toBeNull();
     });
 
     it("appends the new model and persists via setFallbacks", async () => {

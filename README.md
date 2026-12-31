@@ -86,6 +86,8 @@ Full deployment guides: [Railway](https://manifest.build/docs/deploy/railway/), 
 
 Manifest connects to **700+ models through 34 built-in provider connections** plus any custom OpenAI/Anthropic-compatible endpoint. Bring your own API key, reuse one of **17 subscription flows**, or run models locally. Everything is routed through the same OpenAI-compatible endpoint — send `"model": "auto"` and Manifest picks the model.
 
+The **Models** page of the dashboard lists every model once, with the providers that serve it, their prices and your usage. Search it from the CLI with `mnfst store list`.
+
 Provider catalogs are discovered dynamically when credentials are connected. The examples below are representative, not exhaustive.
 
 | Provider                                                                                 | API key / local | Subscription                 | Model catalog                                                   |

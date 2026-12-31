@@ -143,6 +143,7 @@ export const ERROR_CLASSES = [
   'local_provider_unavailable',
   'limit_exceeded',
   'plan_request_limit_exceeded',
+  'model_not_allowed',
   'internal',
 ] as const;
 export type ErrorClass = (typeof ERROR_CLASSES)[number];
@@ -186,6 +187,8 @@ const MANIFEST_REASON_TO_CLASSIFICATION: Record<
   provider_cooldown: { origin: 'policy', errorClass: 'rate_limit' },
   manifest_invalid_request: { origin: 'request', errorClass: 'invalid_request' },
   model_not_available: { origin: 'request', errorClass: 'not_found' },
+  // The operator turned the model off, for the key or for the account.
+  model_not_allowed: { origin: 'policy', errorClass: 'model_not_allowed' },
   manifest_internal_error: { origin: 'internal', errorClass: 'internal' },
   // Legacy alias of `manifest_internal_error`, kept for rows already written.
   friendly_error: { origin: 'internal', errorClass: 'internal' },

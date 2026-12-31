@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TenantProvider } from '../entities/tenant-provider.entity';
+import { Agent } from '../entities/agent.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
 import { ModelPricesModule } from '../model-prices/model-prices.module';
@@ -12,7 +13,7 @@ import { ProviderParamSpecModule } from '../routing/routing-core/provider-param-
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([TenantProvider, AgentEnabledProvider, CustomProvider]),
+    TypeOrmModule.forFeature([TenantProvider, AgentEnabledProvider, CustomProvider, Agent]),
     ModelPricesModule,
     ProviderParamSpecModule,
   ],

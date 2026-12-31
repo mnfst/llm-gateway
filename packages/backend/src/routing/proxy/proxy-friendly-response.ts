@@ -8,6 +8,7 @@ import {
   chatCompletionsResponseToMessages,
   createMessagesStreamTransformer,
 } from './anthropic-messages-adapter';
+import type { ModelRefusal } from '../routing-core/model-access';
 import type { ProxyApiMode } from './proxy-types';
 import { createResponsesStreamTransformer, fromChatCompletionResponse } from './responses-adapter';
 
@@ -51,6 +52,18 @@ export function getDashboardUrl(
   if (!agentName) return baseUrl;
   const suffix = section ? `/${section}` : '';
   return `${baseUrl}/keys/${encodeURIComponent(agentName)}${suffix}`;
+}
+
+/** Where a model that is turned off is turned on again. */
+export function getModelAccessUrl(
+  config: ConfigService,
+  by: ModelRefusal,
+  agentName?: string,
+): string {
+  const baseUrl = getDashboardUrl(config);
+  return by === 'key' && agentName
+    ? `${baseUrl}/keys?panel=limit:${encodeURIComponent(agentName)}`
+    : `${baseUrl}/models`;
 }
 
 export function buildFriendlyResponse(

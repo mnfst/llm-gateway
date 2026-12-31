@@ -930,9 +930,7 @@ describe('createPlaygroundStore', () => {
       store.addColumn('openai/gpt-4o-mini', 'openai', 'api_key', 'A');
       store.setPrompt('hi');
       let resolveStream: ((v: unknown) => void) | null = null;
-      streamPlaygroundMock.mockImplementation(
-        () => new Promise((res) => (resolveStream = res)),
-      );
+      streamPlaygroundMock.mockImplementation(() => new Promise((res) => (resolveStream = res)));
       const p = store.runAll();
       await Promise.resolve();
       expect(store.isAnyRunning()).toBe(true);

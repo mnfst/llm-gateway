@@ -153,6 +153,7 @@ vi.mock('../../src/components/FallbackList.js', () => ({
 }));
 
 import RoutingTierCard from '../../src/pages/RoutingTierCard';
+import { startHighlight } from '../../src/services/route-highlight';
 import { resetModelDeprecationsStore } from '../../src/services/model-deprecations-store.js';
 import { deprecation } from '../services/model-deprecation-fixtures.js';
 import type { ProviderParamSpecCatalog } from 'manifest-shared';
@@ -279,6 +280,16 @@ describe('RoutingTierCard', () => {
     const { container } = render(() => <RoutingTierCard {...makeProps()} />);
     expect(container.querySelector('.routing-card__tier')?.textContent).toBe('Simple');
     expect(container.querySelector('.routing-card__main')?.textContent).toContain('GPT-4o');
+  });
+
+  it('is pointed at when the page of a model links to it', () => {
+    const props = makeProps();
+    const { container } = render(() => <RoutingTierCard {...props} />);
+    const card = container.querySelector('.routing-card')!;
+    expect(card.classList.contains('routing-card--highlight')).toBe(false);
+    startHighlight([props.stage.id]);
+    expect(card.classList.contains('routing-card--highlight')).toBe(true);
+    startHighlight([]);
   });
 
   it('marks a non-stream primary as skipped and passes stream mode to fallbacks', () => {
@@ -1158,8 +1169,9 @@ describe('RoutingTierCard', () => {
       ));
       const chip = container.querySelector('.routing-card__key-chip') as HTMLButtonElement | null;
       expect(chip).not.toBeNull();
-      // displayLabel falls back to the first key's label when keyLabel is null
-      expect(chip?.textContent).toContain('Work');
+      // An unpinned route says so.
+      expect(chip?.textContent).toContain('via first available');
+      expect(chip?.getAttribute('title')).toContain('in their order');
     });
 
     it('shows the explicit keyLabel pin from the override route over the first connected key', () => {

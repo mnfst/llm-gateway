@@ -47,6 +47,10 @@ interface PendingMinimaxOAuth {
   tenantId: string;
   /** Acting user, audit only (tenant_providers.created_by_user_id). */
   createdByUserId: string | null;
+  /** The connection being signed in to again, by its label. */
+  label?: string;
+  /** The models to use on the new connection, and no other. */
+  models?: string[];
   baseUrl: string;
   resourceUrl: string;
   expiresAt: number;
@@ -106,6 +110,8 @@ export class MinimaxOauthService {
     tenantId: string,
     region: MinimaxRegion = DEFAULT_REGION,
     createdByUserId?: string | null,
+    label?: string,
+    models?: string[],
   ): Promise<MinimaxOAuthStartResult> {
     this.cleanupExpired();
     const verifier = randomBytes(32).toString('base64url');
@@ -150,6 +156,8 @@ export class MinimaxOauthService {
       agentId,
       tenantId,
       createdByUserId: createdByUserId ?? null,
+      label,
+      models,
       baseUrl,
       resourceUrl,
       expiresAt,
@@ -227,7 +235,11 @@ export class MinimaxOauthService {
       e: toAbsoluteExpiryTimestamp(payload.expired_in),
       u: resourceUrl,
     };
-    const label = await this.providerService.nextOAuthLabel(pending.tenantId, 'minimax');
+    const label = await this.providerService.nextOAuthLabel(
+      pending.tenantId,
+      'minimax',
+      pending.label,
+    );
     const { provider: savedProvider } = await this.providerService.upsertProvider(
       pending.agentId,
       pending.tenantId,
@@ -237,6 +249,8 @@ export class MinimaxOauthService {
       undefined,
       label,
       pending.createdByUserId,
+      undefined,
+      { models: pending.models },
     );
     try {
       await this.discoveryService.discoverModels(savedProvider);

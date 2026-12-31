@@ -53,6 +53,8 @@ export interface ProviderKeyFormProps {
   provDef: ProviderDef;
   provId: string;
   agentName: string;
+  /** The only models to use on the new connection. Every model when left out. */
+  models?: string[];
   isSubMode: Accessor<boolean>;
   connected: Accessor<boolean>;
   selectedAuthType: Accessor<AuthType>;
@@ -266,6 +268,7 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
         authType: props.selectedAuthType(),
         ...(endpointRegionPayload() && { region: endpointRegionPayload() }),
         ...(label && { label }),
+        ...(props.models && { models: props.models }),
       });
       toast.success(`${props.provDef.name} connected`);
       props.onBack();
@@ -504,6 +507,7 @@ const ProviderKeyForm: Component<ProviderKeyFormProps> = (props) => {
           provDef={props.provDef}
           provId={props.provId}
           agentName={props.agentName}
+          models={props.models}
           authType={props.selectedAuthType}
           activeKeys={activeKeys}
           busy={props.busy}
@@ -549,6 +553,7 @@ async function handleAddKey(
       authType: props.selectedAuthType(),
       label,
       ...(region && { region }),
+      ...(props.models && { models: props.models }),
     });
     toast.success(`${props.provDef.name} key "${label}" added`);
     props.onUpdate();
@@ -734,6 +739,7 @@ interface KeyChainViewProps {
   provDef: ProviderDef;
   provId: string;
   agentName: string;
+  models?: string[];
   authType: Accessor<AuthType>;
   activeKeys: Accessor<RoutingProvider[]>;
   busy: Accessor<boolean>;
@@ -879,6 +885,7 @@ const KeyChainView: Component<KeyChainViewProps> = (props) => {
                 authType: props.authType(),
                 label,
                 ...(region && { region }),
+                ...(props.models && { models: props.models }),
               });
               toast.success(`${props.provDef.name} key "${label}" added`);
               props.onUpdate();

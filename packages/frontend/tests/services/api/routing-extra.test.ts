@@ -82,6 +82,7 @@ describe('routing API client (additional coverage)', () => {
       provider: 'openai',
       apiKey: 'sk-1',
       authType: 'api_key',
+      verify: true,
     });
   });
 
@@ -123,6 +124,11 @@ describe('routing API client (additional coverage)', () => {
     expect(url).toContain('/routing/demo/copilot/poll-token');
     expect((init as RequestInit).method).toBe('POST');
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({ deviceCode: 'dc-1' });
+    await routing.copilotPollToken('demo', 'dc-1', 'Work');
+    expect(JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string)).toEqual({
+      deviceCode: 'dc-1',
+      label: 'Work',
+    });
   });
 
   it('copilotPollToken throws on non-2xx', async () => {

@@ -21,6 +21,7 @@ import {
   copyEnabledProviders,
   copyHeaderTiers,
   copyModelParams,
+  copyModelRedirects,
   copySpecificity,
   copyTierAssignments,
   findCopyableModelParams,
@@ -158,6 +159,7 @@ export class AgentDuplicationService {
       const specificityAssignments = await copySpecificity(manager, source.id, newAgentId, now);
       const headerTierIds = await copyHeaderTiers(manager, source.id, newAgentId, now);
       const modelParams = await copyModelParams(manager, source.id, newAgentId, now, headerTierIds);
+      await copyModelRedirects(manager, source.id, newAgentId);
       return {
         providers,
         tierAssignments,
@@ -197,6 +199,7 @@ export class AgentDuplicationService {
       complexity_routing_enabled: source.complexity_routing_enabled,
       autofix_enabled: source.autofix_enabled,
       record_messages: source.record_messages,
+      allowed_models: source.allowed_models,
       tags,
       is_active: true,
       tenant_id: source.tenant_id,

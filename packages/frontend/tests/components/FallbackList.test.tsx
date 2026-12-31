@@ -980,18 +980,23 @@ describe('FallbackList', () => {
       ] as any[],
     };
 
-    it('hides the chip when only one key is connected', () => {
-      const { queryByLabelText } = render(() => (
-        <FallbackList {...defaultProps} fallbacks={['model-a']} />
+    it('names the only connection without a menu', () => {
+      const { container, queryByLabelText } = render(() => (
+        <FallbackList
+          {...multiKeyProps}
+          connectedProviders={[multiKeyProps.connectedProviders[0]]}
+          fallbacks={['model-a']}
+        />
       ));
-      expect(queryByLabelText(/API key for/i)).toBeNull();
+      expect(queryByLabelText(/Connection for/i)).toBeNull();
+      expect(container.querySelector('.route-via')?.textContent).toBe('via Personal');
     });
 
     it('renders the chip on the row when 2+ keys exist for the resolved provider', () => {
       const { getByLabelText } = render(() => (
         <FallbackList {...multiKeyProps} fallbacks={['model-a']} />
       ));
-      expect(getByLabelText(/API key for/i)).toBeDefined();
+      expect(getByLabelText(/Connection for/i)).toBeDefined();
     });
 
     it('shows the pinned label from the structured fallbackRoutes entry', () => {
@@ -1011,24 +1016,26 @@ describe('FallbackList', () => {
       expect(chip.textContent).toContain('Work');
     });
 
-    it("falls back to the first key's label when nothing is pinned", () => {
+    it('says "via first available" when nothing is pinned', () => {
       const { container } = render(() => (
         <FallbackList {...multiKeyProps} fallbacks={['model-a']} />
       ));
       const chip = container.querySelector('.fallback-list__key-chip') as HTMLElement;
-      expect(chip.textContent).toContain('Personal');
+      expect(chip.textContent).toContain('via first available');
+      expect(chip.getAttribute('title')).toContain('in their order');
     });
 
-    it('does not render Clear pin when no label is currently set', () => {
+    it('marks First available as chosen when no label is set', () => {
       const { container, queryByText } = render(() => (
         <FallbackList {...multiKeyProps} fallbacks={['model-a']} />
       ));
       const chip = container.querySelector('.fallback-list__key-chip') as HTMLButtonElement;
       fireEvent.click(chip);
       expect(queryByText('Clear pin')).toBeNull();
+      expect(queryByText('First available')?.getAttribute('aria-selected')).toBe('true');
     });
 
-    it('Clear pin nulls the keyLabel on the structured route and persists', async () => {
+    it('First available nulls the keyLabel on the structured route and persists', async () => {
       // After the merge, "Clear pin" no longer rewrites the model string —
       // it sets `route.keyLabel` to null on the matching `fallbackRoutes`
       // entry and forwards that structure to setFallbacks.
@@ -1046,7 +1053,7 @@ describe('FallbackList', () => {
       ));
       const chip = container.querySelector('.fallback-list__key-chip') as HTMLButtonElement;
       fireEvent.click(chip);
-      fireEvent.click(getByText('Clear pin'));
+      fireEvent.click(getByText('First available'));
       await Promise.resolve();
       await Promise.resolve();
       expect(onUpdate).toHaveBeenCalledWith(

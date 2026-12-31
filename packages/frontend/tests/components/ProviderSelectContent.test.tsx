@@ -55,7 +55,7 @@ import ProviderSelectContent from "../../src/components/ProviderSelectContent";
 // NOTE: The provider list/tile view (header, footer, Subscription/API Keys/Local
 // tabs, and clickable provider tiles) was removed from ProviderSelectContent on
 // this branch — connection now happens via deep links from the dedicated
-// Subscriptions / Usage-based / Local provider pages. The component renders
+// Models page. The component renders
 // ONLY a detail view, driven by `providerDeepLink` or `customProviderPrefill`.
 // These tests therefore enter every flow through a deep link / prefill rather
 // than by clicking a tile that no longer exists.
@@ -350,6 +350,26 @@ describe("ProviderSelectContent", () => {
         expect(form!.getAttribute('data-has-initial')).toBe('yes');
         expect(form!.getAttribute('data-has-prefill')).toBe('no');
       });
+    });
+
+    it("closes instead of leaving an empty view when the form goes back", async () => {
+      vi.resetModules();
+      const { render, cleanup } = await import("@solidjs/testing-library");
+      freshCleanup = cleanup;
+      const { default: Fresh } = await import("../../src/components/ProviderSelectContent");
+      const onClose = vi.fn();
+      const { container } = render(() => (
+        <Fresh
+          agentName="test-agent"
+          providers={[]}
+          customProviderPrefill={{ name: '', baseUrl: '' }}
+          onUpdate={vi.fn()}
+          onClose={onClose}
+        />
+      ));
+      fireEvent.click(await screen.findByTestId("form-back"));
+      expect(onClose).toHaveBeenCalled();
+      expect(container.querySelector('[data-testid="custom-provider-form"]')).not.toBeNull();
     });
 
     it("dismisses the form and calls onUpdate when the form fires onDeleted", async () => {

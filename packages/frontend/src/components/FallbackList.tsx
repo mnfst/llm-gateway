@@ -527,25 +527,25 @@ const FallbackList: Component<FallbackListProps> = (props) => {
                       <Show when={skippedInStream(model(), i())}>
                         <span class="routing-card__skipped-badge">Skipped in Stream</span>
                       </Show>
-                      <Show when={keys().length > 1}>
-                        <RouteKeyChip
-                          keys={keys()}
-                          currentLabel={pinnedLabel() ?? undefined}
-                          modelLabel={modelLabel(model())}
-                          usedLabels={() =>
-                            usedKeyLabelsForModelInTier(
-                              (props.tierData ?? (() => undefined))(),
-                              model(),
-                              i(),
-                              keys()[0]?.label,
-                            )
-                          }
-                          buttonClass="fallback-list__key-chip"
-                          allowClear
-                          disabled={dragLocked()}
-                          onPick={(label) => setLabelAt(i(), label)}
-                        />
-                      </Show>
+                      <RouteKeyChip
+                        keys={keys()}
+                        currentLabel={pinnedLabel() ?? undefined}
+                        modelLabel={modelLabel(model())}
+                        usedLabels={() =>
+                          usedKeyLabelsForModelInTier(
+                            (props.tierData ?? (() => undefined))(),
+                            model(),
+                            i(),
+                            keys()[0]?.label,
+                            { provider: provId(), authType: auth() as AuthType | null },
+                          )
+                        }
+                        buttonClass="fallback-list__key-chip"
+                        allowClear
+                        disabled={dragLocked()}
+                        staticLabel={auth() === 'local' ? 'Local' : undefined}
+                        onPick={(label) => setLabelAt(i(), label)}
+                      />
                       <Show
                         when={
                           props.getModelParams &&

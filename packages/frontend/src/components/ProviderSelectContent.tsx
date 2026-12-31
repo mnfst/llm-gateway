@@ -16,6 +16,8 @@ export interface ProviderSelectContentProps {
   customProviders?: CustomProviderData[];
   customProviderPrefill?: CustomProviderPrefill | null;
   providerDeepLink?: ProviderDeepLink | null;
+  /** The only models to use on the new connection. Every model when left out. */
+  models?: string[];
   onUpdate: () => void | Promise<void>;
   onPollProviders?: () => void | Promise<void>;
   onClose: () => void;
@@ -105,9 +107,8 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
   };
 
   const goBack = () => {
-    // When opened via deep-link (from a provider list page), there is no
-    // "list view" to go back to. Close the modal instead.
-    if (deepLink) {
+    // Opened on one form, there is no "list view" to go back to: close instead.
+    if (deepLink || props.customProviderPrefill) {
       props.onClose();
       return;
     }
@@ -204,7 +205,7 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
       </Show>
 
       {/* List view with tabs removed. Connection now happens via deep-link
-           from the Subscriptions / Usage-based / Local pages directly. */}
+           from the Models page. */}
 
       {/* -- Device Login Detail View (Copilot) -- */}
       <Show
@@ -218,6 +219,7 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
         <div class="provider-modal__view provider-modal__view--from-right">
           <CopilotDeviceLogin
             agentName={props.agentName}
+            models={props.models}
             connected={isSubscriptionWithToken(selectedProvider()!)}
             activeKeys={getActiveProviderKeys(selectedProvider()!, 'subscription')}
             onBack={goBack}
@@ -247,6 +249,7 @@ const ProviderSelectContent: Component<ProviderSelectContentProps> = (props) => 
           <ProviderDetailView
             provId={selectedProvider()!}
             agentName={props.agentName}
+            models={props.models}
             providers={props.providers}
             selectedAuthType={selectedAuthType}
             busy={busy}

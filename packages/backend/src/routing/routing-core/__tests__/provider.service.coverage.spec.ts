@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import type { ModelRoute } from 'manifest-shared';
 import { ProviderService } from '../provider.service';
 import { TenantProvider } from '../../../entities/tenant-provider.entity';
@@ -175,6 +176,18 @@ describe('ProviderService — coverage completion', () => {
       await svc.retagAuthType(null, 'tenant-1', 'custom:cp1', 'local');
       expect(txRepo.save).toHaveBeenCalledTimes(2);
       expect(rows.map((r) => r.auth_type)).toEqual(['local', 'local', 'api_key']);
+      expect(txRepo.remove).not.toHaveBeenCalled();
+    });
+    it('leaves removed connections and their history out of the move', async () => {
+      const txRepo = makeRepo();
+      providerRepo.manager.transaction.mockImplementation(
+        async (cb: (m: { getRepository: () => unknown }) => unknown) =>
+          cb({ getRepository: () => txRepo }),
+      );
+      await svc.retagAuthType(null, 'tenant-1', 'custom:cp1', 'local');
+      expect(txRepo.find).toHaveBeenCalledWith({
+        where: { tenant_id: 'tenant-1', provider: 'custom:cp1', removed_at: IsNull() },
+      });
       expect(txRepo.remove).not.toHaveBeenCalled();
     });
     it('is a no-op when there is no row to retag', async () => {

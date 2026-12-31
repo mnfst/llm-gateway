@@ -118,6 +118,7 @@ describe('MessageDetailsService', () => {
       agent_name: 'my-agent',
       tags: {},
       model: 'gpt-4o',
+      requested_model: null,
       status: 'ok',
       autofix_status: null,
       error_message: null,

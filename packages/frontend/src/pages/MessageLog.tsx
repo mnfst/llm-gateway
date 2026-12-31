@@ -253,7 +253,8 @@ const MessageLog: Component = () => {
   };
   const [connectionConfig] = createResource(async () => {
     try {
-      return await getProviderConnections();
+      // Removed connections that served requests stay in the filter: the log keeps their history.
+      return await getProviderConnections({ includeRemoved: true });
     } catch {
       return null;
     }
@@ -671,7 +672,7 @@ const MessageLog: Component = () => {
 
   const AUTH_TYPE_LABELS: Record<string, string> = {
     subscription: 'Subscription',
-    api_key: 'Usage-based',
+    api_key: 'Pay per use',
     local: 'Local',
   };
   // Every connection the tenant has, active or not: the log keeps history for
@@ -685,7 +686,7 @@ const MessageLog: Component = () => {
         icon: providerIcon(group.provider, 14) ?? undefined,
         description:
           (AUTH_TYPE_LABELS[group.auth_type] ?? group.auth_type) +
-          (conn.is_active ? '' : ' · inactive'),
+          (conn.removed_at ? ' · removed' : conn.is_active ? '' : ' · inactive'),
       })),
     );
   });
@@ -784,15 +785,13 @@ const MessageLog: Component = () => {
     { label: 'Transport', value: 'transport' },
   ];
 
-  // Drawer state. `?request=<id>` deep-links a request into the side panel
-  // (the Recent Requests lists navigate here instead of expanding inline).
-  const [selectedMessageId, setSelectedMessageId] = createSignal<string | null>(
-    typeof searchParams.request === 'string' && searchParams.request ? searchParams.request : null,
-  );
-  const openDrawer = (id: string) => setSelectedMessageId(id);
+  // The request in the side panel lives in the address (`?request=<id>`): it can
+  // be shared, and the browser's back button closes the panel.
+  const selectedMessageId = () =>
+    typeof searchParams.request === 'string' && searchParams.request ? searchParams.request : null;
+  const openDrawer = (id: string) => setSearchParams({ request: id }, { scroll: false });
   const closeDrawer = () => {
-    setSelectedMessageId(null);
-    if (searchParams.request) setSearchParams({ request: undefined });
+    if (searchParams.request) setSearchParams({ request: undefined }, { scroll: false });
   };
 
   // Close drawer when clicking outside the table (not on a message row)

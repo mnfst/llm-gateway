@@ -1,3 +1,4 @@
+import { ConnectionRemovalService } from '../store/connection-removal.service';
 import { Controller, Delete, Get, Post, Req, Res, Inject, Logger } from '@nestjs/common';
 import { createMcpProtectedRequestHandler } from '@better-auth/mcp';
 import { createDpopReplayStore } from 'better-auth/oauth2';
@@ -36,6 +37,12 @@ import { ModelPricesService } from '../model-prices/model-prices.service';
 import { TenantTagsService } from '../tags/tenant-tags.service';
 import { ListViewsService } from '../list-views/list-views.service';
 import { PageLayoutsService } from '../page-layouts/page-layouts.service';
+import { StoreCatalogService } from '../store/store-catalog.service';
+import { StoreKeysService } from '../store/store-keys.service';
+import { ModelReplaceService } from '../store/model-replace.service';
+import { ModelUsesService } from '../store/model-uses.service';
+import { KeyLimitsService } from '../store/key-limits.service';
+import { ModelSelectionService } from '../store/model-selection.service';
 import { ProviderCatalogService } from '../model-catalog/provider-catalog.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 import { TenantProvider } from '../entities/tenant-provider.entity';
@@ -98,6 +105,13 @@ export class McpController {
     private readonly routeTest: RouteTestService,
     private readonly listViews: ListViewsService,
     private readonly pageLayouts: PageLayoutsService,
+    private readonly store: StoreCatalogService,
+    private readonly storeKeys: StoreKeysService,
+    private readonly modelSelection: ModelSelectionService,
+    private readonly connectionRemoval: ConnectionRemovalService,
+    private readonly keyLimits: KeyLimitsService,
+    private readonly modelUses: ModelUsesService,
+    private readonly modelReplace: ModelReplaceService,
     private readonly providerCatalog: ProviderCatalogService,
   ) {}
 
@@ -130,6 +144,13 @@ export class McpController {
       listViews: this.listViews,
       pageLayouts: this.pageLayouts,
       routeTest: this.routeTest,
+      store: this.store,
+      storeKeys: this.storeKeys,
+      modelSelection: this.modelSelection,
+      connectionRemoval: this.connectionRemoval,
+      keyLimits: this.keyLimits,
+      modelUses: this.modelUses,
+      modelReplace: this.modelReplace,
       tenantProviderRepo: this.tenantProviderRepo,
       agentEnabledProviderRepo: this.agentEnabledProviderRepo,
       agentRepo: this.agentRepo,

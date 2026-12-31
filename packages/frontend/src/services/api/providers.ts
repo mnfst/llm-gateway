@@ -8,9 +8,17 @@ export interface TenantProviderConnection {
   key_prefix: string | null;
   priority: number;
   connected_at: string;
+  /** Moves when the key is replaced. */
+  updated_at?: string;
   models_fetched_at: string | null;
   cached_model_count: number;
+  /** How many of them the account uses. */
+  active_model_count?: number;
+  /** How many the provider added since the account chose. */
+  new_model_count?: number;
   is_active: boolean;
+  /** Set only on a removed connection, listed when asked for its history. */
+  removed_at?: string;
 }
 
 /**
@@ -112,8 +120,11 @@ export async function ensureManagedFreeProvider(
  * Managed free-provider provisioning stays in the background so an unavailable
  * LiteLLM gateway never blocks provider configuration or routing screens.
  */
-export function getProviders() {
-  const providers = fetchJson<ProvidersResponse>('/providers');
+export function getProviders(options: { includeRemoved?: boolean } = {}) {
+  const providers = fetchJson<ProvidersResponse>(
+    '/providers',
+    options.includeRemoved ? { include_removed: 'true' } : undefined,
+  );
   for (const provider of SHARED_PROVIDERS) {
     if (provider.managedFree) {
       void ensureManagedFreeProvider(provider.id).catch(() => undefined);

@@ -281,6 +281,8 @@ describe('MinimaxOauthService', () => {
         undefined,
         undefined,
         null,
+        undefined,
+        { models: undefined },
       );
       expect(discovery.discoverModels).toHaveBeenCalledWith({ id: 'p1' });
       expect(provider.recalculateTiers).not.toHaveBeenCalled();

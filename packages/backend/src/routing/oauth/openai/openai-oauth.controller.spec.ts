@@ -60,14 +60,19 @@ describe('OpenaiOauthController', () => {
         'my-agent',
         { tenantId: 'tenant-1', userId: 'user-1' } as never,
         req,
+        ' Work ',
       );
 
-      expect(resolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent');
+      expect(resolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent', {
+        allowPlayground: true,
+      });
       expect(oauthService.generateAuthorizationUrl).toHaveBeenCalledWith(
         'agent-id-1',
         'tenant-1',
         'http://localhost:3001',
         'user-1',
+        'Work',
+        undefined,
       );
       expect(result).toEqual({ url: 'https://auth.openai.com/oauth/...' });
     });

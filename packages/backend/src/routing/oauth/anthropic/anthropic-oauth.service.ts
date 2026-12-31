@@ -106,6 +106,8 @@ export class AnthropicOauthService {
     agentId: string,
     tenantId: string,
     createdByUserId?: string | null,
+    again?: string,
+    models?: string[],
   ): Promise<void> {
     const { code, state: extractedState } = splitAnthropicAuthPayload(payload);
     let state = extractedState ?? fallbackState?.trim();
@@ -148,7 +150,7 @@ export class AnthropicOauthService {
       e: Date.now() + data.expires_in * 1000,
     };
 
-    const label = await this.providerService.nextOAuthLabel(pending.tenantId, PROVIDER);
+    const label = await this.providerService.nextOAuthLabel(pending.tenantId, PROVIDER, again);
     const { provider: savedProvider } = await this.providerService.upsertProvider(
       pending.agentId,
       pending.tenantId,
@@ -158,6 +160,8 @@ export class AnthropicOauthService {
       undefined,
       label,
       createdByUserId,
+      undefined,
+      { models },
     );
     try {
       await this.discoveryService.discoverModels(savedProvider);

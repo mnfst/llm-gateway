@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import {
   CANONICAL_LOCAL_IDS,
@@ -293,7 +293,7 @@ export class CustomProviderService {
     const cached = this.routingCache.getCustomProviders(tenantId);
     if (cached) return cached;
 
-    const result = await this.repo.find({ where: { tenant_id: tenantId } });
+    const result = await this.repo.find({ where: { tenant_id: tenantId, removed_at: IsNull() } });
     this.routingCache.setCustomProviders(tenantId, result);
     return result;
   }
@@ -306,7 +306,9 @@ export class CustomProviderService {
     // Use case-insensitive comparison to match the DB unique index on
     // (tenant_id, LOWER(name)) — an exact findOne would miss "My Provider"
     // vs "my provider" and fall through to a raw constraint 500.
-    const allForTenant = await this.repo.find({ where: { tenant_id: tenantId } });
+    const allForTenant = await this.repo.find({
+      where: { tenant_id: tenantId, removed_at: IsNull() },
+    });
     const existing = allForTenant.find((r) => r.name.toLowerCase() === dto.name.toLowerCase());
     if (existing) {
       throw new ConflictException(`Custom provider "${dto.name}" already exists`);
@@ -397,7 +399,9 @@ export class CustomProviderService {
     dto: UpdateCustomProviderDto,
     actorUserId?: string | null,
   ): Promise<CustomProvider> {
-    const cp = await this.repo.findOne({ where: { id, tenant_id: tenantId } });
+    const cp = await this.repo.findOne({
+      where: { id, tenant_id: tenantId, removed_at: IsNull() },
+    });
     if (!cp) {
       throw new NotFoundException('Custom provider not found');
     }
@@ -407,7 +411,9 @@ export class CustomProviderService {
       // Use case-insensitive comparison to match the DB unique index on
       // (tenant_id, LOWER(name)) so "My Provider" → "my provider" returns
       // a ConflictException instead of hitting a raw DB constraint 500.
-      const allForTenant = await this.repo.find({ where: { tenant_id: tenantId } });
+      const allForTenant = await this.repo.find({
+        where: { tenant_id: tenantId, removed_at: IsNull() },
+      });
       const dup = allForTenant.find(
         (r) => r.id !== id && r.name.toLowerCase() === dto.name!.toLowerCase(),
       );
@@ -423,7 +429,9 @@ export class CustomProviderService {
     if (dto.alias !== undefined) {
       const alias = normalizeCustomProviderAlias(dto.alias);
       if (alias && alias !== cp.alias) {
-        const allForTenant = await this.repo.find({ where: { tenant_id: tenantId } });
+        const allForTenant = await this.repo.find({
+          where: { tenant_id: tenantId, removed_at: IsNull() },
+        });
         this.assertAliasAvailable(alias, allForTenant, id);
       }
       cp.alias = alias;
@@ -511,18 +519,19 @@ export class CustomProviderService {
   }
 
   async remove(tenantId: string, id: string, actorUserId?: string | null): Promise<void> {
-    const cp = await this.repo.findOne({ where: { id, tenant_id: tenantId } });
+    const cp = await this.repo.findOne({
+      where: { id, tenant_id: tenantId, removed_at: IsNull() },
+    });
     if (!cp) {
       throw new NotFoundException('Custom provider not found');
     }
 
     const provKey = CustomProviderService.providerKey(id);
 
-    // Tear down both rows in ONE transaction so a failure between them can't
+    // Remove both rows in ONE transaction so a failure between them can't
     // leave a custom provider listed without its companion tenant_providers row
-    // (or vice versa). The DB-level FK on tenant_providers.custom_provider_id
-    // additionally cascade-deletes any companion row the application pass
-    // missed once the custom_providers row goes.
+    // (or vice versa). Both rows stay, marked removed: the requests they served
+    // keep their name, and the name is free again.
     await this.repo.manager.transaction(async (manager) => {
       // Remove the tenant-global TenantProvider. ProviderService blocks removal
       // while any explicit routes still point at this custom provider.
@@ -542,8 +551,9 @@ export class CustomProviderService {
         if (!(err instanceof NotFoundException)) throw err;
       }
 
-      // Delete CustomProvider row
-      await manager.getRepository(CustomProvider).remove(cp);
+      await manager
+        .getRepository(CustomProvider)
+        .update({ id: cp.id, tenant_id: tenantId }, { removed_at: new Date().toISOString() });
     });
 
     // Drop the now-deleted provider from the tenant-scoped custom-provider cache
@@ -559,8 +569,8 @@ export class CustomProviderService {
   async getById(id: string, tenantId: string): Promise<CustomProvider | null> {
     // Tenant-scoped to match list/update/remove — a bare `{ id }` lookup would
     // let one tenant read another's custom provider row if a caller ever passed
-    // an attacker-controlled id. No in-repo callers today; scoped defensively.
-    return this.repo.findOne({ where: { id, tenant_id: tenantId } });
+    // an attacker-controlled id. A removed one cannot be connected again.
+    return this.repo.findOne({ where: { id, tenant_id: tenantId, removed_at: IsNull() } });
   }
 
   /**

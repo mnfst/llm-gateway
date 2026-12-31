@@ -25,11 +25,13 @@ describe('ListViewsController', () => {
   it('answers 404 for a list that does not exist', () => {
     const { controller } = setup();
     const body = { action: 'hide' as const, column: 'team' };
-    expect(() => controller.getView(ctx, 'models')).toThrow('There is no list named "models".');
-    expect(() => controller.changeView(ctx, 'models', body)).toThrow(
+    expect(() => controller.getView(ctx, 'providers')).toThrow(
+      'There is no list named "providers".',
+    );
+    expect(() => controller.changeView(ctx, 'providers', body)).toThrow(
       expect.objectContaining({ status: 404 }),
     );
-    expect(() => controller.resetView(ctx, 'models')).toThrow(
+    expect(() => controller.resetView(ctx, 'providers')).toThrow(
       expect.objectContaining({ status: 404 }),
     );
   });

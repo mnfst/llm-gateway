@@ -63,7 +63,9 @@ describe('CopilotController', () => {
 
       const result = await controller.copilotDeviceCode(mockCtx, mockAgentName);
 
-      expect(mockResolveAgent.resolve).toHaveBeenCalledWith(TEST_TENANT_ID, 'test-agent');
+      expect(mockResolveAgent.resolve).toHaveBeenCalledWith(TEST_TENANT_ID, 'test-agent', {
+        allowPlayground: true,
+      });
       expect(result).toEqual(deviceCodeResponse);
     });
   });
@@ -89,6 +91,8 @@ describe('CopilotController', () => {
         undefined,
         undefined,
         'user-1',
+        undefined,
+        { models: undefined },
       );
     });
 
@@ -101,9 +105,14 @@ describe('CopilotController', () => {
 
       await controller.copilotPollToken(mockCtx, mockAgentName, {
         deviceCode: 'dc_abc',
+        label: 'Work',
       } as never);
 
-      expect(mockProviderService.nextOAuthLabel).toHaveBeenCalledWith(TEST_TENANT_ID, 'copilot');
+      expect(mockProviderService.nextOAuthLabel).toHaveBeenCalledWith(
+        TEST_TENANT_ID,
+        'copilot',
+        'Work',
+      );
       expect(mockProviderService.upsertProvider).toHaveBeenCalledWith(
         TEST_AGENT_ID,
         TEST_TENANT_ID,
@@ -113,6 +122,8 @@ describe('CopilotController', () => {
         undefined,
         'Key 2',
         'user-1',
+        undefined,
+        { models: undefined },
       );
     });
 

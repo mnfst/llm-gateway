@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
@@ -154,6 +155,27 @@ export function registerProviderTools(
       ),
   );
 
+  server.registerTool(
+    'manifest_provider_models_get',
+    {
+      title: 'See the models of a connection',
+      description:
+        'The models of one connection: `active` ones the account uses, `is_new` ones the provider added since the choice was made, and `all` when every model is used.',
+      inputSchema: z.strictObject({
+        connection_id: z.string().min(1).describe('From manifest_provider_list'),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ connection_id }) =>
+      result(
+        (async () => {
+          const read = await deps.modelSelection.read(operator.tenantId, connection_id);
+          if (!read) throw new Error(`Connection not found: ${connection_id}`);
+          return read;
+        })(),
+      ),
+  );
+
   // Everything below connects, disconnects, or mutates provider access — a
   // read-only token must not see these tools.
   if (!operator.scopes.has(MCP_WRITE_SCOPE)) return;
@@ -171,6 +193,11 @@ export function registerProviderTools(
         region: z.string().min(1).optional(),
         connection: z.string().max(50).optional().describe(CONNECTION_DESCRIPTION),
         label: z.string().max(50).optional(),
+        models: z
+          .array(z.string().min(1))
+          .min(1)
+          .optional()
+          .describe('The models to use on a new connection, and no other. Every model by default.'),
         agent: z
           .string()
           .min(1)
@@ -181,7 +208,17 @@ export function registerProviderTools(
           .describe('Enable a new connection on every agent instead of the given one only.'),
       }),
     },
-    async ({ provider, api_key, auth_type, region, connection, label, agent, all_agents }) =>
+    async ({
+      provider,
+      api_key,
+      auth_type,
+      region,
+      connection,
+      label,
+      models,
+      agent,
+      all_agents,
+    }) =>
       result(
         (async () => {
           const connectionName = connectionNameOf(connection, label);
@@ -210,7 +247,10 @@ export function registerProviderTools(
             operator.userId,
             undefined,
             // The Playground is not an app: a connection made from it is tenant-level.
-            { enableForAllAgents: all_agents === true || resolved.is_playground === true },
+            {
+              enableForAllAgents: all_agents === true || resolved.is_playground === true,
+              models,
+            },
           );
           let modelsDiscovered = true;
           let discoveryError: string | undefined;
@@ -235,30 +275,92 @@ export function registerProviderTools(
   );
 
   server.registerTool(
+    'manifest_provider_models_update',
+    {
+      title: 'Choose the models of a connection',
+      description:
+        'Turn models of one connection on or off for the whole account. Pass `models` for these and no other, `all: true` for every model with the ones the provider adds later, or `activate` / `deactivate` to change some. A change that leaves a key without a model its routing uses is refused with those uses: pass `replace_with` (a store id such as `openai/gpt-4o-mini`, or null for none) to replace them in the same change, or `without_replacement: true` to leave them. The `undo` of the answer goes to manifest_model_replace_undo.',
+      inputSchema: z.strictObject({
+        connection_id: z.string().min(1).describe('From manifest_provider_list'),
+        models: z.array(z.string().min(1)).optional(),
+        all: z.literal(true).optional(),
+        activate: z.array(z.string().min(1)).optional(),
+        deactivate: z.array(z.string().min(1)).optional(),
+        replace_with: z.string().min(1).nullable().optional(),
+        without_replacement: z.boolean().optional(),
+      }),
+    },
+    async ({
+      connection_id,
+      models,
+      all,
+      activate,
+      deactivate,
+      replace_with,
+      without_replacement,
+    }) =>
+      result(
+        (async () => {
+          const ways = [models, all, activate ?? deactivate].filter((way) => way !== undefined);
+          if (ways.length !== 1) {
+            throw new Error('Pass models, or all, or activate and deactivate.');
+          }
+          const replaced = await deps.modelSelection.apply(
+            operator.tenantId,
+            [{ connection_id, models: all ? null : models, activate, deactivate }],
+            { replace_with, without_replacement },
+            operator.userId,
+          );
+          return {
+            ...(await deps.modelSelection.read(operator.tenantId, connection_id)),
+            ...replaced,
+          };
+        })(),
+      ),
+  );
+
+  server.registerTool(
     'manifest_provider_disconnect',
     {
       title: 'Disconnect a provider',
-      description: 'Remove a provider connection from the workspace.',
+      description:
+        'Remove a provider connection from the workspace. Its key is erased and its history stays, whatever the connection is. Name it with `connection` when the provider has several. A removal that leaves a key without a model its routing uses is refused with those uses: pass `replace_with` (a store id, or null for none) or `without_replacement: true`.',
       inputSchema: z.object({
         provider: z.string().min(1),
         auth_type: z.enum(AUTH_TYPES).optional(),
         connection: connectionParam(),
         label: z.string().min(1).optional(),
-        agent: z.string().min(1),
+        agent: z.string().min(1).optional().describe('No longer needed: a removal is account-wide'),
+        replace_with: z.string().min(1).nullable().optional(),
+        without_replacement: z.boolean().optional(),
       }),
     },
-    async ({ provider, auth_type, connection, label, agent }) =>
+    async ({ provider, auth_type, connection, label, replace_with, without_replacement }) =>
       result(
         (async () => {
-          const resolved = await deps.resolveAgent.resolve(operator.tenantId, agent, {});
-          const { notifications } = await deps.providers.removeProvider(
-            resolved.id,
-            resolved.tenant_id,
-            provider,
-            auth_type,
-            connectionNameOf(connection, label),
+          const name = connectionNameOf(connection, label);
+          const rows = (
+            await deps.tenantProviderRepo.find({
+              where: { tenant_id: operator.tenantId, provider, removed_at: IsNull() },
+            })
+          ).filter((row) => !auth_type || row.auth_type === auth_type);
+          if (rows.length === 0) throw new Error('Provider not found');
+          const named = name
+            ? rows.filter((row) => row.label.toLowerCase() === name.toLowerCase())
+            : rows;
+          if (named.length === 0) throw new Error('Provider key not found');
+          if (named.length > 1) {
+            throw new Error(
+              `Name the connection: ${named.map((row) => `${row.label} (${row.auth_type})`).join(', ')}`,
+            );
+          }
+          const replaced = await deps.connectionRemoval.remove(
+            operator.tenantId,
+            named[0].id,
+            { replace_with, without_replacement },
+            operator.userId,
           );
-          return { ok: true, notifications };
+          return { ok: true, ...replaced };
         })(),
       ),
   );

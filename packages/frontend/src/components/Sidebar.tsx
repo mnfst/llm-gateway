@@ -1,7 +1,8 @@
 import { A, useLocation } from '@solidjs/router';
-import { Show, createResource, type Component } from 'solid-js';
+import { For, Show, createResource, type Component } from 'solid-js';
 import { getBillingStatus } from '../services/api/billing.js';
 import { checkIsSelfHosted, checkMcpEnabled } from '../services/setup-status.js';
+import { storeKindLinks } from '../services/store-kinds.js';
 
 interface SidebarProps {
   mobileOpen?: boolean;
@@ -22,13 +23,11 @@ function makeIsGlobalActive(pathname: () => string) {
 const Sidebar: Component<SidebarProps> = (props) => {
   const location = useLocation();
   const isGlobalActive = makeIsGlobalActive(() => location.pathname);
-  // Local providers only exist on self-hosted installs — a cloud backend
-  // can't reach the user's localhost, so the Local entry is hidden there.
   const [selfHosted] = createResource(checkIsSelfHosted);
   // An install served over plain HTTP cannot host the MCP OAuth resource, so
   // the backend runs without the endpoint entirely. The entry waits for the
-  // status like the Local one does, rather than appearing and then vanishing
-  // on the installs that don't have it.
+  // status, rather than appearing and then vanishing on the installs that
+  // don't have it.
   const [mcpEnabled] = createResource(checkMcpEnabled);
   const [billing] = createResource(async () => {
     try {
@@ -85,35 +84,30 @@ const Sidebar: Component<SidebarProps> = (props) => {
       >
         Keys
       </A>
-      <div class="sidebar__section-label">PROVIDERS</div>
-      <Show when={selfHosted()}>
-        <A
-          href="/providers/local"
-          class="sidebar__link"
-          classList={{ active: isGlobalActive('/providers/local') }}
-          aria-current={isGlobalActive('/providers/local') ? 'page' : undefined}
-        >
-          Local
-        </A>
-      </Show>
+      <For each={storeKindLinks()}>
+        {(link) => (
+          <A
+            href={link.href}
+            class="sidebar__link"
+            classList={{ active: isGlobalActive(link.href) }}
+            aria-current={isGlobalActive(link.href) ? 'page' : undefined}
+          >
+            {link.label}
+          </A>
+        )}
+      </For>
+
       <A
-        href="/providers/usage-based"
+        href="/playground"
         class="sidebar__link"
-        classList={{ active: isGlobalActive('/providers/usage-based') }}
-        aria-current={isGlobalActive('/providers/usage-based') ? 'page' : undefined}
+        classList={{ active: isGlobalActive('/playground') }}
+        aria-current={isGlobalActive('/playground') ? 'page' : undefined}
       >
-        Usage-based
-      </A>
-      <A
-        href="/providers/subscriptions"
-        class="sidebar__link"
-        classList={{ active: isGlobalActive('/providers/subscriptions') }}
-        aria-current={isGlobalActive('/providers/subscriptions') ? 'page' : undefined}
-      >
-        Subscriptions
+        Playground
       </A>
 
-      <div class="sidebar__section-label">INTEGRATIONS</div>
+      {/* Set up once, then left alone: after the pages people open every day. */}
+      <div class="sidebar__divider" role="separator" />
       <Show when={mcpEnabled()}>
         <A
           href="/integrations/mcp"
@@ -131,16 +125,6 @@ const Sidebar: Component<SidebarProps> = (props) => {
         aria-current={isGlobalActive('/integrations/cli') ? 'page' : undefined}
       >
         CLI
-      </A>
-
-      <div class="sidebar__section-label">TOOLS</div>
-      <A
-        href="/playground"
-        class="sidebar__link"
-        classList={{ active: isGlobalActive('/playground') }}
-        aria-current={isGlobalActive('/playground') ? 'page' : undefined}
-      >
-        Playground
       </A>
 
       <div class="sidebar__spacer" />

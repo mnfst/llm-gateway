@@ -62,14 +62,19 @@ describe('GeminiOauthController', () => {
         'my-agent',
         { tenantId: 'tenant-1', userId: 'user-1' } as never,
         req,
+        ' Work ',
       );
 
-      expect(resolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent');
+      expect(resolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent', {
+        allowPlayground: true,
+      });
       expect(oauthService.generateAuthorizationUrl).toHaveBeenCalledWith(
         'agent-id-1',
         'tenant-1',
         'http://localhost:3001',
         'user-1',
+        'Work',
+        undefined,
       );
       expect(result).toEqual({ url: 'https://accounts.google.com/o/oauth2/v2/auth?...' });
     });
@@ -153,6 +158,8 @@ describe('GeminiOauthController', () => {
         'tenant-1',
         'https://manifest.example.com',
         'user-1',
+        undefined,
+        undefined,
       );
     });
   });

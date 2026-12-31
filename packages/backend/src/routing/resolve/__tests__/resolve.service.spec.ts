@@ -49,6 +49,7 @@ describe('ResolveService', () => {
   let providerKeyService: jest.Mocked<
     Pick<
       ProviderKeyService,
+      | 'refusedBy'
       | 'isModelAvailable'
       | 'isRouteAvailable'
       | 'hasActiveProvider'
@@ -78,6 +79,7 @@ describe('ResolveService', () => {
     tierService = { getTiers: jest.fn().mockResolvedValue([]) };
     providerKeyService = {
       isModelAvailable: jest.fn().mockResolvedValue(true),
+      refusedBy: jest.fn().mockResolvedValue(null),
       isRouteAvailable: jest.fn().mockResolvedValue(true),
       hasActiveProvider: jest.fn().mockResolvedValue(true),
       getAuthType: jest.fn().mockResolvedValue('api_key'),
@@ -643,6 +645,23 @@ describe('ResolveService', () => {
       const result = await svc.resolve('agent-1', 'user-1', messages);
       expect(result.route).toBeNull();
       expect(result.override_model_unavailable).toBe('gpt-6-astra');
+    });
+
+    it('names the model that is turned off when it leaves no route', async () => {
+      agentRepo.findOne.mockResolvedValue({ id: 'agent-1', complexity_routing_enabled: false });
+      tierService.getTiers.mockResolvedValue([
+        {
+          tier: 'default',
+          override_route: route('openai', 'api_key', 'gpt-6-astra'),
+          auto_assigned_route: null,
+          fallback_routes: [route('openai', 'api_key', 'gpt-6-mini')],
+        } as unknown as TierAssignment,
+      ]);
+      providerKeyService.isRouteAvailable.mockResolvedValue(false);
+      providerKeyService.hasRouteCredentials.mockResolvedValue(false);
+      providerKeyService.refusedBy.mockResolvedValueOnce(null).mockResolvedValueOnce('key');
+      const result = await svc.resolve('agent-1', 'user-1', messages);
+      expect(result.refused_model).toEqual({ model: 'gpt-6-mini', by: 'key' });
     });
 
     it('keeps the neutral no-provider signal when the override connection is gone', async () => {

@@ -1,3 +1,4 @@
+import { HIGHLIGHT_PARAM, highlightNames, startHighlight } from '../services/route-highlight.js';
 import {
   createSignal,
   createResource,
@@ -23,7 +24,11 @@ import RoutingHeaderTiersSection from './RoutingHeaderTiersSection.js';
 import RoutingTierCard from './RoutingTierCard.js';
 import HeaderTierCard from '../components/HeaderTierCard.js';
 import { RoutingLoadingSkeleton, ActiveProviderIcons, RoutingFooter } from './RoutingPanels.js';
-import { createRoutingActions, withFallbackRoute } from './RoutingActions.js';
+import {
+  createRoutingActions,
+  DUPLICATE_ROUTE_MESSAGE,
+  withFallbackRoute,
+} from './RoutingActions.js';
 import {
   listHeaderTiers,
   overrideHeaderTier,
@@ -116,6 +121,16 @@ const Routing: Component = () => {
   // doesn't yank the control away), but the gate compares the remembered agent
   // against the current one, so switching agents re-evaluates from the new
   // agent's own config and never carries a legacy reveal onto a clean agent.
+  // A link from the page of a model points at the cards that hold it, once they show.
+  let pointedAt = '';
+  createEffect(() => {
+    const names = highlightNames(searchParams[HIGHLIGHT_PARAM]);
+    const target = `${agentName()}:${names.join()}`;
+    if (names.length === 0 || !tiers() || pointedAt === target) return;
+    pointedAt = target;
+    startHighlight(names);
+  });
+
   const [legacyComplexityAgent, setLegacyComplexityAgent] = createSignal<string | null>(null);
   const [legacySpecificityAgent, setLegacySpecificityAgent] = createSignal<string | null>(null);
   createEffect(() => {
@@ -396,7 +411,10 @@ const Routing: Component = () => {
         authType,
         providerKeyLabel,
       );
-      if (!updatedRoutes) return;
+      if (!updatedRoutes) {
+        toast.error(DUPLICATE_ROUTE_MESSAGE);
+        return;
+      }
       const updated = updatedRoutes.map((r) => r.model);
       try {
         const { setSpecificityFallbacks } = await import('../services/api.js');

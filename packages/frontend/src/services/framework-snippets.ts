@@ -415,6 +415,17 @@ export function storeOpenAILang(id: OpenAILangId): void {
   }
 }
 
+/** The snippets ask for `auto`; another model takes its place, and nothing else that reads "auto". */
+export function withModel(snippet: Snippet, model: string): Snippet {
+  return {
+    ...snippet,
+    code: snippet.code.replace(
+      /(\bmodel"?\s*[=:]\s*(?:manifest\()?)"auto"/g,
+      (_, before: string) => before + JSON.stringify(model),
+    ),
+  };
+}
+
 export function getSnippetForToolkit(
   id: ToolkitId,
   baseUrl: string,

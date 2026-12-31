@@ -1,5 +1,5 @@
 import { Entity, Column, PrimaryColumn } from 'typeorm';
-import type { AuthType } from 'manifest-shared';
+import type { AuthType, ModelSelection } from 'manifest-shared';
 import { timestampType, timestampDefault } from '../common/utils/postgres-sql';
 import type { DiscoveredModel } from '../model-discovery/model-fetcher';
 
@@ -53,4 +53,12 @@ export class TenantProvider {
 
   @Column(timestampType(), { nullable: true, default: null })
   models_fetched_at!: string | null;
+
+  /** The models the account uses. NULL: every model, future ones included. */
+  @Column('jsonb', { nullable: true, default: null })
+  model_selection!: ModelSelection | null;
+
+  /** Set when the user removed the connection: no credential left, history kept. */
+  @Column(timestampType(), { nullable: true, default: null })
+  removed_at!: string | null;
 }

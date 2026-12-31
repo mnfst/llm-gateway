@@ -709,7 +709,7 @@ describe('ModelPickerModal', () => {
     ));
     expect(container.querySelector('.panel__tabs')).not.toBeNull();
     expect(container.textContent).toContain('Subscription');
-    expect(container.textContent).toContain('Usage-based');
+    expect(container.textContent).toContain('Pay per use');
   });
 
   it('defaults to the subscription tab when subscription is connected', () => {
@@ -1368,7 +1368,7 @@ describe('ModelPickerModal', () => {
     ));
     // Switch to API Keys, toggle free-only on
     const apiTab = Array.from(container.querySelectorAll('[role="tab"]')).find((t) =>
-      t.textContent?.includes('Usage-based'),
+      t.textContent?.includes('Pay per use'),
     ) as HTMLButtonElement;
     fireEvent.click(apiTab);
     expect(apiTab.getAttribute('aria-selected')).toBe('true');

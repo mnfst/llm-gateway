@@ -1,3 +1,5 @@
+import type { ModelRedirectsService } from '../../routing-core/model-redirects.service';
+import { ModelRefusedError } from '../../routing-core/model-access';
 import { ManifestError } from '../../../common/errors/manifest-error';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -100,6 +102,7 @@ describe('ProxyService — orchestration', () => {
       | 'getProviderKeyId'
       | 'selectProviderKey'
       | 'hasRouteCredentials'
+      | 'refusedBy'
     >
   >;
   let openaiOauth: jest.Mocked<Pick<OpenaiOauthService, 'unwrapToken'>>;
@@ -127,8 +130,11 @@ describe('ProxyService — orchestration', () => {
   let modelParamsService: { get: jest.Mock; list: jest.Mock; set: jest.Mock; delete: jest.Mock };
   let providerParamSpecs: { getSpecs: jest.Mock; list: jest.Mock };
   let autofixService: { maybeHeal: jest.Mock };
+  let redirects: { find: jest.Mock };
   let svc: ProxyService;
-  let modelDiscovery: jest.Mocked<Pick<ModelDiscoveryService, 'getModelsForAgent'>>;
+  let modelDiscovery: jest.Mocked<
+    Pick<ModelDiscoveryService, 'getModelsForAgent' | 'listServedModels'>
+  >;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -155,6 +161,7 @@ describe('ProxyService — orchestration', () => {
       pinRouteKeyLabel: jest.fn(async (_agentId, _tenantId, route: ModelRoute) => route),
     };
     modelDiscovery = {
+      listServedModels: jest.fn().mockResolvedValue([]),
       getModelsForAgent: jest.fn().mockResolvedValue([]),
     };
     providerKeyService = {
@@ -170,6 +177,7 @@ describe('ProxyService — orchestration', () => {
         label: 'Default',
         priority: 0,
       }),
+      refusedBy: jest.fn().mockResolvedValue(null),
       hasRouteCredentials: jest.fn().mockResolvedValue(false),
     };
     openaiOauth = { unwrapToken: jest.fn().mockResolvedValue(null) };
@@ -209,6 +217,7 @@ describe('ProxyService — orchestration', () => {
       list: jest.fn().mockResolvedValue(specCatalog),
     };
     autofixService = { maybeHeal: jest.fn().mockResolvedValue(null) };
+    redirects = { find: jest.fn().mockResolvedValue(null) };
 
     svc = new ProxyService(
       resolveService as unknown as ResolveService,
@@ -229,6 +238,7 @@ describe('ProxyService — orchestration', () => {
       modelParamsService as unknown as AgentModelParamsService,
       providerParamSpecs as unknown as ProviderParamSpecService,
       autofixService as unknown as AutofixService,
+      redirects as unknown as ModelRedirectsService,
     );
   });
 
@@ -497,6 +507,37 @@ describe('ProxyService — orchestration', () => {
       expect(autofixService.maybeHeal.mock.calls[0][0].requestBody).not.toHaveProperty('model');
     });
 
+    it('refuses a request whose tool runs on a model that is turned off', async () => {
+      routableResolve();
+      const refused = new ModelRefusedError({ model: 'gpt-image', by: 'account' });
+      fallbackService.tryForwardToProvider.mockRejectedValueOnce(refused);
+      const result = await svc.proxyRequest(baseOpts());
+      expect(await result.forward.response.text()).toContain('Model \\"gpt-image\\" is turned off');
+      fallbackService.tryForwardToProvider.mockRejectedValueOnce(new Error('boom'));
+      await expect(svc.proxyRequest(baseOpts())).rejects.toThrow('boom');
+    });
+
+    it('does not send a healed request to a model that is turned off', async () => {
+      routableResolve();
+      fallbackService.tryForwardToProvider.mockResolvedValue(fwd(400));
+      modelDiscovery.listServedModels.mockResolvedValue([
+        discoveredModel({ id: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' }),
+      ]);
+      providerKeyService.refusedBy.mockImplementation(async (_tenant, { model }) =>
+        model === 'gpt-4o-mini' ? 'key' : null,
+      );
+      let failure: unknown;
+      autofixService.maybeHeal.mockImplementation(
+        async (params: { reforward: (b: Record<string, unknown>) => Promise<unknown> }) => {
+          failure = await params.reforward({ model: 'openai/gpt-4o-mini' }).catch((e) => e);
+          return null;
+        },
+      );
+      await svc.proxyRequest(baseOpts());
+      expect(String(failure)).toContain('is turned off for this key');
+      expect(fallbackService.tryForwardToProvider).toHaveBeenCalledTimes(1);
+    });
+
     it('re-resolves routing and forwards to the newly-resolved route when the heal changes the model (M5)', async () => {
       routableResolve();
       const healed = fwd(200);
@@ -537,6 +578,7 @@ describe('ProxyService — orchestration', () => {
         'api_key',
         undefined,
         'agent-1',
+        expect.any(String),
       );
       // A second forward went to the newly-resolved model.
       expect(fallbackService.tryForwardToProvider).toHaveBeenCalledTimes(2);
@@ -1385,6 +1427,36 @@ describe('ProxyService — orchestration', () => {
   });
 
   describe('explicit model routing', () => {
+    it('sends a request that names a replaced model to the one that took its place', async () => {
+      const to = { provider: 'openai', authType: 'api_key', model: 'gpt-5' };
+      redirects.find.mockImplementation(async (_agent, named) => {
+        expect(await named()).toEqual(
+          [{ provider: 'openai', model: 'gpt-4o' }].map(expect.objectContaining),
+        );
+        return to;
+      });
+      modelDiscovery.listServedModels.mockResolvedValue([]);
+      const startAttempt = jest.fn();
+      const ask = () =>
+        svc.proxyRequest({
+          ...baseOpts(),
+          startProviderAttempt: startAttempt,
+          body: { model: 'openai/gpt-4o', messages: [{ role: 'user', content: 'hi' }] },
+        });
+      providerKeyService.hasRouteCredentials.mockResolvedValue(true);
+      const { meta } = await ask();
+      expect(meta).toMatchObject({ tier: 'direct', reason: 'redirect', model: 'gpt-5' });
+      const [{ startProviderAttempt }] = fallbackService.tryForwardToProvider.mock.calls[0];
+      startProviderAttempt?.({ provider: 'openai', model: 'gpt-5' });
+      expect(startAttempt).toHaveBeenCalledWith(expect.objectContaining({ direct: 'redirect' }));
+
+      providerKeyService.hasRouteCredentials.mockResolvedValue(false);
+      providerKeyService.refusedBy.mockResolvedValue('key');
+      expect(await (await ask()).forward.response.text()).toContain('gpt-5');
+      providerKeyService.refusedBy.mockResolvedValue(null);
+      expect(await (await ask()).forward.response.text()).toContain('M302');
+    });
+
     beforeEach(() => {
       resolveService.resolve.mockResolvedValue({
         tier: 'standard',
@@ -1427,6 +1499,7 @@ describe('ProxyService — orchestration', () => {
         'api_key',
         undefined,
         'agent-1',
+        expect.any(String),
       );
       expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1444,7 +1517,7 @@ describe('ProxyService — orchestration', () => {
       expect(startAttempt).toHaveBeenCalledWith({
         provider: 'openai',
         model: 'gpt-4o-mini',
-        direct: true,
+        direct: 'direct',
       });
       expect(result.meta).toMatchObject({
         tier: 'direct',
@@ -1512,6 +1585,7 @@ describe('ProxyService — orchestration', () => {
         'subscription',
         undefined,
         'agent-1',
+        expect.any(String),
       );
       expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1608,6 +1682,27 @@ describe('ProxyService — orchestration', () => {
       expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
         expect.objectContaining({ provider: 'openai', authType: 'api_key', model: 'gpt-4o-mini' }),
       );
+    });
+
+    it('says a model is turned off when a connection lists it', async () => {
+      modelDiscovery.listServedModels.mockResolvedValue([
+        discoveredModel({ id: 'gpt-4o-mini', provider: 'openai', authType: 'api_key' }),
+      ]);
+      providerKeyService.refusedBy.mockResolvedValue('key');
+      const body = {
+        model: 'openai/gpt-4o-mini',
+        messages: [{ role: 'user', content: 'hi' }],
+      };
+      const refused = await svc.proxyRequest(baseOpts({ body, agentName: 'my key' }));
+      const text = await refused.forward.response.text();
+      expect(text).toContain('M304');
+      expect(text).toContain('is turned off for this key');
+      expect(text).toContain('/keys?panel=limit:my%20key');
+
+      providerKeyService.refusedBy.mockResolvedValue('account');
+      const off = await svc.proxyRequest(baseOpts({ body }));
+      expect(await off.forward.response.text()).toMatch(/in this account.*\/models/);
+      expect(fallbackService.tryForwardToProvider).not.toHaveBeenCalled();
     });
 
     it('returns model-not-available for a model no connection carries', async () => {
@@ -2071,6 +2166,7 @@ describe('ProxyService — orchestration', () => {
           'api_key',
           'Work',
           'agent-1',
+          expect.any(String),
         );
         expect(fallbackService.tryForwardToProvider).toHaveBeenCalledWith(
           expect.objectContaining({

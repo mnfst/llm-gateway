@@ -1,10 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
-import { Agent } from '../entities/agent.entity';
-import { HeaderTier } from '../entities/header-tier.entity';
-import { SpecificityAssignment } from '../entities/specificity-assignment.entity';
-import { TierAssignment } from '../entities/tier-assignment.entity';
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
 import { ModelDeprecationCatalogService } from './model-deprecation-catalog.service';
 import type {
@@ -13,20 +7,8 @@ import type {
   RoutedModelDeprecation,
   TenantModelDeprecations,
 } from './model-deprecation.types';
-import {
-  headerTierUsages,
-  specificityUsages,
-  tierUsages,
-  type RoutedAgent,
-  type RouteUsage,
-} from './route-usages';
-
-interface TenantRouting {
-  agents: Map<string, RoutedAgent>;
-  usages: RouteUsage[];
-}
-
-const NO_ROUTING: TenantRouting = { agents: new Map(), usages: [] };
+import type { RoutedAgent, RouteUsage } from '../routing/routing-core/route-usages';
+import { RouteUsagesService } from '../routing/routing-core/route-usages.service';
 
 /**
  * The deprecations that matter to one tenant: every deprecated model its
@@ -36,11 +18,7 @@ const NO_ROUTING: TenantRouting = { agents: new Map(), usages: [] };
 @Injectable()
 export class ModelDeprecationsService {
   constructor(
-    @InjectRepository(Agent) private readonly agentRepo: Repository<Agent>,
-    @InjectRepository(TierAssignment) private readonly tierRepo: Repository<TierAssignment>,
-    @InjectRepository(SpecificityAssignment)
-    private readonly specificityRepo: Repository<SpecificityAssignment>,
-    @InjectRepository(HeaderTier) private readonly headerTierRepo: Repository<HeaderTier>,
+    private readonly routeUsages: RouteUsagesService,
     private readonly discovery: ModelDiscoveryService,
     private readonly catalog: ModelDeprecationCatalogService,
   ) {}
@@ -50,7 +28,7 @@ export class ModelDeprecationsService {
     if (!tenantId || !this.catalog.hasData()) return { items: [], routed: [] };
 
     const [routing, available] = await Promise.all([
-      this.loadRouting(tenantId),
+      this.routeUsages.load(tenantId),
       this.discovery.getModelsForAgent(tenantId),
     ]);
     const lookup = this.memoizedLookup(new Date());
@@ -65,45 +43,12 @@ export class ModelDeprecationsService {
 
     const routed: RoutedModelDeprecation[] = [];
     for (const usage of routing.usages) {
-      const item = collect(usage.provider, usage.model);
+      const item = collect(usage.route.provider, usage.route.model);
       const agent = routing.agents.get(usage.agentId);
       if (item && agent && usage.live) routed.push(toRouted(item, usage, agent));
     }
     for (const model of available) collect(model.provider, model.id);
     return { items: [...items.values()], routed };
-  }
-
-  /**
-   * Every routing rule of the tenant's agents. The agent query is the tenant
-   * boundary: the three rule queries only ever see ids it returned.
-   */
-  private async loadRouting(tenantId: string): Promise<TenantRouting> {
-    const rows = await this.agentRepo.find({
-      where: { tenant_id: tenantId, deleted_at: IsNull(), is_playground: false },
-      select: ['id', 'name', 'display_name', 'complexity_routing_enabled'],
-      order: { name: 'ASC' },
-    });
-    if (rows.length === 0) return NO_ROUTING;
-
-    const agents = new Map<string, RoutedAgent>(rows.map((row) => [row.id, row]));
-    const agentIds = [...agents.keys()];
-    const [tiers, specificity, headerTiers] = await Promise.all([
-      this.tierRepo.find({ where: { agent_id: In(agentIds) } }),
-      this.specificityRepo.find({ where: { agent_id: In(agentIds) } }),
-      this.headerTierRepo.find({
-        where: { tenant_id: tenantId, agent_id: In(agentIds) },
-        order: { sort_order: 'ASC' },
-      }),
-    ]);
-    const usages = [
-      ...tierUsages(tiers, agents),
-      ...specificityUsages(specificity, agents),
-      ...headerTierUsages(headerTiers),
-    ];
-    const agentRank = new Map(agentIds.map((id, index) => [id, index]));
-    const rank = (usage: RouteUsage) => agentRank.get(usage.agentId) ?? agentIds.length;
-    usages.sort((a, b) => rank(a) - rank(b));
-    return { agents, usages };
   }
 
   /** One catalogue lookup per distinct (provider, model), all against the same instant. */

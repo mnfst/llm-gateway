@@ -3,7 +3,7 @@ import type { Relation } from 'typeorm';
 import { Tenant } from './tenant.entity';
 import { AgentApiKey } from './agent-api-key.entity';
 import { timestampType, timestampDefault } from '../common/utils/postgres-sql';
-import type { Tags } from 'manifest-shared';
+import type { AllowedModel, Tags } from 'manifest-shared';
 
 @Entity('agents')
 @Index(['tenant_id', 'name'], { unique: true, where: '"deleted_at" IS NULL' })
@@ -52,6 +52,10 @@ export class Agent {
   /** Free `name: value` pairs copied onto every request the key sends. */
   @Column('jsonb', { default: () => "'{}'::jsonb" })
   tags!: Tags;
+
+  /** The only models the key may use. NULL: every active model of its connections. */
+  @Column('jsonb', { nullable: true, default: null })
+  allowed_models!: AllowedModel[] | null;
 
   @ManyToOne(() => Tenant, (t) => t.agents, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'tenant_id' })

@@ -62,7 +62,8 @@ export class PlaygroundAgentService {
         // symmetric auto-connect handles providers added later.
         await manager.query(
           `INSERT INTO "agent_enabled_providers" ("agent_id","tenant_provider_id") ` +
-            `SELECT $1, "id" FROM "tenant_providers" WHERE "tenant_id" = $2 ON CONFLICT DO NOTHING`,
+            `SELECT $1, "id" FROM "tenant_providers" WHERE "tenant_id" = $2 AND "removed_at" IS NULL ` +
+            `ON CONFLICT DO NOTHING`,
           [agent.id, tenantId],
         );
       });

@@ -61,6 +61,101 @@ export type { OutputModality } from './output-modality';
 export { routeEquals, isModelRoute, isModelRouteArray } from './model-route';
 export type { ModelRoute } from './model-route';
 export {
+  allowedModelKey,
+  applyKeyLimitChange,
+  applySelectionChange,
+  firstSelection,
+  settleSelection,
+  withCatalogModels,
+  isNewModel,
+  isAllowedModel,
+  isAllowedModelArray,
+  isModelAllowed,
+  isModelSelected,
+  isModelSelection,
+} from './model-access';
+export type {
+  AllowedModel,
+  ConnectionModel,
+  ConnectionModels,
+  KeyLimit,
+  KeyLimitChange,
+  KeyLimits,
+  KeyModel,
+  ModelSelection,
+  ModelSelectionChange,
+} from './model-access';
+export {
+  makerDisplayName,
+  MODEL_FEATURES,
+  MODEL_OUTPUTS,
+  modelItemId,
+  getModelPath,
+  resolveModelIdentity,
+  toPublicModel,
+  SUBSCRIPTION_ONLY_PROVIDERS,
+  STORE_ITEM_KINDS,
+} from './store';
+export { MODEL_OVERVIEW_RANGES } from './model-overview';
+export type {
+  ModelOverview,
+  ModelOverviewConnection,
+  ModelOverviewKey,
+  ModelOverviewPoint,
+  ModelOverviewRange,
+  ModelOverviewTotals,
+} from './model-overview';
+export { keyUsesModel, ROUTE_PLACES } from './model-keys';
+export type { ModelKey, ModelRouteUse, RoutePlace, RouteRole } from './model-keys';
+export {
+  choiceRoute,
+  choicesFor,
+  modelUseId,
+  rankReplacements,
+  replacedModel,
+  suggestReplacement,
+  modelUseRef,
+} from './model-replace';
+export type {
+  ModelReplaced,
+  ModelReplacement,
+  ModelUse,
+  ModelUsePlace,
+  ModelUseRef,
+  ModelUses,
+  RankedChoice,
+  ReplaceResult,
+  ReplacementChoice,
+  ReplaceUndo,
+  ReplacingKey,
+  RuleRoutes,
+} from './model-replace';
+export {
+  filterModelOffers,
+  filterModels,
+  isOfferActive,
+  lowestInputPrice,
+  matchesModelFilter,
+} from './store-filters';
+export type { ModelFilter, ModelOfferRow } from './store-filters';
+export type {
+  ConnectionUsage,
+  ModelConnectionUsage,
+  ModelFeature,
+  ModelIdentity,
+  ModelItem,
+  ModelUsage,
+  PublicModelItem,
+  PublicStoreOffer,
+  StoreItem,
+  StoreItemBase,
+  StoreOfferBase,
+  StoreItemKind,
+  StoreOffer,
+  StoreUsage,
+  StoreOfferConnection,
+} from './store';
+export {
   applyRequestParamDefaults,
   applyRequestParamDefaultsWithOverrides,
 } from './request-params';
@@ -97,6 +192,7 @@ export type {
 export {
   modelParamsScopeForHeaderTier,
   modelParamsScopeForRouting,
+  modelParamsScopeForSpecificity,
   modelParamsScopeForTier,
 } from './model-params-scope';
 export { minimaxTextModelRank, currentMinimaxModelChoices } from './minimax-model-choices';
@@ -255,3 +351,4 @@ export type {
   PageLayoutAction,
   PageLayoutActionResult,
 } from './page-layouts';
+export * from './model-impact';

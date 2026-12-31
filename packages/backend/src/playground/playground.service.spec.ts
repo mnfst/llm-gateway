@@ -1,3 +1,5 @@
+import { IsNull } from 'typeorm';
+import type { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Response as ExpressResponse } from 'express';
@@ -169,9 +171,10 @@ interface Mocks {
   planGate: { refusal: jest.Mock };
   playgroundAgent: { resolve: jest.Mock };
   providerKeyService: {
+    refusedBy: jest.Mock;
     hasActiveProvider: jest.Mock;
     getAuthType: jest.Mock;
-    getProviderKeys: jest.Mock;
+    selectProviderKey: jest.Mock;
     getProviderApiKey: jest.Mock;
   };
   providerClient: {
@@ -202,9 +205,10 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
       resolve: jest.fn().mockResolvedValue(AGENT),
     },
     providerKeyService: {
+      refusedBy: jest.fn().mockResolvedValue(null),
       hasActiveProvider: jest.fn().mockResolvedValue(true),
       getAuthType: jest.fn().mockResolvedValue('api_key'),
-      getProviderKeys: jest.fn().mockResolvedValue([DEFAULT_PROVIDER_KEY]),
+      selectProviderKey: jest.fn().mockResolvedValue(DEFAULT_PROVIDER_KEY),
       getProviderApiKey: jest.fn().mockResolvedValue(DEFAULT_PROVIDER_KEY.apiKey),
     },
     providerClient: {
@@ -258,6 +262,7 @@ function buildService(mocks: Partial<Mocks> = {}): { service: PlaygroundService;
     full.customProviders as unknown as CustomProviderService,
     full.opencodeGoCatalog as unknown as OpencodeGoCatalogService,
     full.planGate as unknown as PlaygroundPlanGate,
+    { get: () => 'https://manifest.test' } as unknown as ConfigService,
   );
   return { service, mocks: full };
 }
@@ -339,7 +344,7 @@ describe('PlaygroundService.runStream', () => {
     // The custom-provider row is fetched scoped to the caller's tenant, so
     // another tenant's custom:<id> can never be resolved here.
     expect(mocks.customProviderRepo.findOne).toHaveBeenCalledWith({
-      where: { id: 'abc', tenant_id: AGENT.tenant_id },
+      where: { id: 'abc', tenant_id: AGENT.tenant_id, removed_at: IsNull() },
     });
   });
 
@@ -400,9 +405,10 @@ describe('PlaygroundService.runStream', () => {
     const { service, mocks } = buildService();
     // Stored value is a real OAuth blob, but unwrap fails (e.g. invalidated) —
     // resolveApiKey returns a null apiKey, which must surface as a 404.
-    mocks.providerKeyService.getProviderKeys.mockResolvedValue([
-      { ...DEFAULT_PROVIDER_KEY, apiKey: JSON.stringify({ t: 'a', r: 'b', e: 123 }) },
-    ]);
+    mocks.providerKeyService.selectProviderKey.mockResolvedValue({
+      ...DEFAULT_PROVIDER_KEY,
+      apiKey: JSON.stringify({ t: 'a', r: 'b', e: 123 }),
+    });
     mocks.openaiOauth.unwrapToken.mockResolvedValue(null);
     const res = mockRes();
 
@@ -442,7 +448,7 @@ describe('PlaygroundService.runStream', () => {
     const res = mockRes();
     res.headersSent = true;
     // Provider connected but key missing → sendPreStreamError path.
-    mocks.providerKeyService.getProviderKeys.mockResolvedValue([]);
+    mocks.providerKeyService.selectProviderKey.mockResolvedValue(null);
 
     await service.runStream(CTX, makeDto(), asRes(res));
 
@@ -543,9 +549,10 @@ describe('PlaygroundService.runStream', () => {
     const requestInsert = jest.fn().mockResolvedValue(undefined);
     const { service } = buildService({
       providerKeyService: {
+        refusedBy: jest.fn().mockResolvedValue(null),
         hasActiveProvider: jest.fn().mockResolvedValue(false),
         getAuthType: jest.fn(),
-        getProviderKeys: jest.fn(),
+        selectProviderKey: jest.fn(),
         getProviderApiKey: jest.fn(),
       },
       messageRepo: {
@@ -557,13 +564,30 @@ describe('PlaygroundService.runStream', () => {
     expect(requestInsert).toHaveBeenCalledWith(expect.objectContaining({ tags: {} }));
   });
 
+  it('refuses a model the account turned off, and records it as M304', async () => {
+    const requestInsert = jest.fn().mockResolvedValue(undefined);
+    const { service, mocks } = buildService({
+      messageRepo: {
+        insert: jest.fn(),
+        manager: { getRepository: jest.fn(() => ({ insert: requestInsert })) },
+      },
+    });
+    mocks.providerKeyService.refusedBy.mockResolvedValue('account');
+    const res = mockRes();
+    await service.runStream(CTX, makeDto(), asRes(res));
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(requestInsert).toHaveBeenCalledWith(expect.objectContaining({ error_code: 'M304' }));
+    expect(mocks.providerClient.forward).not.toHaveBeenCalled();
+  });
+
   it('sends a 404 JSON error (no stream) when the provider is not connected', async () => {
     const requestInsert = jest.fn().mockResolvedValue(undefined);
     const { service, mocks } = buildService({
       providerKeyService: {
+        refusedBy: jest.fn().mockResolvedValue(null),
         hasActiveProvider: jest.fn().mockResolvedValue(false),
         getAuthType: jest.fn(),
-        getProviderKeys: jest.fn(),
+        selectProviderKey: jest.fn(),
         getProviderApiKey: jest.fn(),
       },
       messageRepo: {
@@ -618,9 +642,10 @@ describe('PlaygroundService.runStream', () => {
   it('sends a 404 JSON error when no usable API key is found', async () => {
     const { service } = buildService({
       providerKeyService: {
+        refusedBy: jest.fn().mockResolvedValue(null),
         hasActiveProvider: jest.fn().mockResolvedValue(true),
         getAuthType: jest.fn().mockResolvedValue('api_key'),
-        getProviderKeys: jest.fn().mockResolvedValue([]),
+        selectProviderKey: jest.fn().mockResolvedValue(null),
         getProviderApiKey: jest.fn(),
       },
     });
@@ -816,9 +841,11 @@ describe('PlaygroundService.runStream', () => {
       e: Date.now() + 10 * 60 * 1000,
     });
     const { service, mocks } = buildService();
-    mocks.providerKeyService.getProviderKeys.mockResolvedValue([
-      { ...DEFAULT_PROVIDER_KEY, label: 'Work', apiKey: oauthBlob },
-    ]);
+    mocks.providerKeyService.selectProviderKey.mockResolvedValue({
+      ...DEFAULT_PROVIDER_KEY,
+      label: 'Work',
+      apiKey: oauthBlob,
+    });
     mocks.providerKeyService.getProviderApiKey.mockResolvedValue(oauthBlob);
     mocks.openaiOauth.unwrapToken.mockResolvedValue('fresh-access-token');
     mocks.providerClient.forward.mockResolvedValue(
@@ -835,11 +862,13 @@ describe('PlaygroundService.runStream', () => {
       asRes(res),
     );
 
-    expect(mocks.providerKeyService.getProviderKeys).toHaveBeenCalledWith(
+    expect(mocks.providerKeyService.selectProviderKey).toHaveBeenCalledWith(
       AGENT.tenant_id,
       'openai',
       'subscription',
+      undefined,
       AGENT.id,
+      expect.any(String),
     );
     expect(mocks.openaiOauth.unwrapToken).toHaveBeenCalledWith(
       oauthBlob,
@@ -870,9 +899,11 @@ describe('PlaygroundService.runStream', () => {
       e: Date.now() + 10 * 60 * 1000,
     });
     const { service, mocks } = buildService();
-    mocks.providerKeyService.getProviderKeys.mockResolvedValue([
-      { ...DEFAULT_PROVIDER_KEY, label: 'Work', apiKey: oauthBlob },
-    ]);
+    mocks.providerKeyService.selectProviderKey.mockResolvedValue({
+      ...DEFAULT_PROVIDER_KEY,
+      label: 'Work',
+      apiKey: oauthBlob,
+    });
     mocks.providerKeyService.getProviderApiKey.mockResolvedValue(refreshedBlob);
     mocks.openaiOauth.unwrapToken
       .mockResolvedValueOnce('fresh-access-token')
@@ -961,7 +992,7 @@ describe('PlaygroundService.runStream', () => {
         manager: { getRepository: jest.fn(() => ({ insert: requestInsert })) },
       },
     });
-    mocks.providerKeyService.getProviderKeys.mockRejectedValue(new Error('key service down'));
+    mocks.providerKeyService.selectProviderKey.mockRejectedValue(new Error('key service down'));
     const res = mockRes();
 
     await service.runStream(CTX, makeDto(), asRes(res));
@@ -980,7 +1011,7 @@ describe('PlaygroundService.runStream', () => {
         manager: { getRepository: jest.fn(() => ({ insert: requestInsert })) },
       },
     });
-    mocks.providerKeyService.getProviderKeys.mockRejectedValue(new ForbiddenException('blocked'));
+    mocks.providerKeyService.selectProviderKey.mockRejectedValue(new ForbiddenException('blocked'));
     const res = mockRes();
 
     await service.runStream(CTX, makeDto(), asRes(res));

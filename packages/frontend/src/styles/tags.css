@@ -165,7 +165,6 @@
   width: 16px;
   height: 16px;
   cursor: pointer;
-  accent-color: hsl(var(--primary));
 }
 
 /* The checkbox's hit area: a 36px square around the 16px box, so a click

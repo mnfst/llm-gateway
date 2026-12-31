@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
+import { PROVIDER_BY_ID_OR_ALIAS } from '../common/constants/providers';
 import { displayRegion } from '../common/utils/compatible-endpoint';
 import { TenantCtx, TenantContext } from '../common/decorators/tenant-context.decorator';
 import { ProviderService } from './routing-core/provider.service';
@@ -194,6 +195,17 @@ export class ProviderController {
       }
     }
 
+    const typedKey = (body.authType ?? 'api_key') === 'api_key' ? body.apiKey : undefined;
+    if (
+      body.verify &&
+      typedKey &&
+      !isCustomProvider &&
+      (await this.discoveryService.refusesKey(lowerProvider, typedKey, qwenRegion ?? null))
+    ) {
+      const name = PROVIDER_BY_ID_OR_ALIAS.get(lowerProvider)?.displayName ?? lowerProvider;
+      throw new BadRequestException(`${name} refused this key. Check it and paste it again.`);
+    }
+
     // Sync Ollama models before connecting so tier assignment has data
     if (body.provider.toLowerCase() === 'ollama') {
       await this.ollamaSync.sync();
@@ -214,7 +226,10 @@ export class ProviderController {
       label,
       ctx.userId,
       undefined,
-      { enableForAllAgents: body.enableForAllAgents === true || agent.is_playground === true },
+      {
+        enableForAllAgents: body.enableForAllAgents === true || agent.is_playground === true,
+        models: body.models,
+      },
     );
 
     // Discover models before returning so the frontend sees updated model

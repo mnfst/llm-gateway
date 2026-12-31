@@ -297,6 +297,22 @@ describe('AutofixStatsService', () => {
         attempts: '12',
         failed: '3',
         succeeded: '9',
+        cost_usd: null,
+        connection_id: 'tp-1',
+        removed_at: null,
+        provider_name: null,
+      },
+      {
+        provider: 'custom:cp-1',
+        auth_type: 'api_key',
+        key_label: 'Default',
+        attempts: '2',
+        failed: '0',
+        succeeded: '2',
+        cost_usd: '1.5',
+        connection_id: 'tp-2',
+        removed_at: new Date('2026-12-20T10:00:00.000Z'),
+        provider_name: 'Lab',
       },
     ]);
     requestVolume.getVolumeByDimension.mockResolvedValue([
@@ -321,11 +337,28 @@ describe('AutofixStatsService', () => {
         provider: 'openai',
         auth_type: 'subscription',
         key_label: 'Default',
+        connection_id: 'tp-1',
+        removed_at: null,
+        provider_name: null,
         attempts: 12,
         failed: 3,
         succeeded: 9,
+        cost_usd: null,
+      },
+      {
+        provider: 'custom:cp-1',
+        auth_type: 'api_key',
+        key_label: 'Default',
+        connection_id: 'tp-2',
+        removed_at: '2026-12-20T10:00:00.000Z',
+        provider_name: 'Lab',
+        attempts: 2,
+        failed: 0,
+        succeeded: 2,
+        cost_usd: 1.5,
       },
     ]);
+    expect(providerQb.addGroupBy).toHaveBeenCalledWith('at.tenant_provider_id');
     // Connection grain: grouped by provider + folded auth_type + folded label.
     const providerGroupSql = providerQb.addGroupBy.mock.calls.flat().join(' ');
     expect(providerGroupSql).toContain("COALESCE(at.auth_type, 'api_key')");

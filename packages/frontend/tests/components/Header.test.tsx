@@ -314,22 +314,14 @@ describe('Header - docs link', () => {
     expect(docsHref(container)).toBe('https://manifest.build/docs/observability/');
   });
 
-  it('links provider pages to matching provider docs', () => {
-    mockPathname = '/providers/subscriptions';
-    const subscriptions = render(() => <Header />);
-    expect(docsHref(subscriptions.container)).toBe(
-      'https://manifest.build/docs/providers/subscription-based-providers/',
-    );
-
-    mockPathname = '/providers/byok';
-    const byok = render(() => <Header />);
-    expect(docsHref(byok.container)).toBe(
-      'https://manifest.build/docs/providers/api-key-providers/',
-    );
-
-    mockPathname = '/providers/local';
-    const local = render(() => <Header />);
-    expect(docsHref(local.container)).toBe('https://manifest.build/docs/providers/local-models/');
+  it.each([
+    ['/models', 'models'],
+    ['/models/connections/c1', 'connections'],
+    ['/keys/my-agent/providers', 'connections'],
+  ])('links %s to its docs', (path, page) => {
+    mockPathname = path;
+    const { container } = render(() => <Header />);
+    expect(docsHref(container)).toBe(`https://manifest.build/docs/${page}/`);
   });
 
   it.each([
@@ -408,17 +400,17 @@ describe('Header - connection breadcrumb', () => {
     mockAgentName = null;
     setConnectionBreadcrumb(
       'OpenAI Default',
-      '/providers/usage-based',
-      'Usage-based',
+      '/models?connection=c1',
+      'Models',
       'openai',
       'Default',
     );
     const { container } = render(() => <Header />);
 
     // Back link points at the configured route and shows the back label.
-    const backLink = container.querySelector('a[href="/providers/usage-based"]');
+    const backLink = container.querySelector('a[href="/models?connection=c1"]');
     expect(backLink).not.toBeNull();
-    expect(backLink!.textContent).toContain('Usage-based');
+    expect(backLink!.textContent).toContain('Models');
 
     // The connection name renders.
     expect(container.textContent).toContain('OpenAI Default');
@@ -438,12 +430,12 @@ describe('Header - connection breadcrumb', () => {
     // providerId + label omitted → both the icon <Show> and label <Show>
     // fall through, but the name still renders.
     mockAgentName = null;
-    setConnectionBreadcrumb('Anthropic', '/providers/subscriptions', 'Subscriptions');
+    setConnectionBreadcrumb('Anthropic', '/models', 'Models');
     const { container } = render(() => <Header />);
 
-    const backLink = container.querySelector('a[href="/providers/subscriptions"]');
+    const backLink = container.querySelector('a[href="/models"]');
     expect(backLink).not.toBeNull();
-    expect(backLink!.textContent).toContain('Subscriptions');
+    expect(backLink!.textContent).toContain('Models');
     expect(container.textContent).toContain('Anthropic');
   });
 
@@ -453,12 +445,12 @@ describe('Header - connection breadcrumb', () => {
     mockAgentName = 'my-agent';
     setConnectionBreadcrumb(
       'OpenAI Default',
-      '/providers/usage-based',
-      'Usage-based',
+      '/models?connection=c1',
+      'Models',
       'openai',
       'Default',
     );
     const { container } = render(() => <Header />);
-    expect(container.querySelector('a[href="/providers/usage-based"]')).toBeNull();
+    expect(container.querySelector('a[href="/models?connection=c1"]')).toBeNull();
   });
 });

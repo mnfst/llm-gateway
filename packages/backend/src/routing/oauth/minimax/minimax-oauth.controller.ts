@@ -11,7 +11,7 @@ import { TenantCtx, TenantContext } from '../../../common/decorators/tenant-cont
 import { isMinimaxRegion, MinimaxOauthService } from './minimax-oauth.service';
 import { ResolveAgentService } from '../../routing-core/resolve-agent.service';
 import { ProviderService } from '../../routing-core/provider.service';
-import { optionalTrimmedStringQuery } from '../core/query-params';
+import { optionalStringListQuery, optionalTrimmedStringQuery } from '../core/query-params';
 
 @Controller('api/v1/oauth/minimax')
 export class MinimaxOauthController {
@@ -26,6 +26,8 @@ export class MinimaxOauthController {
     @Query('agentName') agentName: string,
     @Query('region') region: string | undefined,
     @TenantCtx() ctx: TenantContext,
+    @Query('label') label?: string | string[],
+    @Query('models') models?: string | string[],
   ) {
     if (!agentName) {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
@@ -37,7 +39,11 @@ export class MinimaxOauthController {
       );
     }
 
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
+    const keyLabel = optionalTrimmedStringQuery(label, 'label');
+    const modelIds = optionalStringListQuery(models, 'models');
     const selectedRegion = region && isMinimaxRegion(region) ? region : 'global';
     try {
       return await this.oauthService.startAuthorization(
@@ -45,6 +51,8 @@ export class MinimaxOauthController {
         agent.tenant_id,
         selectedRegion,
         ctx.userId,
+        keyLabel,
+        modelIds,
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to start MiniMax OAuth';
@@ -78,7 +86,9 @@ export class MinimaxOauthController {
       throw new HttpException('agentName query parameter is required', HttpStatus.BAD_REQUEST);
     }
     const keyLabel = optionalTrimmedStringQuery(label, 'label');
-    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName);
+    const agent = await this.resolveAgent.resolve(ctx.tenantId, agentName, {
+      allowPlayground: true,
+    });
     const { notifications } = await this.providerService.removeProvider(
       agent.id,
       agent.tenant_id,

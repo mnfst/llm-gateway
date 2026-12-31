@@ -37,17 +37,23 @@ describe('MinimaxOauthController', () => {
       pollIntervalMs: 2000,
     });
 
-    const result = await controller.start('my-agent', 'cn', {
-      tenantId: 'tenant-1',
-      userId: 'user-1',
-    } as never);
+    const result = await controller.start(
+      'my-agent',
+      'cn',
+      { tenantId: 'tenant-1', userId: 'user-1' } as never,
+      ' Work ',
+    );
 
-    expect(resolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent');
+    expect(resolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent', {
+      allowPlayground: true,
+    });
     expect(oauthService.startAuthorization).toHaveBeenCalledWith(
       'agent-id-1',
       'tenant-1',
       'cn',
       'user-1',
+      'Work',
+      undefined,
     );
     expect(result.flowId).toBe('flow-1');
   });
@@ -119,7 +125,9 @@ describe('MinimaxOauthController', () => {
       userId: 'user-1',
     } as never);
 
-    expect(resolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent');
+    expect(resolveAgent.resolve).toHaveBeenCalledWith('tenant-1', 'my-agent', {
+      allowPlayground: true,
+    });
     expect(providerService.removeProvider).toHaveBeenCalledWith(
       'agent-id-1',
       'tenant-1',

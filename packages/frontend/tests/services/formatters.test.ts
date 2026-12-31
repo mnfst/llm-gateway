@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  costLabel,
   formatNumber,
   formatCost,
   formatPerRequestCost,
@@ -62,6 +63,20 @@ describe('formatCost', () => {
   it('formats costs at or above one cent normally', () => {
     expect(formatCost(0.01)).toBe('$0.01');
     expect(formatCost(0.05)).toBe('$0.05');
+  });
+});
+
+describe('costLabel', () => {
+  it('never puts dollars on a subscription or a local model', () => {
+    expect(costLabel(3, 'subscription')).toBe('Included');
+    expect(costLabel(0, 'local')).toBe('Local');
+  });
+
+  it('shows a known amount, and an unknown one as unknown', () => {
+    expect(costLabel(1.5, 'api_key')).toBe('$1.50');
+    expect(costLabel(0)).toBe('$0.00');
+    expect(costLabel(null)).toBe('\u2014');
+    expect(costLabel(-1)).toBe('\u2014');
   });
 });
 

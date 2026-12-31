@@ -44,6 +44,7 @@ import { CliAuthCode } from '../src/entities/cli-auth-code.entity';
 import { CacheInvalidation } from '../src/entities/cache-invalidation.entity';
 import { TenantTag } from '../src/entities/tenant-tag.entity';
 import { ListView } from '../src/entities/list-view.entity';
+import { ModelRedirect } from '../src/entities/model-redirect.entity';
 import { PageLayout } from '../src/entities/page-layout.entity';
 import { ModelCatalogSnapshot } from '../src/entities/model-catalog-snapshot.entity';
 import { AuthModule } from '../src/auth/auth.module';
@@ -62,6 +63,7 @@ import { ModelDeprecationsModule } from '../src/model-deprecations/model-depreca
 import { ModelCatalogModule } from '../src/model-catalog/model-catalog.module';
 import { ProviderModelFetcherService } from '../src/model-discovery/provider-model-fetcher.service';
 import { TagsModule } from '../src/tags/tags.module';
+import { StoreModule } from '../src/store/store.module';
 import { ListViewsModule } from '../src/list-views/list-views.module';
 import { PageLayoutsModule } from '../src/page-layouts/page-layouts.module';
 import { applyTagQueryParser } from '../src/common/utils/tag-query-parser';
@@ -101,6 +103,7 @@ const entities = [
   CacheInvalidation,
   TenantTag,
   ListView,
+  ModelRedirect,
   PageLayout,
   ModelCatalogSnapshot,
 ];
@@ -277,6 +280,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         AnalyticsModule,
         TagsModule,
         ListViewsModule,
+        StoreModule,
         PageLayoutsModule,
         OtlpModule,
         NotificationsModule,

@@ -35,6 +35,21 @@ describe('oauth API client', () => {
     expect(url).toContain('agentName=demo');
   });
 
+  it('names the connection when signing in to it again', async () => {
+    const fetchMock = setupFetch({});
+    await oauth.getOpenaiOAuthUrl('demo', 'My plan');
+    await oauth.getXaiOAuthUrl('demo', 'My plan');
+    await oauth.getGeminiOAuthUrl('demo', 'My plan');
+    await oauth.getDeviceCodeApi('minimax').start('demo', { label: 'My plan' });
+    await oauth.getDeviceCodeApi('kiro').start('demo', { label: 'My plan' });
+    for (const [url] of fetchMock.mock.calls) {
+      expect(new URL(url as string, 'http://localhost').searchParams.get('label')).toBe('My plan');
+    }
+    await oauth.submitAnthropicOAuth('demo', 'code', 'state', 'My plan');
+    const init = fetchMock.mock.calls.at(-1)![1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toMatchObject({ label: 'My plan' });
+  });
+
   it('getXaiOAuthUrl forwards agentName as a query param', async () => {
     const fetchMock = setupFetch({ url: 'https://auth.x.ai/oauth2/authorize?state=s' });
     const out = await oauth.getXaiOAuthUrl('demo');

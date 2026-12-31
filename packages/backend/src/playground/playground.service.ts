@@ -1,6 +1,7 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 import type { Response as ExpressResponse } from 'express';
 import type { AuthType, Tags, PlaygroundStreamEvent } from 'manifest-shared';
@@ -15,6 +16,8 @@ import {
   refreshRejectedOAuthCredential,
   resolveApiKey,
 } from '../routing/proxy/oauth-credentials';
+import { REFUSED_FOR } from '../routing/routing-core/model-access';
+import { getModelAccessUrl } from '../routing/proxy/proxy-friendly-response';
 import { ProviderKeyService } from '../routing/routing-core/provider-key.service';
 import { isLocalOnlyProvider } from '../common/utils/provider-availability';
 import { OpencodeGoCatalogService } from '../model-discovery/opencode-go-catalog.service';
@@ -28,7 +31,7 @@ import { KiroOauthService } from '../routing/oauth/kiro/kiro-oauth.service';
 import { XaiOauthService } from '../routing/oauth/xai/xai-oauth.service';
 import { ModelPricingCacheService } from '../model-prices/model-pricing-cache.service';
 import { computeTokenCost } from '../common/utils/cost-calculator';
-import type { ManifestErrorCode } from '../common/errors/error-codes';
+import { formatManifestError, type ManifestErrorCode } from '../common/errors/error-codes';
 import { scrubSecrets } from '../common/utils/secret-scrub';
 import { IngestEventBusService } from '../common/services/ingest-event-bus.service';
 import { TenantContext } from '../common/decorators/tenant-context.decorator';
@@ -69,6 +72,7 @@ export class PlaygroundService {
     private readonly customProviders: CustomProviderService,
     private readonly opencodeGoCatalog: OpencodeGoCatalogService,
     private readonly planGate: PlaygroundPlanGate,
+    private readonly config: ConfigService,
   ) {}
 
   /**
@@ -154,13 +158,28 @@ export class PlaygroundService {
           undefined,
           agent.id,
         ));
-      const keys = await this.providerKeyService.getProviderKeys(
+      const refusedBy = await this.providerKeyService.refusedBy(
+        agent.tenant_id,
+        { provider: dto.provider, authType, model: dto.model },
+        agent.id,
+      );
+      if (refusedBy) {
+        const message = formatManifestError('M304', {
+          model: dto.model,
+          scope: REFUSED_FOR[refusedBy],
+          dashboardUrl: getModelAccessUrl(this.config, refusedBy),
+        });
+        await this.recordRequestRejection(ctx.userId, agent, dto, 403, message, 'policy', 'M304');
+        return this.sendPreStreamError(res, 403, message);
+      }
+      const key = await this.providerKeyService.selectProviderKey(
         agent.tenant_id,
         dto.provider,
         authType,
+        undefined,
         agent.id,
+        dto.model,
       );
-      const key = keys[0];
       if (!key || key.apiKey === null) {
         const message = `No usable API key found for provider "${dto.provider}"`;
         await this.recordRequestRejection(ctx.userId, agent, dto, 404, message, 'config');
@@ -233,7 +252,11 @@ export class PlaygroundService {
     // endpoint on a DB row, fetched here and passed in.
     const customProvider = CustomProviderService.isCustom(dto.provider)
       ? await this.customProviderRepo.findOne({
-          where: { id: CustomProviderService.extractId(dto.provider), tenant_id: agent.tenant_id },
+          where: {
+            id: CustomProviderService.extractId(dto.provider),
+            tenant_id: agent.tenant_id,
+            removed_at: IsNull(),
+          },
         })
       : null;
     const { customEndpoint, forwardModel } = resolveForwardEndpoint({

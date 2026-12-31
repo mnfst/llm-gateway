@@ -6,20 +6,24 @@ import { VERSION } from './version';
 import { defaultOpenBrowser } from './oauth-login';
 import * as auth from './commands/auth';
 import * as agent from './commands/agent';
+import * as agentModels from './commands/agent-models';
 import * as provider from './commands/provider';
 import * as tags from './commands/tags';
 import * as view from './commands/view';
 import * as layout from './commands/layout';
+import * as providerModels from './commands/provider-models';
 import * as customProvider from './commands/custom-provider';
 import * as routing from './commands/routing';
 import { routingTest } from './commands/routing-test';
 import * as runCommand from './commands/run';
 import { reportUsage, urlFlagOf } from './telemetry';
 import * as models from './commands/models';
+import * as modelReplace from './commands/model-replace';
 import * as configure from './commands/configure';
 import * as requests from './commands/requests';
 import * as doctorCommand from './commands/doctor';
 import * as modelPrices from './commands/model-prices';
+import * as store from './commands/store';
 import * as catalog from './commands/catalog';
 import * as skill from './commands/skill';
 import { CATEGORY_CATALOG } from './provider-catalog.gen';
@@ -49,6 +53,8 @@ export const COMMANDS: Record<string, Handler> = {
   'agent configure': configure.agentConfigure,
   'agent get': agent.agentGet,
   'agent update': agent.agentUpdate,
+  'agent models get': agentModels.agentModelsGet,
+  'agent models set': agentModels.agentModelsSet,
   'agent delete': agent.agentDelete,
   'agent rotate-key': agent.agentRotateKey,
 
@@ -76,6 +82,8 @@ export const COMMANDS: Record<string, Handler> = {
   'provider custom remove': customProvider.providerCustom.remove,
   'provider disconnect': provider.providerDisconnect,
   'provider refresh': provider.providerRefresh,
+  'provider models get': providerModels.providerModelsGet,
+  'provider models set': providerModels.providerModelsSet,
 
   'routing status': routing.routingStatus,
   'routing test': routingTest,
@@ -96,9 +104,15 @@ export const COMMANDS: Record<string, Handler> = {
   run: runCommand.runCmd,
 
   models: models.modelsList,
+  'models replace': modelReplace.modelsReplace,
+  'models undo-replace': modelReplace.modelsUndoReplace,
   'model prices': modelPrices.modelPrices,
   'catalog status': catalog.catalogStatus,
   'catalog refresh': catalog.catalogRefresh,
+
+  'store list': store.storeList,
+  'store show': store.storeShow,
+  'store keys': store.storeKeys,
 
   doctor: doctorCommand.doctor,
 
@@ -131,6 +145,10 @@ Agents
   mnfst agent provider enable <name> <provider> [--auth-type <a>] [--connection <c>]
   mnfst agent provider disable <name> <provider> [--auth-type <a>] [--connection <c>] --yes
   mnfst agent key path <name> | mnfst agent key show <name> [--raw]
+  mnfst agent models get <name>
+    (the only models the key may use, the ones its routing uses, and the ones to choose from)
+  mnfst agent models set <name> --models <a,b> | --all | [--add <a,b>] [--remove <a,b>] [--provider <p>] [--auth-type <a>] [--replace-with <id>|none] [--no-replacement]
+    (--models allows these and no other; --all removes the limit; a request for another model gets M304)
   mnfst agent get <name> | mnfst agent update <name> [--name|--category|--platform] [--tag <name=value> ...] [--unset-tag <name> ...]
     (--tag adds or changes one tag, --unset-tag removes one (20 --unset-tag at most per call); with --name,
      --category or --platform everything applies in one write, or nothing does; every request of the key
@@ -142,7 +160,7 @@ Tags
   mnfst tags list                                    (every tag name of the workspace, its values, how many keys carry each)
 
 Dashboard list columns
-  mnfst view show <keys|requests>                      (the columns a list shows, in order, and the hidden ones; every tag name is a column)
+  mnfst view show <keys|requests|models>               (the columns a list shows, in order, and the hidden ones; every tag name is a column)
   mnfst view hide <list> <column> | mnfst view unhide <list> <column>
     (<column> is an id from view show, such as tag:team or cost, a tag name, or a heading;
      hiding a tag column leaves the tag on its keys)
@@ -151,7 +169,7 @@ Dashboard list columns
   mnfst view reset <list>                              (back to the default columns)
 
 Dashboard page layout
-  mnfst layout show <overview|key_overview>            (key_overview: the Overview of a key, one layout for every key; the blocks a page shows, in order, each with its width out of 12 columns, and the hidden ones)
+  mnfst layout show <overview|key_overview|model_overview>  (key_overview: the Overview of a key, one layout for every key; model_overview: the Usage tab of a model, one layout for every model; the blocks a page shows, in order, each with its width out of 12 columns, and the hidden ones)
   mnfst layout hide <page> <block> | mnfst layout unhide <page> <block>
     (<block> is an id from layout show, such as chart or model_usage, or a block name;
      a hidden block keeps its place and its width)
@@ -162,13 +180,18 @@ Dashboard page layout
 Providers
   mnfst provider list [--agent <name>]                 (connections; --agent annotates enabled per agent)
   mnfst provider catalog                               (everything connectable: ids + auth types)
-  mnfst provider connect <provider> [--credential-stdin | --credential-env <name>] [--agent <name>] [--connection <c>] [--region <r>] [--auth-type <a>]
+  mnfst provider connect <provider> [--credential-stdin | --credential-env <name>] [--agent <name>] [--connection <c>] [--region <r>] [--auth-type <a>] [--models <a,b>]
     (interactive terminals are prompted for the key, input hidden; a new connection is enabled on --agent (and the Playground) only,
-     or on every agent when --agent is omitted)
+     or on every agent when --agent is omitted; --models uses these models and no other, every model by default)
   mnfst provider refresh [<provider>] [--agent <name>] [--auth-type <a>] [--connection <c>]
     (re-runs model discovery tenant-wide and reports each connection's model count;
      the fix for a connection that is active with 0 cached models; --connection refreshes that one only)
-  mnfst provider disconnect <provider> --yes [--agent <name>] [--auth-type <a>] [--connection <c>]
+  mnfst provider models get <provider> [--auth-type <a>] [--connection <c>]
+    (the models of a connection: active ones, and the ones the provider added since you chose)
+  mnfst provider models set <provider> --models <a,b> | --all | [--add <a,b>] [--remove <a,b>] [--auth-type <a>] [--connection <c>] [--replace-with <id>|none] [--no-replacement]
+    (--models uses these and no other; --all uses every model, future ones included)
+  mnfst provider disconnect <provider> --yes [--auth-type <a>] [--connection <c>] [--replace-with <id>|none] [--no-replacement]
+    (erases the key and keeps its history; a route that used it is refused unless replaced)
     (--connection names one connection of a provider; --label, and --key-label on agent configure,
      still work as its former names)
   mnfst provider custom add --name <n> --endpoint <url> [--api openai|anthropic] [--credential-stdin|--credential-env <e>] [--agent <name>]
@@ -181,6 +204,16 @@ Models
   mnfst model prices [--provider <p>]                  (install-wide price list — no agent needed)
   mnfst catalog status                                 (the model catalog version this install holds and when it last checked)
   mnfst catalog refresh                                (self-hosted: check for a new catalog version now instead of within 5 min)
+
+Store (every model Manifest can serve, one line per model whoever serves it)
+  mnfst store list [--search <text>] [--active] [--provider <p> ...] [--auth-type <a> ...] [--maker <m> ...] [--feature <reasoning|tools|vision|audio|video> ...] [--output <text|image|audio|video> ...] [--min-context <tokens>] [--max-input-price <usd>]
+    (--active keeps the models the account uses; prices are dollars per million tokens)
+  mnfst store show <maker/model>                       (one model: who serves it, at what price, through which connections)
+  mnfst store keys <maker/model>                       (the keys that can use the model, and where each one does)
+  mnfst models replace <maker/model> [--with <maker/model>|none] [--agent <name> ...] [--except <name> ...] [--dry-run]
+    (every route, fallback and custom tier of the keys that use it, and the requests that name it;
+     without --with each key takes the closest model it may use; all or nothing; the output holds an undo)
+  mnfst models undo-replace <file>                     (puts back what a replacement changed, from its saved output)
 
 Routing readouts + custom-tier lifecycle (route writes go through mnfst agent configure; params set writes model params)
   mnfst routing status <agent>

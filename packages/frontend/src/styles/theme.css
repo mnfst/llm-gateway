@@ -80,6 +80,53 @@ h6 {
   margin-left: 0;
 }
 
+/* ── Checkboxes and radio buttons ───────────────────── */
+/* Drawn by the theme, at the size of the native ones: the border and the radius
+   of the other fields, and the green of the switches once ticked. */
+input[type='checkbox'],
+input[type='radio'] {
+  --check-color: var(--success);
+  appearance: none;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid hsl(var(--foreground) / 0.35);
+  border-radius: 4px;
+  background: hsl(var(--card)) center / 10px 10px no-repeat;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+input[type='radio'] {
+  border-radius: 50%;
+}
+input[type='checkbox']:hover,
+input[type='radio']:hover {
+  border-color: hsl(var(--check-color));
+}
+input[type='checkbox']:checked {
+  border-color: hsl(var(--check-color));
+  background-color: hsl(var(--check-color));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.5 5 9l4.5-5.5'/%3E%3C/svg%3E");
+}
+input[type='radio']:checked {
+  border-color: hsl(var(--check-color));
+  background-image: radial-gradient(hsl(var(--check-color)) 0 3px, transparent 3.5px);
+  background-size: 100% 100%;
+}
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ── Container sizes ───────────────────────────────── */
 .container--sm {
   max-width: 680px;
@@ -160,6 +207,182 @@ h6 {
 }
 
 .count-link:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* The connection that serves a model in a route: "via Work". */
+.route-via {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 200px;
+  padding: 2px 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-pill);
+  background: hsl(var(--muted) / 0.5);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.route-via--spaced {
+  margin-left: 4px;
+}
+
+.route-via__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+
+.route-via--menu {
+  cursor: pointer;
+}
+
+.route-via--menu:hover:not(:disabled) {
+  border-color: hsl(var(--foreground) / 0.3);
+}
+
+.route-via--menu:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}
+
+.route-via__picker {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.route-via__menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: var(--z-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  background: hsl(var(--background));
+  box-shadow: 0 4px 12px hsl(var(--foreground) / 0.08);
+}
+
+.route-via__option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: hsl(var(--foreground));
+  font-size: var(--font-size-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.route-via__option:hover:not(:disabled) {
+  background: hsl(var(--muted));
+}
+
+.route-via__option--first {
+  margin-bottom: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid hsl(var(--border));
+  border-radius: 4px 4px 0 0;
+}
+
+.route-via__option--used {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.route-via__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.route-via__dot--on {
+  background: currentColor;
+}
+
+/* Removed connections in the Provider connections table: hidden behind one
+   line that counts them, greyed when shown. */
+.data-table__row--removed td {
+  color: hsl(var(--muted-foreground));
+}
+
+.data-table__row--removed td > * {
+  opacity: 0.7;
+}
+
+.removed-connections__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.removed-connections__erase {
+  padding: 0;
+  border: none;
+  background: none;
+  color: hsl(var(--muted-foreground));
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.removed-connections__erase:hover {
+  color: hsl(var(--destructive));
+}
+
+.removed-connections__badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed hsl(var(--border));
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.removed-connections td {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--font-size-xs);
+}
+
+.removed-connections td > span {
+  margin-right: var(--gap-sm);
+}
+
+.removed-connections__toggle {
+  border: none;
+  background: none;
+  padding: 0;
+  color: hsl(var(--foreground));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.removed-connections__toggle:focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
 }
@@ -543,13 +766,9 @@ h6 {
   overflow-y: auto;
 }
 
-.sidebar__section-label {
-  padding: var(--gap-md) var(--gap-lg) var(--gap-xs);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+.sidebar__divider {
+  margin: var(--gap-sm) var(--gap-lg);
+  border-top: 1px solid hsl(var(--border));
 }
 
 .sidebar__link {

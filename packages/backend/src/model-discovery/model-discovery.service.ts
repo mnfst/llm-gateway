@@ -1,8 +1,17 @@
 import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { type AuthType, type ModelModality } from 'manifest-shared';
+import { Repository, IsNull } from 'typeorm';
+import {
+  isModelSelected,
+  settleSelection,
+  withCatalogModels,
+  type ModelSelection,
+  type AllowedModel,
+  type AuthType,
+  type ModelModality,
+} from 'manifest-shared';
 import { TenantProvider } from '../entities/tenant-provider.entity';
+import { Agent } from '../entities/agent.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
 import { CustomProvider } from '../entities/custom-provider.entity';
 import {
@@ -11,6 +20,7 @@ import {
   PROVIDER_NON_CHAT,
   filterNonChatModels,
   type ProviderModelFetchOptions,
+  ModelListUnavailableError,
 } from './provider-model-fetcher.service';
 import { ProviderModelRegistryService } from './provider-model-registry.service';
 import { DiscoveredModel, DEFAULT_CONTEXT_WINDOW, ownModelsFirst } from './model-fetcher';
@@ -45,6 +55,7 @@ import {
 import { getZaiCodingPlanBaseUrl } from '../routing/zai-region';
 import { CopilotTokenService } from '../routing/proxy/copilot-token.service';
 import { ProviderParamSpecService } from '../routing/routing-core/provider-param-spec.service';
+import { isRouteInLimit } from '../routing/routing-core/model-access';
 import type { SubscriptionCatalogModel } from '../routing/routing-core/modelparams-model-listing';
 import {
   findOpenRouterPrefix,
@@ -94,6 +105,52 @@ function nonChatFilterKey(providerId: string, authType: AuthType): string {
   return normalizedProvider;
 }
 
+function isCustomConnection(connection: TenantProvider): boolean {
+  return connection.provider.startsWith('custom:');
+}
+
+/** A custom provider's models live on its own row, never in `cached_models`. */
+function customProviderModels(custom: CustomProvider, authType: AuthType): DiscoveredModel[] {
+  if (!Array.isArray(custom.models)) return [];
+  const perToken = (perMillion: number | null | undefined) =>
+    perMillion != null ? perMillion / 1_000_000 : null;
+  return custom.models.map((m) => ({
+    id: customModelKey(custom.id, m.model_name),
+    displayName: m.model_name,
+    provider: customProviderKey(custom.id),
+    authType,
+    contextWindow: m.runtime_context_window ?? m.context_window ?? DEFAULT_CONTEXT_WINDOW,
+    ...(m.runtime_context_window != null && { contextWindowSource: 'runtime' as const }),
+    inputPricePerToken: perToken(m.input_price_per_million_tokens),
+    outputPricePerToken: perToken(m.output_price_per_million_tokens),
+    capabilityReasoning: false,
+    capabilityCode: false,
+    qualityScore: 2,
+    providerName: custom.name,
+    ...(custom.alias ? { providerAlias: custom.alias } : {}),
+  }));
+}
+
+/** The address of a provider that has one per region. */
+function regionalEndpoint(
+  provider: Pick<TenantProvider, 'provider' | 'auth_type' | 'region'>,
+): string | undefined {
+  if (
+    provider.provider.toLowerCase() === 'minimax' &&
+    provider.auth_type === 'api_key' &&
+    provider.region === 'cn'
+  ) {
+    return `${MINIMAX_BASE_URLS.cn}/v1`;
+  }
+  if (isQwenProvider(provider.provider) && isQwenResolvedEndpoint(provider.region)) {
+    return getQwenCompatibleBaseUrl(provider.region);
+  }
+  if (isBedrockProvider(provider.provider) && isBedrockRegion(provider.region)) {
+    return getBedrockMantleBaseUrl(provider.region);
+  }
+  return undefined;
+}
+
 /** A list's model ids as one comparable value. */
 function modelIds(models: readonly DiscoveredModel[] | null): string {
   return JSON.stringify((models ?? []).map((m) => m.id).sort());
@@ -108,6 +165,12 @@ interface ModelsCacheEntry {
   expiresAt: number;
   /** The model catalog version the list was assembled with; a newer one makes it stale. */
   catalogVersion: number | null;
+}
+
+interface LimitCacheEntry {
+  tenantId: string;
+  data: AllowedModel[] | null;
+  expiresAt: number;
 }
 
 interface DiscoverModelsOptions {
@@ -129,6 +192,8 @@ export class ModelDiscoveryService {
   // (below) and by ResolveService bridging RoutingCacheService.invalidateAgent
   // to invalidate() — see ResolveService for the wiring.
   private readonly modelsCache = new Map<string, ModelsCacheEntry>();
+  /** The limit of each key, dropped together with its model list. */
+  private readonly limitCache = new Map<string, LimitCacheEntry>();
 
   constructor(
     @InjectRepository(TenantProvider)
@@ -157,6 +222,9 @@ export class ModelDiscoveryService {
     @Optional()
     @Inject(ModelCatalogService)
     private readonly modelCatalog: ModelCatalogService | null = null,
+    @Optional()
+    @InjectRepository(Agent)
+    private readonly agentRepo: Repository<Agent> | null = null,
   ) {}
 
   /**
@@ -168,6 +236,22 @@ export class ModelDiscoveryService {
     return (this.paramSpecs?.listSubscriptionModels(providerId) ?? []).filter(
       (model) => !blocked?.has(model.id),
     );
+  }
+
+  /**
+   * Whether the provider rejects an API key outright (401), asked before the
+   * key is saved. Any other answer, or none, says nothing about the key.
+   */
+  async refusesKey(provider: string, apiKey: string, region: string | null): Promise<boolean> {
+    // Which region a Qwen key belongs to is only worked out when it is saved.
+    if (isQwenProvider(provider) && !isQwenResolvedEndpoint(region)) return false;
+    const endpoint = regionalEndpoint({ provider, auth_type: 'api_key', region });
+    try {
+      await this.fetcher.fetch(provider, apiKey, 'api_key', endpoint, { requireAnswer: true });
+      return false;
+    } catch (err) {
+      return err instanceof ModelListUnavailableError && err.status === 401;
+    }
   }
 
   async discoverModels(
@@ -234,19 +318,7 @@ export class ModelDiscoveryService {
         }
       }
     }
-    if (
-      lowerProvider === 'minimax' &&
-      provider.auth_type === 'api_key' &&
-      provider.region === 'cn'
-    ) {
-      endpointOverride = `${MINIMAX_BASE_URLS.cn}/v1`;
-    }
-    if (isQwenProvider(provider.provider) && isQwenResolvedEndpoint(provider.region)) {
-      endpointOverride = getQwenCompatibleBaseUrl(provider.region);
-    }
-    if (isBedrockProvider(provider.provider) && isBedrockRegion(provider.region)) {
-      endpointOverride = getBedrockMantleBaseUrl(provider.region);
-    }
+    endpointOverride = regionalEndpoint(provider) ?? endpointOverride;
     if (
       provider.provider.toLowerCase() === 'zai' &&
       provider.auth_type === 'subscription' &&
@@ -441,13 +513,26 @@ export class ModelDiscoveryService {
       return provider.cached_models ?? [];
     }
 
+    // A model the catalog added, and that was on, stays on once the provider lists it itself.
+    const before = provider.model_selection;
+    const carried = (this.selectionOf(provider)?.models ?? []).filter(
+      (id) => !before!.models.includes(id) && models.some((model) => model.id === id),
+    );
     provider.cached_models = models;
     provider.models_fetched_at = new Date().toISOString();
     // Only these columns: the credential may have been refreshed, or the
     // connection disconnected, since this row was read.
+    // A choice made while connecting could not say yet what the provider lists.
+    const unsettled = before?.known.length === 0;
+    // What the catalog adds today is part of what the choice was made from.
+    provider.model_selection = settleSelection(
+      before && carried.length > 0 ? { ...before, models: [...before.models, ...carried] } : before,
+      unsettled ? this.connectionModels(provider).map((model) => model.id) : [],
+    );
     await this.providerRepo.update(provider.id, {
       cached_models: provider.cached_models,
       models_fetched_at: provider.models_fetched_at,
+      ...((unsettled || carried.length > 0) && { model_selection: provider.model_selection }),
     });
     await this.invalidateProviderAccess(provider);
 
@@ -614,8 +699,35 @@ export class ModelDiscoveryService {
     };
   }
 
+  /** The only models a key may use; null when it may use every active one. */
+  async getAllowedModels(tenantId: string, agentId: string): Promise<AllowedModel[] | null> {
+    const cached = this.limitCache.get(agentId);
+    if (cached && cached.expiresAt > Date.now()) return cached.data;
+    const agent = await this.agentRepo?.findOne({
+      where: { id: agentId, tenant_id: tenantId },
+      select: { id: true, allowed_models: true },
+    });
+    const data = agent?.allowed_models ?? null;
+    const now = Date.now();
+    for (const [key, entry] of this.limitCache) {
+      if (entry.expiresAt <= now) this.limitCache.delete(key);
+    }
+    this.limitCache.set(agentId, { tenantId, data, expiresAt: now + MODELS_CACHE_TTL_MS });
+    return data;
+  }
+
   /**
-   * Cached view of an agent's discovered models (2-minute TTL). Returns the
+   * Every model the connections of an agent serve, the ones it may not use
+   * included. Only to tell a model that is off from one that does not exist.
+   */
+  async listServedModels(tenantId: string, agentId: string): Promise<DiscoveredModel[]> {
+    return this.fetchModelsForAgent(tenantId, agentId, { unrestricted: true });
+  }
+
+  /**
+   * Cached view of the models an agent can use (2-minute TTL): the ones the
+   * account turned off, and the ones outside the limit of the key, are left
+   * out. Returns the
    * cached list when warm, otherwise runs the full DB-backed assembly and
    * caches the result. Invalidated on any provider mutation (see invalidate()).
    */
@@ -651,6 +763,7 @@ export class ModelDiscoveryService {
    */
   invalidate(agentId: string): void {
     this.modelsCache.delete(agentId);
+    this.limitCache.delete(agentId);
   }
 
   /**
@@ -659,8 +772,10 @@ export class ModelDiscoveryService {
    * every agent publishes at once (bridged from RoutingCacheService).
    */
   invalidateTenant(tenantId: string): void {
-    for (const [agentId, entry] of this.modelsCache) {
-      if (entry.tenantId === tenantId) this.modelsCache.delete(agentId);
+    for (const cache of [this.modelsCache, this.limitCache]) {
+      for (const [agentId, entry] of cache) {
+        if (entry.tenantId === tenantId) cache.delete(agentId);
+      }
     }
   }
 
@@ -679,7 +794,11 @@ export class ModelDiscoveryService {
   private async fetchModelsForAgent(
     tenantId: string,
     agentId?: string,
+    { unrestricted = false } = {},
   ): Promise<DiscoveredModel[]> {
+    const limit = agentId && !unrestricted ? await this.getAllowedModels(tenantId, agentId) : null;
+    const isSelected = (connection: TenantProvider | undefined, model: DiscoveredModel) =>
+      unrestricted || isModelSelected(connection && this.selectionOf(connection), model.id);
     const allProviders = filterProvidersForDeployment(
       await this.providerRepo.find({
         where: { tenant_id: tenantId, is_active: true },
@@ -687,94 +806,126 @@ export class ModelDiscoveryService {
     );
     const providers = await this.filterProvidersForAgent(allProviders, agentId);
 
+    const customProviders = await this.customProviderRepo.find({
+      where: { tenant_id: tenantId, removed_at: IsNull() },
+    });
     const models: DiscoveredModel[] = [];
-    const seen = new Map<string, number>();
+    const seen = new Set<string>();
+    const push = (model: DiscoveredModel) => {
+      if (!isRouteInLimit(limit, { ...model, model: model.id })) return;
+      // Deduplicate by the routable tuple, not just model ID. Multiple
+      // providers can expose the same native model name, and the picker must
+      // keep each provider-specific route selectable.
+      const key = `${model.provider.toLowerCase()}::${model.authType}::${model.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      models.push(model);
+    };
 
-    for (const p of providers) {
-      if (p.provider.startsWith('custom:')) continue;
-      const rawCached = Array.isArray(p.cached_models) ? p.cached_models : [];
-      const providerAuthType: AuthType = p.auth_type;
-      const providerId = p.provider.toLowerCase();
-      const filterKey = nonChatFilterKey(providerId, providerAuthType);
-      const cached = filterNonChatModels(rawCached, filterKey);
-      const entries = this.modelCatalog?.modelsFor(p.provider, p.auth_type) ?? [];
-      for (const cachedModel of withCatalogNames(cached, entries)) {
-        const m =
-          providerAuthType === 'subscription'
-            ? reconcileCachedSubscriptionContextWindow(cachedModel, p.provider)
-            : cachedModel;
-        const effectiveAuthType = m.authType ?? providerAuthType;
-        // Deduplicate by the routable tuple, not just model ID. Multiple
-        // providers can expose the same native model name, and the picker must
-        // keep each provider-specific route selectable.
-        const dedupeKey = `${providerId}::${effectiveAuthType}::${m.id}`;
-        if (!seen.has(dedupeKey)) {
-          seen.set(dedupeKey, models.length);
-          models.push({
-            ...m,
-            provider: p.provider,
-            authType: effectiveAuthType,
-            ...(retiredFromPlan(entries, effectiveAuthType, m.id) && { retired: true as const }),
-          });
-        }
-      }
-      for (const extra of filterNonChatModels(this.catalogAdditionsFor(p, cached), filterKey)) {
-        const dedupeKey = `${providerId}::${providerAuthType}::${extra.id}`;
-        if (seen.has(dedupeKey)) continue;
-        seen.set(dedupeKey, models.length);
-        models.push(extra);
-      }
-    }
-
-    // Build auth_type lookup for custom providers from their tenant_providers rows
-    const customAuthTypes = new Map<string, AuthType>();
-    for (const p of providers) {
-      if (p.provider.startsWith('custom:')) {
-        customAuthTypes.set(p.provider, p.auth_type);
-      }
+    for (const provider of providers) {
+      if (isCustomConnection(provider)) continue;
+      this.connectionModels(provider)
+        .filter((model) => isSelected(provider, model))
+        .forEach(push);
     }
 
     // With an agent context, only custom providers attached through their
     // backing tenant_provider row are visible. Tenant-wide lookups keep all custom
     // providers for global provider pages and background refreshes.
-    const customProviders: CustomProvider[] = await this.customProviderRepo.find({
-      where: { tenant_id: tenantId },
-    });
-    for (const cp of customProviders) {
-      if (!Array.isArray(cp.models)) continue;
-      const cpKey = customProviderKey(cp.id);
-      if (agentId && !customAuthTypes.has(cpKey)) continue;
-      for (const m of cp.models) {
-        const modelKey = customModelKey(cp.id, m.model_name);
-        if (seen.has(modelKey)) continue;
-        seen.set(modelKey, models.length);
-        const inputPerToken =
-          m.input_price_per_million_tokens != null
-            ? m.input_price_per_million_tokens / 1_000_000
-            : null;
-        const outputPerToken =
-          m.output_price_per_million_tokens != null
-            ? m.output_price_per_million_tokens / 1_000_000
-            : null;
-        models.push({
-          id: modelKey,
-          displayName: m.model_name,
-          provider: cpKey,
-          authType: customAuthTypes.get(cpKey) ?? 'api_key',
-          contextWindow: m.runtime_context_window ?? m.context_window ?? DEFAULT_CONTEXT_WINDOW,
-          ...(m.runtime_context_window != null && { contextWindowSource: 'runtime' }),
-          inputPricePerToken: inputPerToken,
-          outputPricePerToken: outputPerToken,
-          capabilityReasoning: false,
-          capabilityCode: false,
-          qualityScore: 2,
-          providerName: cp.name,
-          ...(cp.alias ? { providerAlias: cp.alias } : {}),
-        });
-      }
+    const customConnections = new Map(
+      providers.filter(isCustomConnection).map((p) => [p.provider, p]),
+    );
+    for (const custom of customProviders) {
+      const connection = customConnections.get(customProviderKey(custom.id));
+      if (agentId && !connection) continue;
+      customProviderModels(custom, connection?.auth_type ?? 'api_key')
+        .filter((model) => isSelected(connection, model))
+        .forEach(push);
     }
 
     return models;
+  }
+
+  /**
+   * The chat models of a connection to a known provider: the ones its last
+   * refresh stored, named by the model catalog where the provider gave an id
+   * only, then the ones the catalog adds (see catalogAdditions). The routes of
+   * a key and the Models page both read it, so they never disagree on what a
+   * connection serves.
+   */
+  connectionModels(p: TenantProvider): DiscoveredModel[] {
+    const rawCached = Array.isArray(p.cached_models) ? p.cached_models : [];
+    const providerAuthType: AuthType = p.auth_type;
+    const filterKey = nonChatFilterKey(p.provider, providerAuthType);
+    const cached = filterNonChatModels(rawCached, filterKey);
+    const entries = this.modelCatalog?.modelsFor(p.provider, p.auth_type) ?? [];
+    const models: DiscoveredModel[] = [];
+    const seen = new Set<string>();
+    for (const cachedModel of withCatalogNames(cached, entries)) {
+      const m =
+        providerAuthType === 'subscription'
+          ? reconcileCachedSubscriptionContextWindow(cachedModel, p.provider)
+          : cachedModel;
+      const effectiveAuthType = m.authType ?? providerAuthType;
+      const key = `${effectiveAuthType}::${m.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      models.push({
+        ...m,
+        provider: p.provider,
+        authType: effectiveAuthType,
+        ...(retiredFromPlan(entries, effectiveAuthType, m.id) && { retired: true as const }),
+      });
+    }
+    for (const extra of filterNonChatModels(this.catalogAdditionsFor(p, cached), filterKey)) {
+      const key = `${providerAuthType}::${extra.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      models.push(extra);
+    }
+    return models;
+  }
+
+  /**
+   * The models the account uses on a connection: its choice, and what the
+   * catalog added since (see withCatalogModels). Every reader of a choice goes
+   * through here, so the routes, the Models page and the limits of keys agree.
+   */
+  selectionOf(p: TenantProvider): ModelSelection | null {
+    if (!p.model_selection || isCustomConnection(p)) return p.model_selection ?? null;
+    return withCatalogModels(
+      p.model_selection,
+      this.connectionModels(p)
+        .filter((model) => model.fromCatalog)
+        .map((model) => model.id),
+    );
+  }
+
+  /**
+   * The models of each active connection of the tenant, with the connection
+   * that serves them. The agent-facing list above drops that link, because two
+   * connections of one provider publish the same routable model.
+   */
+  async listConnectionModels(
+    tenantId: string,
+  ): Promise<Array<{ connection: TenantProvider; models: DiscoveredModel[] }>> {
+    const [rows, customProviders] = await Promise.all([
+      this.providerRepo.find({
+        where: { tenant_id: tenantId, is_active: true },
+        order: { priority: 'ASC', id: 'ASC' },
+      }),
+      this.customProviderRepo.find({ where: { tenant_id: tenantId } }),
+    ]);
+    const customByKey = new Map(customProviders.map((cp) => [customProviderKey(cp.id), cp]));
+    return filterProvidersForDeployment(rows).map((connection) => {
+      const custom = customByKey.get(connection.provider);
+      return {
+        connection,
+        models: custom
+          ? customProviderModels(custom, connection.auth_type)
+          : this.connectionModels(connection),
+      };
+    });
   }
 
   /**

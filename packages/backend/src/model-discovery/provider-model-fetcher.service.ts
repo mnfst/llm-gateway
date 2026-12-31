@@ -1122,10 +1122,20 @@ export interface ProviderModelFetchOptions {
    * can't be reached.
    */
   previousModels?: readonly DiscoveredModel[];
+  /** Throws ModelListUnavailableError even without a previous list. */
+  requireAnswer?: boolean;
 }
 
 /** The provider's model list could not be read this time, so the last one still stands. */
-export class ModelListUnavailableError extends Error {}
+export class ModelListUnavailableError extends Error {
+  constructor(
+    message: string,
+    /** What the provider answered, when it did. */
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
 
 /**
  * Whether a refused /models call is a passing failure. The other statuses (403,
@@ -1156,7 +1166,8 @@ export class ProviderModelFetcherService {
     try {
       return await this.fetchLive(providerId, apiKey, authType, endpointOverride, options);
     } catch (err) {
-      if (err instanceof ModelListUnavailableError && !options?.previousModels?.length) return [];
+      const mustAnswer = options?.requireAnswer || !!options?.previousModels?.length;
+      if (err instanceof ModelListUnavailableError && !mustAnswer) return [];
       throw err;
     }
   }
@@ -1164,7 +1175,10 @@ export class ProviderModelFetcherService {
   /** The answer to a refused /models call: empty when the provider has no list to give. */
   private refused(providerId: string, status: number): DiscoveredModel[] {
     if (isPassingFailure(status)) {
-      throw new ModelListUnavailableError(`${providerId} returned ${status} for its model list`);
+      throw new ModelListUnavailableError(
+        `${providerId} returned ${status} for its model list`,
+        status,
+      );
     }
     return [];
   }

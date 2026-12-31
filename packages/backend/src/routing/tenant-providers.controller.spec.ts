@@ -1,6 +1,14 @@
+import { IsNull, Not } from 'typeorm';
 import { TenantProvidersController } from './tenant-providers.controller';
 import type { TenantContext } from '../common/decorators/tenant-context.decorator';
 import type { TenantProvider } from '../entities/tenant-provider.entity';
+
+/** What a connection serves when the model catalog adds nothing to it. */
+const storedModels = {
+  selectionOf: (p: { model_selection?: unknown }) => p.model_selection ?? null,
+  connectionModels: (p: { cached_models?: unknown }) =>
+    Array.isArray(p.cached_models) ? p.cached_models : [],
+};
 
 describe('TenantProvidersController', () => {
   const previousMode = process.env['MANIFEST_MODE'];
@@ -33,6 +41,8 @@ describe('TenantProvidersController', () => {
       updated_at: '2026-01-01T00:00:00.000Z',
       cached_models: [{ id: 'gpt-4o' }] as never,
       models_fetched_at: '2026-01-01T00:00:00.000Z',
+      model_selection: null,
+      removed_at: null,
     }) as TenantProvider;
 
   describe('refreshing one connection', () => {
@@ -98,7 +108,7 @@ describe('TenantProvidersController', () => {
       {} as never,
       {} as never,
       { enableProviderForAllAgents } as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -143,14 +153,16 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
 
     const result = await controller.listProviders(ctx);
 
-    expect(providerRepo.find).toHaveBeenCalledWith({ where: { tenant_id: 'tenant-1' } });
+    expect(providerRepo.find).toHaveBeenCalledWith({
+      where: { tenant_id: 'tenant-1', removed_at: IsNull() },
+    });
     expect(providerRepo.delete).not.toHaveBeenCalled();
     expect(result.providers).toEqual([
       expect.objectContaining({
@@ -177,7 +189,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -201,7 +213,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -228,7 +240,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([{ id: 'runtime-id', name: 'LM Studio' }]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -236,6 +248,63 @@ describe('TenantProvidersController', () => {
     const result = await controller.listProviders(ctx);
 
     expect(result.providers.map((provider) => provider.provider)).toEqual(['custom:runtime-id']);
+  });
+
+  it('lists the removed connections that served requests when asked for history', async () => {
+    const live = makeProvider('live-row', 'Default');
+    const gone = {
+      ...makeProvider('gone-row', 'Old'),
+      is_active: false,
+      removed_at: '2026-12-20 10:00:00',
+    };
+    const unused = { ...makeProvider('unused-row', 'Spare'), removed_at: '2026-12-21 10:00:00' };
+    const lab = {
+      ...makeProvider('lab-row', 'Default'),
+      provider: 'custom:lab-id',
+      removed_at: '2026-12-22 10:00:00',
+    };
+    const providerRepo = {
+      find: jest
+        .fn()
+        .mockResolvedValueOnce([live])
+        .mockResolvedValueOnce([gone, unused, lab])
+        .mockResolvedValueOnce([live])
+        .mockResolvedValueOnce([]),
+      query: jest
+        .fn()
+        .mockResolvedValueOnce([{ id: 'gone-row' }, { id: 'lab-row' }])
+        .mockResolvedValueOnce([{ id: 'lab-id', name: 'Lab' }])
+        .mockResolvedValueOnce([]),
+    };
+    const controller = new TenantProvidersController(
+      providerRepo as never,
+      { getAll: jest.fn().mockReturnValue([]) } as never,
+      { list: jest.fn().mockResolvedValue([]) } as never,
+      {} as never,
+      storedModels as never,
+      {} as never,
+      {} as never,
+    );
+
+    const result = await controller.listProviders(ctx, 'true');
+
+    const connections = result.providers.flatMap((group) =>
+      group.connections.map((c) => [c.id, c.removed_at ?? null]),
+    );
+    expect(connections).toEqual([
+      ['live-row', null],
+      ['gone-row', new Date('2026-12-20 10:00:00').toISOString()],
+      ['lab-row', new Date('2026-12-22 10:00:00').toISOString()],
+    ]);
+    expect(result.providers.find((g) => g.provider === 'custom:lab-id')!.display_name).toBe('Lab');
+    expect(providerRepo.find).toHaveBeenNthCalledWith(2, {
+      where: { tenant_id: 'tenant-1', removed_at: Not(IsNull()) },
+    });
+
+    // A tenant with no removed connection runs no history query.
+    const plain = await controller.listProviders(ctx, 'true');
+    expect(plain.providers.flatMap((g) => g.connections.map((c) => c.id))).toEqual(['live-row']);
+    expect(providerRepo.query).toHaveBeenCalledTimes(3);
   });
 
   it('returns empty providers when ctx has no tenant (fresh account)', async () => {
@@ -246,7 +315,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       customProviderService as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -287,7 +356,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -319,7 +388,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -341,7 +410,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -369,7 +438,7 @@ describe('TenantProvidersController', () => {
         ]),
       } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -407,6 +476,47 @@ describe('TenantProvidersController', () => {
     expect(result.model_counts).toEqual({ openai: 2, anthropic: 1 });
   });
 
+  it('counts the models in use and the new ones', async () => {
+    const chosen = (models: string[], known: string[]) => ({ models, initial: null, known });
+    const rows = [
+      {
+        ...makeProvider('p1', 'Work'),
+        cached_models: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+        model_selection: chosen(['a'], ['a', 'b']),
+      },
+      {
+        ...makeProvider('p2', 'Gateway'),
+        provider: 'custom:u-9',
+        model_selection: chosen(['custom:u-9/x'], ['custom:u-9/x', 'custom:u-9/y']),
+      },
+      makeProvider('p3', 'All'),
+    ];
+    const custom = { id: 'u-9', name: 'MyLLM', models: [{ model_name: 'x' }, { model_name: 'y' }] };
+    const controller = new TenantProvidersController(
+      { find: jest.fn().mockResolvedValue(rows) } as never,
+      { getAll: jest.fn().mockReturnValue([]) } as never,
+      { list: jest.fn().mockResolvedValue([custom]) } as never,
+      {} as never,
+      storedModels as never,
+      {} as never,
+      {} as never,
+    );
+    const { providers } = await controller.listProviders(ctx);
+    const counts = providers.flatMap((group) =>
+      group.connections.map((c) => [
+        c.id,
+        c.cached_model_count,
+        c.active_model_count,
+        c.new_model_count,
+      ]),
+    );
+    expect(counts).toEqual([
+      ['p1', 3, 1, 1],
+      ['p3', 1, 1, 0],
+      ['p2', 2, 1, 0],
+    ]);
+  });
+
   it('resolves display_name for custom provider groups', async () => {
     const providerRepo = {
       find: jest
@@ -421,7 +531,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       customProviderService as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );
@@ -449,7 +559,7 @@ describe('TenantProvidersController', () => {
       { getAll: jest.fn().mockReturnValue([]) } as never,
       { list: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
-      {} as never,
+      storedModels as never,
       {} as never,
       {} as never,
     );

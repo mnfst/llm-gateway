@@ -520,6 +520,7 @@ export class TimeseriesQueriesService {
         agent_category: a.agent_category ?? null,
         agent_platform: a.agent_platform ?? null,
         tags: a.tags ?? {},
+        model_limit: a.allowed_models?.length ?? null,
         message_count: requestStats?.count ?? stats?.message_count ?? 0,
         last_active:
           [requestStats?.last_active, stats?.last_active].filter(Boolean).sort().at(-1) ||
@@ -575,6 +576,7 @@ export class TimeseriesQueriesService {
         agent_category: agent.agent_category ?? null,
         agent_platform: agent.agent_platform ?? null,
         tags: agent.tags ?? {},
+        model_limit: agent.allowed_models?.length ?? null,
         message_count: usage?.message_count ?? 0,
         last_active: usage?.last_active || toIsoDate(agent.created_at),
         total_cost: usage?.total_cost ?? 0,
@@ -746,7 +748,7 @@ export class TimeseriesQueriesService {
 
     const qb = this.turnRepo.createQueryBuilder('at').select(bucketExpr, bucketAlias);
     const series = selectSeries(qb, 'at', tagOptions.groupTag);
-    qb.addSelect(`COALESCE(SUM(${costExpr}), 0)`, 'cost')
+    qb.addSelect(`SUM(${costExpr})`, 'cost')
       .where('at.timestamp >= :cutoff', { cutoff })
       .andWhere('at.agent_name IS NOT NULL');
     // Semi-join exclusion (see getPerAgentTimeseries): no double-count, no leak.
@@ -764,10 +766,11 @@ export class TimeseriesQueriesService {
       .orderBy(bucketAlias, 'ASC')
       .getRawMany();
 
-    return foldTagGroup(
+    const pivot = foldTagGroup(
       pivotByKey(rows, bucketAlias, series.keyField, 'cost'),
       tagOptions.groupTag,
     );
+    return { ...pivot, total: knownTotal(rows, 'cost') };
   }
 
   async getAgentUsageTimeseries(
@@ -1146,6 +1149,13 @@ function pivotByKey(
   });
 
   return { agents: keys, timeseries };
+}
+
+/** The sum of the amounts that are known: null when there are rows but no known amount. */
+function knownTotal(rows: Array<Record<string, unknown>>, valueField: string): number | null {
+  const known = rows.map((row) => row[valueField]).filter((value) => value != null);
+  if (rows.length > 0 && known.length === 0) return null;
+  return known.reduce<number>((total, value) => total + Number(value), 0);
 }
 
 function pivotUsageRows(
