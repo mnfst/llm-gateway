@@ -17,10 +17,10 @@
     "@solidjs/meta": "^0.29.4",
     "@solidjs/router": "^0.16.2",
     "better-auth": "1.7.30",
-    "dompurify": "^3.5.1",
-    "highlight.js": "^11.12.0",
+    "dompurify": "^3.5.2",
+    "highlight.js": "^11.13.0",
     "manifest-shared": "*",
-    "marked": "^18.4.1",
+    "marked": "^18.4.4",
     "motion": "^12.42.2",
     "solid-js": "^1.9.20",
     "uplot": "^1.6.31"
