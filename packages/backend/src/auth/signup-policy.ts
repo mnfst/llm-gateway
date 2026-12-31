@@ -1,9 +1,8 @@
 /**
  * Whether new accounts may be created on this install (discussion #2715).
  *
- * `SIGNUPS_ENABLED=true` keeps registration open and `SIGNUPS_ENABLED=false`
- * closes it. Unset, it follows the deployment mode: open on Manifest Cloud,
- * closed on self-hosted, where an instance reachable from the network would
+ * Registration is closed unless `SIGNUPS_ENABLED=true`, on Manifest Cloud and
+ * on self-hosted installs alike: an instance reachable from the network would
  * otherwise let anyone register. The first account is always allowed, so the
  * setup wizard still creates the admin on a fresh install.
  *
@@ -12,22 +11,24 @@
  * report the same answer to the dashboard.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { isSelfHosted } from '../common/utils/detect-self-hosted';
 
 const TRUTHY = new Set(['true', '1', 'yes', 'on']);
-const FALSEY = new Set(['false', '0', 'no', 'off']);
+
+export const SELF_HOSTING_GUIDE_URL = 'https://manifest.build/docs/self-hosted';
 
 export const SIGNUPS_DISABLED_MESSAGE =
   'Sign-ups are closed on this Manifest instance. Ask its administrator for access.';
 
-export function signupsEnabled(
-  env: NodeJS.ProcessEnv = process.env,
-  selfHosted: () => boolean = isSelfHosted,
-): boolean {
+export const CLOUD_SIGNUPS_DISABLED_MESSAGE = `Manifest Cloud doesn't accept new accounts. Run Manifest on your own server: ${SELF_HOSTING_GUIDE_URL}`;
+
+/** What a refused sign-up is told: Manifest Cloud has no administrator to ask. */
+export function signupsDisabledMessage(selfHosted: boolean): string {
+  return selfHosted ? SIGNUPS_DISABLED_MESSAGE : CLOUD_SIGNUPS_DISABLED_MESSAGE;
+}
+
+export function signupsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = env['SIGNUPS_ENABLED']?.trim().toLowerCase();
-  if (raw && TRUTHY.has(raw)) return true;
-  if (raw && FALSEY.has(raw)) return false;
-  return !selfHosted();
+  return raw !== undefined && TRUTHY.has(raw);
 }
 
 /**

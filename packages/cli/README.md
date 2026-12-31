@@ -21,10 +21,10 @@ npx manifest --help
 
 ## Quick start
 
-Sign in to the hosted Manifest, then create an agent and connect a provider:
+Sign in to your Manifest, then create an agent and connect a provider:
 
 ```bash
-mnfst login
+mnfst login --url http://localhost:2099
 mnfst agent create --name my-app --platform openai-sdk
 mnfst provider connect openai --agent my-app --credential-env OPENAI_API_KEY
 mnfst models my-app --provider openai
@@ -35,13 +35,9 @@ mnfst agent setup my-app
 
 Set `OPENAI_API_KEY` in your environment before connecting the provider. Choose a model shown by `mnfst models` if `gpt-4o-mini` is unavailable to your account. `mnfst agent setup` returns wiring instructions with the agent key masked.
 
-For a self-hosted Manifest, pass its URL when you sign in:
+`--url` is the address of your Manifest: `http://localhost:2099` for a Docker install on this machine, or the URL of your server. The CLI uses that server for later commands. You can select another server with `--url` or `MANIFEST_URL`.
 
-```bash
-mnfst login --url https://gateway.example.com
-```
-
-The CLI uses that server for later commands. You can select another server with `--url` or `MANIFEST_URL`.
+Without `--url`, `mnfst login` signs in to Manifest Cloud (`https://app.manifest.build`), which is closed to new accounts.
 
 ## Useful commands
 

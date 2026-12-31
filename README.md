@@ -52,19 +52,15 @@ Manifest is an open-source LLM gateway for AI agents and apps. Connect your API 
 
 ## Quick start
 
-### Cloud version
-
-Go to [app.manifest.build](https://app.manifest.build). Manifest Cloud is $19/month; the self-hosted gateway below is free.
-
-### Self-hosted
-
-Manifest ships as a [Docker image](https://hub.docker.com/r/manifestdotbuild/manifest). One command:
+Manifest runs on your own machine or server, and ships as a [Docker image](https://hub.docker.com/r/manifestdotbuild/manifest). One command:
 
 ```bash
 bash <(curl -sSL https://raw.githubusercontent.com/mnfst/manifest/main/docker/install.sh)
 ```
 
 Open [http://localhost:2099](http://localhost:2099) and sign up — the first account you create becomes the admin. Full self-hosting guide: [docker/DOCKER_README.md](docker/DOCKER_README.md).
+
+Manifest Cloud is closed to new accounts. If you already have one, sign in at [app.manifest.build](https://app.manifest.build).
 
 ### Deploy with one click
 

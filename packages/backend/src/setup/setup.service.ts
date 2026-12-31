@@ -82,9 +82,9 @@ export class SetupService {
   }
 
   /**
-   * Returns true when new accounts may register — `SIGNUPS_ENABLED`, or the
-   * mode default (open on Cloud, closed on self-hosted). The login page hides
-   * its "Sign up" link when false; Better Auth enforces it either way.
+   * Returns true when new accounts may register (`SIGNUPS_ENABLED=true`; closed
+   * otherwise, on Cloud and self-hosted alike). The login page hides its
+   * "Sign up" link when false; Better Auth enforces it either way.
    */
   isSignupsEnabled(): boolean {
     return signupsEnabled();

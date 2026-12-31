@@ -1,42 +1,36 @@
 import {
   canCreateUser,
+  CLOUD_SIGNUPS_DISABLED_MESSAGE,
   isUndeliverableEmail,
   runAsDemoSeeder,
+  SELF_HOSTING_GUIDE_URL,
+  SIGNUPS_DISABLED_MESSAGE,
+  signupsDisabledMessage,
   signupsEnabled,
 } from './signup-policy';
 
 describe('signupsEnabled', () => {
-  const cloud = () => false;
-  const selfHosted = () => true;
-
   it.each(['true', '1', 'yes', 'on', ' TRUE '])('opens sign-ups for %p', (value) => {
-    expect(signupsEnabled({ SIGNUPS_ENABLED: value }, selfHosted)).toBe(true);
+    expect(signupsEnabled({ SIGNUPS_ENABLED: value })).toBe(true);
   });
 
-  it.each(['false', '0', 'no', 'off', 'False'])('closes sign-ups for %p', (value) => {
-    expect(signupsEnabled({ SIGNUPS_ENABLED: value }, cloud)).toBe(false);
+  it.each(['false', '0', 'no', 'off', 'False', 'maybe', ''])('closes sign-ups for %p', (value) => {
+    expect(signupsEnabled({ SIGNUPS_ENABLED: value })).toBe(false);
   });
 
-  it('defaults to open on cloud', () => {
-    expect(signupsEnabled({}, cloud)).toBe(true);
+  it('defaults to closed', () => {
+    expect(signupsEnabled({})).toBe(false);
   });
 
-  it('defaults to closed on self-hosted', () => {
-    expect(signupsEnabled({}, selfHosted)).toBe(false);
-  });
-
-  it('ignores an unrecognised value and falls back to the mode default', () => {
-    expect(signupsEnabled({ SIGNUPS_ENABLED: 'maybe' }, selfHosted)).toBe(false);
-    expect(signupsEnabled({ SIGNUPS_ENABLED: '' }, cloud)).toBe(true);
-  });
-
-  it('reads process.env and the real mode detection by default', () => {
+  it('does not follow the deployment mode', () => {
     const saved = { signups: process.env['SIGNUPS_ENABLED'], mode: process.env['MANIFEST_MODE'] };
     delete process.env['SIGNUPS_ENABLED'];
     try {
       process.env['MANIFEST_MODE'] = 'selfhosted';
       expect(signupsEnabled()).toBe(false);
       process.env['MANIFEST_MODE'] = 'cloud';
+      expect(signupsEnabled()).toBe(false);
+      process.env['SIGNUPS_ENABLED'] = 'true';
       expect(signupsEnabled()).toBe(true);
     } finally {
       for (const [key, value] of [
@@ -47,6 +41,17 @@ describe('signupsEnabled', () => {
         else process.env[key] = value;
       }
     }
+  });
+});
+
+describe('signupsDisabledMessage', () => {
+  it('sends a self-hosted visitor to the administrator', () => {
+    expect(signupsDisabledMessage(true)).toBe(SIGNUPS_DISABLED_MESSAGE);
+  });
+
+  it('sends a Manifest Cloud visitor to the self-hosting guide', () => {
+    expect(signupsDisabledMessage(false)).toBe(CLOUD_SIGNUPS_DISABLED_MESSAGE);
+    expect(CLOUD_SIGNUPS_DISABLED_MESSAGE).toContain(SELF_HOSTING_GUIDE_URL);
   });
 });
 
