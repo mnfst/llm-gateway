@@ -375,6 +375,18 @@ export function refreshModels(agentName: string) {
   });
 }
 
+/**
+ * Reads the lists no catalog can know again (local servers, custom providers).
+ * A background call: a server that is off is not the user's concern here.
+ */
+export function syncModels(agentName: string) {
+  return fetchMutate<{ changed: boolean }>(
+    routingPath(agentName, 'sync-models'),
+    { method: 'POST' },
+    { silent: true, changed: (result) => result.changed },
+  );
+}
+
 export interface ProviderRefreshResult {
   ok: boolean;
   model_count: number;

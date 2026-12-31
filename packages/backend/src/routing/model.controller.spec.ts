@@ -1,4 +1,5 @@
 import { ModelController } from './model.controller';
+import { CustomModelSyncService } from './custom-provider/custom-model-sync.service';
 import { ResolveAgentService } from './routing-core/resolve-agent.service';
 import { CustomProviderService } from './custom-provider/custom-provider.service';
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
@@ -43,6 +44,7 @@ describe('ModelController', () => {
   let mockModelsDevSync: Record<string, jest.Mock>;
   let mockOpencodeGoCatalog: Record<string, jest.Mock>;
   let routingCache: RoutingCacheService;
+  let syncTenant: jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -50,6 +52,7 @@ describe('ModelController', () => {
     mockDiscoveryService = {
       getModelsForAgent: jest.fn().mockResolvedValue([]),
       discoverAllForAgent: jest.fn().mockResolvedValue(undefined),
+      refreshLocalLists: jest.fn().mockResolvedValue(false),
       refreshProvider: jest.fn().mockResolvedValue({
         ok: true,
         model_count: 0,
@@ -87,6 +90,7 @@ describe('ModelController', () => {
       list: jest.fn().mockResolvedValue([]),
     };
     routingCache = new RoutingCacheService();
+    syncTenant = jest.fn().mockResolvedValue(false);
 
     controller = new ModelController(
       mockDiscoveryService as unknown as ModelDiscoveryService,
@@ -98,6 +102,7 @@ describe('ModelController', () => {
       mockModelsDevSync as unknown as ModelsDevSyncService,
       mockOpencodeGoCatalog as unknown as OpencodeGoCatalogService,
       routingCache,
+      { syncTenant } as unknown as CustomModelSyncService,
     );
   });
 
@@ -209,6 +214,19 @@ describe('ModelController', () => {
       );
       expect(mockOllamaSync.sync).not.toHaveBeenCalled();
     });
+  });
+
+  it('reads local servers and custom providers again, and says whether a list changed', async () => {
+    const invalidate = jest.spyOn(routingCache, 'invalidateTenant');
+    expect(await controller.syncModels(mockCtx, mockAgentName)).toEqual({ changed: false });
+    expect(mockDiscoveryService.refreshLocalLists).toHaveBeenCalledWith(TEST_TENANT_ID);
+    expect(syncTenant).toHaveBeenCalledWith(TEST_TENANT_ID);
+    syncTenant.mockResolvedValueOnce(true);
+    expect(await controller.syncModels(mockCtx, mockAgentName)).toEqual({ changed: true });
+    expect(invalidate).not.toHaveBeenCalled();
+    mockDiscoveryService.refreshLocalLists.mockResolvedValueOnce(true);
+    expect(await controller.syncModels(mockCtx, mockAgentName)).toEqual({ changed: true });
+    expect(invalidate).toHaveBeenCalledWith(TEST_TENANT_ID);
   });
 
   /* ── refreshModels ── */

@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { CustomProviderController } from './custom-provider/custom-provider.controller';
 import { CustomProviderService } from './custom-provider/custom-provider.service';
 import { ProviderService } from './routing-core/provider.service';
+import { CustomModelSyncService } from './custom-provider/custom-model-sync.service';
 import { ResolveAgentService } from './routing-core/resolve-agent.service';
 import { Agent } from '../entities/agent.entity';
 
@@ -12,6 +13,7 @@ describe('CustomProviderController', () => {
   let mockCustomProviderService: Record<string, jest.Mock>;
   let mockProviderService: Record<string, jest.Mock>;
   let mockResolveAgent: Record<string, jest.Mock>;
+  let noteListed: jest.Mock;
 
   beforeEach(() => {
     mockCustomProviderService = {
@@ -43,10 +45,12 @@ describe('CustomProviderController', () => {
         .mockResolvedValue({ id: 'agent-001', name: 'test-agent', tenant_id: 'tenant-1' } as Agent),
     };
 
+    noteListed = jest.fn();
     controller = new CustomProviderController(
       mockCustomProviderService as unknown as CustomProviderService,
       mockProviderService as unknown as ProviderService,
       mockResolveAgent as unknown as ResolveAgentService,
+      { noteListed } as unknown as CustomModelSyncService,
     );
   });
 
@@ -214,6 +218,13 @@ describe('CustomProviderController', () => {
   });
 
   /* ── create ── */
+
+  it('notes what the server lists after each save', async () => {
+    const body = { name: 'Groq', base_url: 'https://api.groq.com/v1', models: [] };
+    await controller.create(mockCtx, { agentName: 'test-agent' }, body);
+    await controller.updateForWorkspace(mockCtx, 'cp-1', { name: 'Updated Groq' });
+    expect(noteListed.mock.calls.map(([cp]) => cp.name)).toEqual(['Groq', 'Updated Groq']);
+  });
 
   describe('create', () => {
     it('creates custom provider and returns mapped response', async () => {

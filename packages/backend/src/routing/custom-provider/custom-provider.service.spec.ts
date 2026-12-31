@@ -639,6 +639,25 @@ describe('CustomProviderService', () => {
       );
     });
 
+    it('has the server read afresh when the user picks other models or moves it', async () => {
+      const known = ['a', 'b'];
+      const after = async (dto: Parameters<CustomProviderService['update']>[2]) => {
+        const row = {
+          id: 'cp1',
+          name: 'mine',
+          base_url: 'https://api.example.com/v1',
+          models: [{ model_name: 'a' }],
+          known_models: known,
+        } as CustomProvider;
+        const { svc } = makeDeps({ findOneResults: [row] });
+        return (await svc.update('cp1', 'tenant-1', dto)).known_models;
+      };
+      expect(await after({ models: [{ model_name: 'a', context_window: 9 }] })).toBe(known);
+      expect(await after({ base_url: 'https://api.example.com/v1' })).toBe(known);
+      expect(await after({ models: [{ model_name: 'b' }] })).toBeNull();
+      expect(await after({ base_url: 'https://api.example.com/v2' })).toBeNull();
+    });
+
     it('renames and persists when no collision', async () => {
       const existing = { id: 'cp1', name: 'old' } as CustomProvider;
       const { svc, save, invalidateTenant, reloadPricing, emit } = makeDeps({

@@ -12,6 +12,7 @@ import { minimaxTextModelRank } from 'manifest-shared';
 import {
   refreshModels,
   refreshProviderModels,
+  syncModels,
   type AuthType,
   type AvailableModel,
   type CustomProviderData,
@@ -63,6 +64,13 @@ interface Props {
   onProviderRefreshed?: () => void | Promise<void>;
   requiredCapability?: ModelCapability;
 }
+
+/**
+ * A list only its own server knows: what the user runs, or added by hand. It is
+ * read again each time the picker opens (the server spaces out remote ones).
+ */
+const isReadOnOpen = (p: RoutingProvider): boolean =>
+  p.auth_type === 'local' || p.provider.startsWith('custom:');
 
 /** Resolve a display label for a model name, handling vendor-prefixed IDs. */
 function labelForModel(
@@ -182,10 +190,15 @@ const ModelPickerModal: Component<Props> = (props) => {
 
     const agentName = props.agentName;
     if (!agentName) return;
+    const active = (props.connectedProviders ?? []).filter((provider) => provider.is_active);
+    if (active.some(isReadOnOpen)) {
+      void syncModels(agentName)
+        .then(({ changed }) => (changed ? notifyProviderRefreshed() : undefined))
+        .catch(() => undefined);
+    }
+
     const now = new Date();
-    const listed = (props.connectedProviders ?? []).filter(
-      (provider) => provider.is_active && !provider.provider.startsWith('custom:'),
-    );
+    const listed = active.filter((provider) => !isReadOnOpen(provider));
     // A list the catalog covers has no refresh button, so models only this key
     // can use (a fine-tune, a deployment) show up through this one.
     const stale = listed.some(
@@ -728,6 +741,7 @@ const ModelPickerModal: Component<Props> = (props) => {
                   <Show
                     when={
                       props.agentName &&
+                      activeTab() !== 'local' &&
                       !item.provId.startsWith('custom:') &&
                       !modelsFromCatalog(item.provId, activeTab())
                     }

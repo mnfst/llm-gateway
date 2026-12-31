@@ -462,6 +462,8 @@ async function waitForStorageObject(recording: AttemptRecordingPointer): Promise
 async function startMockProvider(): Promise<void> {
   await new Promise<void>((resolve) => {
     mockServer = http.createServer((incoming, outgoing) => {
+      // Saving a custom provider reads its model list: this server has none.
+      if (incoming.method === 'GET') return void outgoing.writeHead(404).end();
       let raw = '';
       incoming.on('data', (chunk: Buffer) => {
         raw += chunk.toString('utf8');

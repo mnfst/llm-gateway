@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put } from '@nestjs/common';
 import { TenantCtx, TenantContext } from '../../common/decorators/tenant-context.decorator';
 import { CustomProviderService, primaryCustomConnection } from './custom-provider.service';
+import { CustomModelSyncService } from './custom-model-sync.service';
 import { ProviderService } from '../routing-core/provider.service';
 import { ResolveAgentService } from '../routing-core/resolve-agent.service';
 import {
@@ -16,6 +17,7 @@ export class CustomProviderController {
     private readonly customProviderService: CustomProviderService,
     private readonly providerService: ProviderService,
     private readonly resolveAgentService: ResolveAgentService,
+    private readonly modelSync: CustomModelSyncService,
   ) {}
 
   private requireTenant(ctx: TenantContext): string {
@@ -130,6 +132,7 @@ export class CustomProviderController {
       allowPlayground: true,
     });
     const cp = await this.customProviderService.create(agent.tenant_id, body, ctx.userId);
+    this.modelSync.noteListed(cp);
     const provKey = CustomProviderService.providerKey(cp.id);
     const up = (await this.providerService.getProviders(agent.tenant_id)).find(
       (u) => u.provider === provKey,
@@ -165,6 +168,7 @@ export class CustomProviderController {
     body: UpdateCustomProviderDto,
   ) {
     const cp = await this.customProviderService.update(id, tenantId, body, userId);
+    this.modelSync.noteListed(cp);
     const provKey = CustomProviderService.providerKey(cp.id);
     const up = (await this.providerService.getProviders(tenantId)).find(
       (u) => u.provider === provKey,
