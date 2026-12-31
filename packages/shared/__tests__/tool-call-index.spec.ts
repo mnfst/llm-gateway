@@ -64,6 +64,27 @@ describe('createToolCallIndexResolver', () => {
     ).toEqual([0, 1, 1]);
   });
 
+  it('gives a later indexed call its own key when an initially id-less index-less call took that key', () => {
+    expect(
+      resolve([
+        { function: named('weather') },
+        { id: 'call_a' },
+        { index: 0, id: 'call_b', function: {} },
+      ]),
+    ).toEqual([0, 0, 1]);
+  });
+
+  it('avoids cascading collisions when displaced indexes shift into subsequent keys', () => {
+    expect(
+      resolve([
+        { index: 0, id: 'call_a', function: named('weather') },
+        { index: 0, id: 'call_b', function: named('time') },
+        { index: 1, id: 'call_c', function: named('date') },
+        { index: 2, id: 'call_d', function: {} },
+      ]),
+    ).toEqual([0, 1, 2, 3]);
+  });
+
   it('keeps the established call id until a repeated-index delta also carries a name', () => {
     expect(
       resolve([

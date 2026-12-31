@@ -14,7 +14,6 @@
 export function createToolCallIndexResolver() {
   const keyByIndex = new Map<number, number>();
   const idByKey = new Map<number, string>();
-  const displaced = new Set<number>();
   let latest: number | undefined;
 
   return (delta: { index?: unknown; id?: unknown; function?: unknown }): number => {
@@ -25,19 +24,13 @@ export function createToolCallIndexResolver() {
     let key =
       index === undefined
         ? latest
-        : (keyByIndex.get(index) ?? (displaced.has(index) ? nextKey() : index));
+        : (keyByIndex.get(index) ??
+          (idByKey.get(index) || (id !== '' && idByKey.has(index)) ? nextKey() : index));
     const knownId = key === undefined ? undefined : idByKey.get(key);
     const startsNewCall =
       !!knownId && id !== '' && id !== knownId && (index === undefined || !!fn?.name);
 
-    if (key === undefined) {
-      key = nextKey();
-      if (id !== '') displaced.add(key);
-    } else if (startsNewCall) {
-      key = nextKey();
-      // The provider did not number this call, so an index equal to its key means another one.
-      displaced.add(key);
-    }
+    if (key === undefined || startsNewCall) key = nextKey();
     if (index !== undefined) keyByIndex.set(index, key);
     idByKey.set(key, id && (!knownId || startsNewCall) ? id : (idByKey.get(key) ?? ''));
     latest = key;
