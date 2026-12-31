@@ -27,7 +27,7 @@ import {
   canCreateUser,
   isUndeliverableEmail,
   signupsEnabled,
-  SIGNUPS_DISABLED_MESSAGE,
+  signupsDisabledMessage,
   UNDELIVERABLE_EMAIL_MESSAGE,
 } from './signup-policy';
 
@@ -160,7 +160,7 @@ async function guardUserCreation(user?: { email?: string | null }): Promise<void
   if (!(await canCreateUser(database, signupsEnabled()))) {
     throw new APIError('FORBIDDEN', {
       code: 'SIGNUPS_DISABLED',
-      message: SIGNUPS_DISABLED_MESSAGE,
+      message: signupsDisabledMessage(isSelfHosted()),
     });
   }
   if (requireEmailVerification && !isSelfHosted() && isUndeliverableEmail(user?.email)) {

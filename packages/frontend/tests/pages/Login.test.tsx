@@ -35,12 +35,15 @@ vi.mock('../../src/services/toast-store.js', () => ({
 
 const mockCheckSocialProviders = vi.fn().mockResolvedValue([]);
 const mockCheckSignupsEnabled = vi.fn().mockResolvedValue(true);
+const mockCheckIsSelfHosted = vi.fn().mockResolvedValue(true);
 vi.mock('../../src/services/setup-status.js', () => ({
   checkSocialProviders: (...args: unknown[]) => mockCheckSocialProviders(...args),
   checkSignupsEnabled: (...args: unknown[]) => mockCheckSignupsEnabled(...args),
+  checkIsSelfHosted: (...args: unknown[]) => mockCheckIsSelfHosted(...args),
 }));
 
 import Login from '../../src/pages/Login';
+import { SELF_HOSTING_GUIDE_URL } from '../../src/services/self-hosting-guide';
 import { getLastAuthMethod, setLastAuthMethod } from '../../src/services/last-auth-method';
 
 describe('Login', () => {
@@ -51,6 +54,7 @@ describe('Login', () => {
     mockSignInEmail.mockResolvedValue({});
     mockCheckSocialProviders.mockResolvedValue([]);
     mockCheckSignupsEnabled.mockResolvedValue(true);
+    mockCheckIsSelfHosted.mockResolvedValue(true);
     localStorage.clear();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
   });
@@ -139,6 +143,33 @@ describe('Login', () => {
     await vi.waitFor(() => {
       expect(container.textContent).toContain('Sign-ups are closed on this Manifest instance');
     });
+  });
+
+  it('tells a refused social sign-up on Manifest Cloud to self-host', async () => {
+    mockCheckIsSelfHosted.mockResolvedValue(false);
+    mockSearchParams = { error: 'SIGNUPS_DISABLED' };
+    const { container } = render(() => <Login />);
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain("Manifest Cloud doesn't accept new accounts");
+    });
+  });
+
+  it('links to the self-hosting guide when Manifest Cloud is closed to sign-ups', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockCheckIsSelfHosted.mockResolvedValue(false);
+    render(() => <Login />);
+    const link = await screen.findByText('Run Manifest on your own server');
+    expect(link.getAttribute('href')).toBe(SELF_HOSTING_GUIDE_URL);
+    expect(screen.queryByText('Sign up')).toBeNull();
+  });
+
+  it('shows no self-hosting link on a self-hosted instance closed to sign-ups', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    render(() => <Login />);
+    await vi.waitFor(() => {
+      expect(screen.queryByText('Sign up')).toBeNull();
+    });
+    expect(screen.queryByText('Run Manifest on your own server')).toBeNull();
   });
 
   it('preserves the query string on the register link', () => {

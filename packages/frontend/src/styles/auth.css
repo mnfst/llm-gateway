@@ -148,6 +148,14 @@
   cursor: not-allowed;
 }
 
+.auth-form__submit--link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--gap-lg);
+  text-decoration: none;
+}
+
 .auth-form__submit--secondary {
   background: transparent;
   color: hsl(var(--foreground));

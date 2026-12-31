@@ -46,7 +46,7 @@ The action node waits for a streamed response to finish before passing its parse
 
 Create a **Manifest API** credential with:
 
-- **Base URL**: `https://app.manifest.build` for Manifest Cloud, or your self-hosted URL.
+- **Base URL**: the URL of your Manifest, for example `http://localhost:2099`. Existing Manifest Cloud accounts use `https://app.manifest.build`.
 - **API Key**: an agent API key from Manifest.
 
 The credential sends requests with:

@@ -92,6 +92,24 @@ describe('Register', () => {
     expect(screen.getByText('Sign in').getAttribute('href')).toBe('/login?redirect=%2Fupgrade');
   });
 
+  it('sends a Manifest Cloud visitor to the self-hosting guide when sign-ups are closed', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    const { container } = render(() => <Register />);
+    const link = await screen.findByText('Self-host Manifest');
+    expect(link.getAttribute('href')).toBe('https://manifest.build/docs/self-hosted');
+    expect(container.textContent).toContain("Manifest Cloud doesn't accept new accounts");
+  });
+
+  it('sends a self-hosted visitor to the administrator when sign-ups are closed', async () => {
+    mockCheckSignupsEnabled.mockResolvedValue(false);
+    mockCheckIsSelfHosted.mockResolvedValue(true);
+    const { container } = render(() => <Register />);
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('Ask its administrator for access');
+    });
+    expect(screen.queryByText('Self-host Manifest')).toBeNull();
+  });
+
   it('keeps the plan step reachable when sign-ups are closed', async () => {
     mockCheckSignupsEnabled.mockResolvedValue(false);
     mockSearchParams = { step: 'plan' };

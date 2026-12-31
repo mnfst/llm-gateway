@@ -574,6 +574,7 @@
         "auth-form__notice",
         "auth-form__notice-link",
         "auth-form__submit",
+        "auth-form__submit--link",
         "auth-form__submit--secondary",
         "auth-form__success"
       ],
@@ -4213,7 +4214,7 @@
     "tokens": 72,
     "darkOverrides": 30,
     "blocks": 295,
-    "classes": 1441,
+    "classes": 1442,
     "canonicalRules": 15,
     "ghostRules": 15
   }

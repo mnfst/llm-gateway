@@ -1,7 +1,9 @@
 import { For, Show, createSignal, type Component } from 'solid-js';
 import { PRICE_TAX_SUFFIX } from '../services/billing-display.js';
 
-export const SELF_HOSTING_GUIDE_URL = 'https://manifest.build/docs/self-hosted';
+import { SELF_HOSTING_GUIDE_URL } from '../services/self-hosting-guide.js';
+
+export { SELF_HOSTING_GUIDE_URL };
 
 /* ── Plan data ───────────────────────────────────────── */
 
