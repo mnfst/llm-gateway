@@ -853,6 +853,40 @@ describe('Anthropic Adapter', () => {
       ]);
     });
 
+    it('maps empty tool content array to an empty string', () => {
+      const result = toAnthropicRequest(
+        { messages: [{ role: 'tool', tool_call_id: 'call_1', content: [] }] },
+        'claude-sonnet-4-20250514',
+      );
+
+      expect(result.messages).toEqual([
+        {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'call_1', content: '' }],
+        },
+      ]);
+    });
+
+    it.each([
+      [[{ temp: 20 }]],
+      [[{ type: 'json', json: {} }]],
+      [[{ type: 'text', text: '' }, { temp: 20 }]],
+    ])('keeps JSON.stringify for non-text tool content array %j', (content) => {
+      const result = toAnthropicRequest(
+        { messages: [{ role: 'tool', tool_call_id: 'call_1', content }] },
+        'claude-sonnet-4-20250514',
+      );
+
+      expect(result.messages).toEqual([
+        {
+          role: 'user',
+          content: [
+            { type: 'tool_result', tool_use_id: 'call_1', content: JSON.stringify(content) },
+          ],
+        },
+      ]);
+    });
+
     it('omits system key when no system messages exist', () => {
       const body = {
         messages: [{ role: 'user', content: 'Hi' }],

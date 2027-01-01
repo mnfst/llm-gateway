@@ -278,6 +278,11 @@ function toContentBlocks(content: unknown, includeImages = false): ContentBlock[
   return [];
 }
 
+/** True for an empty array or one whose parts are all empty text parts. */
+function isEmptyTextParts(content: unknown[]): boolean {
+  return content.every((part) => isObjectRecord(part) && isTextContentPart(part) && !part.text);
+}
+
 function convertMessage(
   msg: OpenAIMessage,
   thinkingLookup?: ThinkingBlockLookup,
@@ -294,7 +299,7 @@ function convertMessage(
         ? blocks
         : typeof msg.content === 'string'
           ? msg.content
-          : Array.isArray(msg.content)
+          : Array.isArray(msg.content) && isEmptyTextParts(msg.content)
             ? ''
             : JSON.stringify(msg.content ?? '');
     return {
