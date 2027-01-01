@@ -97,11 +97,15 @@ describe('Use a model in a key', () => {
     const history = open();
     fireEvent.click(await screen.findByRole('radio', { name: 'HERMES' }));
     expect((screen.getByRole('radio', { name: /OFF/ }) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText('Limited to other models')).toBeTruthy();
+    expect(screen.getByTitle('Limited to other models')).toBeTruthy();
     expect(screen.queryByRole('radio', { name: /BEDROCK/ })).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: /OPENROUTER/ }));
     expect(save().disabled).toBe(true);
     expect(await screen.findByText('Takes the place of Flash')).toBeTruthy();
+    // The quick setup has two places; the routing page of the key has them all.
+    expect(
+      screen.getByRole('link', { name: /Set up the routing of/ }).getAttribute('href'),
+    ).toMatch(/^\/keys\/.+\/routing$/);
     fireEvent.click(screen.getByRole('radio', { name: /Main model/ }));
     fireEvent.click(save());
     await waitFor(() =>

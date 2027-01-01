@@ -1461,3 +1461,61 @@ a.model-usage__row:hover {
   font-size: var(--font-size-base, 1rem);
   font-weight: 600;
 }
+
+/* The keys to choose from, as cells, like the providers of the connect panel. */
+.route-model__keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--gap-sm);
+}
+.route-model__key {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: hsl(var(--foreground) / 0.04);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+.route-model__key:hover {
+  border-color: hsl(var(--border));
+  background: hsl(var(--foreground) / 0.08);
+}
+.route-model__key:has(input:checked) {
+  border-color: hsl(var(--foreground));
+  background: hsl(var(--card));
+}
+.route-model__key:has(input:focus-visible) {
+  outline: 3px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.route-model__key-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The radio of a choice on two lines sits on its first line. */
+.route-model__option.route-model__option--stacked > input[type='radio'] {
+  flex: none;
+  margin-top: 4px;
+}
+.route-model__group > .route-model__hint {
+  margin: 0 0 var(--gap-sm);
+}
+/* The way out of the quick setup: the routing page of the key. */
+.route-model__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm);
+  padding-top: var(--gap-md);
+  border-top: 1px solid hsl(var(--border));
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+}

@@ -7,6 +7,7 @@ import {
   Show,
   type Component,
 } from 'solid-js';
+import { A } from '@solidjs/router';
 import { isOfferActive, type ModelKey, type StoreOffer } from 'manifest-shared';
 import { getModelKeys } from '../../services/api/store.js';
 import { createSafeResource } from '../../services/safe-resource.js';
@@ -104,9 +105,14 @@ const RouteModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) =
   };
 
   const KeyRow: Component<{ key: ModelKey; disabled?: boolean }> = (row) => (
-    <label class="route-model__option" classList={{ 'route-model__option--off': row.disabled }}>
+    <label
+      class="route-model__key"
+      classList={{ 'route-model__option--off': row.disabled }}
+      title={row.disabled ? 'Limited to other models' : undefined}
+    >
       <input
         type="radio"
+        class="sr-only"
         name="route-model-key"
         checked={key() === row.key.name}
         disabled={row.disabled}
@@ -116,9 +122,9 @@ const RouteModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) =
         }}
       />
       <img src={keyIcon(row.key.platform, null)} alt="" width="20" height="20" />
-      <span class="route-model__text">{row.key.display_name}</span>
+      <span class="route-model__key-name">{row.key.display_name}</span>
       <Show when={row.disabled}>
-        <span class="route-model__hint">Limited to other models</span>
+        <span class="route-model__hint">Limited</span>
       </Show>
     </label>
   );
@@ -160,9 +166,11 @@ const RouteModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) =
           }
         >
           <fieldset class="route-model__group">
-            <legend>Key</legend>
-            <For each={usable()}>{(candidate) => <KeyRow key={candidate} />}</For>
-            <For each={limited()}>{(candidate) => <KeyRow key={candidate} disabled />}</For>
+            <legend>Choose a key</legend>
+            <div class="route-model__keys">
+              <For each={usable()}>{(candidate) => <KeyRow key={candidate} />}</For>
+              <For each={limited()}>{(candidate) => <KeyRow key={candidate} disabled />}</For>
+            </div>
           </fieldset>
 
           <Show when={offers().length > 1}>
@@ -187,7 +195,10 @@ const RouteModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) =
 
           <Show when={key()}>
             <fieldset class="route-model__group" aria-busy={tier.loading}>
-              <legend>As</legend>
+              <legend>Quick setup</legend>
+              <p class="route-model__hint">
+                Where {name()} goes in the default routing of this key.
+              </p>
               <label class="route-model__option route-model__option--stacked">
                 <input
                   type="radio"
@@ -223,6 +234,16 @@ const RouteModelPanel: Component<{ store: StoreData; panel: Panel }> = (props) =
                 </span>
               </label>
             </fieldset>
+            {/* The quick setup only knows two places: the routing page of the key has them all. */}
+            <div class="route-model__more">
+              <span>Need another place, such as a custom tier?</span>
+              <A
+                class="btn btn--outline btn--sm"
+                href={`/keys/${encodeURIComponent(key()!)}/routing`}
+              >
+                Set up the routing of {keyName()}
+              </A>
+            </div>
           </Show>
         </Show>
       </Show>
