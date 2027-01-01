@@ -257,7 +257,7 @@ describe('Models page', () => {
   it('tells an account without a provider to connect one', async () => {
     getStoreModels.mockResolvedValue([model('Unused')]);
     const history = open();
-    expect(await screen.findByText('No model yet')).toBeTruthy();
+    expect(await screen.findByText('No provider connected yet')).toBeTruthy();
     expect(
       screen
         .getAllByText('Browse the model catalog')
@@ -265,6 +265,31 @@ describe('Models page', () => {
     ).toBe(true);
     fireEvent.click(screen.getByText('Add a provider'));
     await waitFor(() => expect(history.get()).toBe('/models?panel=add'));
+  });
+
+  it('says that nothing is connected the way the filter asks, and adds a provider that way', async () => {
+    getStoreModels.mockResolvedValue([used]);
+    getProviders.mockResolvedValue({
+      providers: [
+        {
+          provider: 'openrouter',
+          auth_type: 'api_key',
+          connections: [{ id: 'c1', label: 'Default', is_active: true, cached_model_count: 1 }],
+        },
+      ],
+      model_counts: {},
+    });
+    const history = open('/models?type=local');
+    expect(await screen.findByText('No local provider yet')).toBeTruthy();
+    fireEvent.click(screen.getByText('Add a provider'));
+    await waitFor(() => expect(history.get()).toBe('/models?type=local&panel=add:local'));
+    history.set({ value: '/models?type=local&type=subscription' });
+    expect(await screen.findByText('No local provider yet')).toBeTruthy();
+    fireEvent.click(screen.getByText('Add a provider'));
+    await waitFor(() => expect(history.get()).toContain('panel=add'));
+    expect(history.get()).not.toContain('panel=add:');
+    fireEvent.click(screen.getByText('Clear filters'));
+    await waitFor(() => expect(rows()).toEqual(['Used']));
   });
 
   it('says so when every model of the connected providers is off', async () => {
@@ -639,7 +664,7 @@ describe('Models page: connections', () => {
   it('adds a provider from the header only', async () => {
     open();
     await screen.findByRole('group', { name: 'My providers' });
-    const add = screen.getAllByText('+ Add');
+    const add = screen.getAllByText('Add models');
     expect(add).toHaveLength(1);
     fireEvent.click(add[0]!);
     await waitFor(() => expect(screen.getByTestId('connect-panel').textContent).toContain('add:'));

@@ -72,42 +72,47 @@ const ProviderChoices: Component<ProviderChoicesProps> = (props) => {
     <Show
       when={props.way}
       fallback={
-        <ol class="connect-ways" aria-label="How to connect">
-          <For each={ways()}>
-            {(way) => (
-              <li>
-                <button
-                  type="button"
-                  class="connect-ways__way"
-                  onClick={() => (way.id === 'custom' ? props.onCustom() : props.onWay(way.id))}
-                >
-                  <span class={`connect-ways__icon connect-ways__icon--${way.id}`}>
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d={way.id === 'custom' ? CUSTOM_ICON_PATH : PAY_ICON_PATHS[way.id]} />
-                    </svg>
-                  </span>
-                  <span class="connect-ways__text">
-                    <strong>{way.name}</strong>
-                    <span>{way.text}</span>
-                  </span>
-                  <span class="connect-ways__arrow" aria-hidden="true">
-                    →
-                  </span>
-                </button>
-              </li>
-            )}
-          </For>
-        </ol>
+        <section class="connect-ways__step" aria-labelledby="connect-ways-title">
+          <h3 class="connect-ways__title" id="connect-ways-title">
+            Provider connection
+          </h3>
+          <ol class="connect-ways" aria-label="How to connect">
+            <For each={ways()}>
+              {(way) => (
+                <li>
+                  <button
+                    type="button"
+                    class="connect-ways__way"
+                    onClick={() => (way.id === 'custom' ? props.onCustom() : props.onWay(way.id))}
+                  >
+                    <span class={`connect-ways__icon connect-ways__icon--${way.id}`}>
+                      <svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d={way.id === 'custom' ? CUSTOM_ICON_PATH : PAY_ICON_PATHS[way.id]} />
+                      </svg>
+                    </span>
+                    <span class="connect-ways__text">
+                      <strong>{way.name}</strong>
+                      <span>{way.text}</span>
+                    </span>
+                    <span class="connect-ways__arrow" aria-hidden="true">
+                      →
+                    </span>
+                  </button>
+                </li>
+              )}
+            </For>
+          </ol>
+        </section>
       }
     >
       <div class="provider-choices">

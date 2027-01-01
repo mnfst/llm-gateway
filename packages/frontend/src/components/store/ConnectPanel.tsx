@@ -26,6 +26,8 @@ import '../../styles/routing.css';
 export interface ConnectPanelProps {
   panel: Panel;
   store: StoreData;
+  /** The title of the first step. Default: "Add a provider". */
+  addTitle?: string;
 }
 
 /** Views of this panel, as `usePanel` names them. */
@@ -119,7 +121,10 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
       return signsIn(connection) ? `Sign in again to ${name}` : `Replace the key of ${name}`;
     }
     if (wanted()) return `Get ${wantedName()}`;
-    if (!onForm()) return CONNECT_WAYS.find((one) => one.id === way())?.title ?? 'Add a provider';
+    if (!onForm())
+      return (
+        CONNECT_WAYS.find((one) => one.id === way())?.title ?? props.addTitle ?? 'Add a provider'
+      );
     if (!providerName()) return 'Add a custom provider';
     const custom = target()?.providerId.startsWith('custom:');
     return `${custom ? 'Edit' : 'Connect'} ${providerName()}`;

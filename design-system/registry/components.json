@@ -861,6 +861,7 @@
         "connect-ways__icon--local",
         "connect-ways__icon--subscription",
         "connect-ways__text",
+        "connect-ways__title",
         "connect-ways__way"
       ],
       "files": [
@@ -4634,7 +4635,7 @@
     "tokens": 72,
     "darkOverrides": 30,
     "blocks": 320,
-    "classes": 1638,
+    "classes": 1639,
     "canonicalRules": 16,
     "ghostRules": 16
   }

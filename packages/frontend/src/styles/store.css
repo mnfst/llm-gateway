@@ -1445,3 +1445,19 @@ a.model-usage__row:hover {
   /* The height of the button, and the space above it. */
   min-height: calc(32px + var(--gap-sm));
 }
+
+/* An empty list, as a card with a dashed border: there is nothing here yet. */
+.store-page__empty {
+  border: 1.5px dashed hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / 0.3);
+}
+.store-page__empty > p {
+  margin: 0;
+}
+/* The first step of adding a provider: its name, then the ways to connect. */
+.connect-ways__title {
+  margin: 0 0 var(--gap-md);
+  font-size: var(--font-size-base, 1rem);
+  font-weight: 600;
+}

@@ -1,7 +1,16 @@
 import { Title } from '@solidjs/meta';
 import { A, useNavigate, useSearchParams } from '@solidjs/router';
-import { createMemo, createResource, createSignal, For, Show, type Component } from 'solid-js';
-import type { ModelOfferRow } from 'manifest-shared';
+import {
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+  type Component,
+} from 'solid-js';
+import type { AuthType, ModelOfferRow } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
 import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
 import RemoveConnectionPanel from '../components/store/RemoveConnectionPanel.jsx';
@@ -38,6 +47,13 @@ import CatalogUpdateButton from '../components/CatalogUpdateButton.jsx';
 import '../styles/store.css';
 
 const ROWS_WHILE_LOADING = 8;
+
+/** What the empty list says when nothing is connected the way the filter asks. */
+const NO_PROVIDER_TITLES: Record<AuthType, string> = {
+  api_key: 'No pay per use provider yet',
+  subscription: 'No subscription yet',
+  local: 'No local provider yet',
+};
 
 /**
  * The models of the account (`/models`): the lines of the providers it is
@@ -138,66 +154,91 @@ const Models: Component<{ catalog?: boolean }> = (props) => {
   };
   const narrowed = () => filterCount() > 0 || !!filter().search;
 
+  /**
+   * The ways to pay ticked in the filters that no connection of the account has:
+   * the list is then empty because nothing is connected that way, not because of a name.
+   */
+  const missingWays = createMemo(() => {
+    if (props.catalog) return [];
+    const ticked = filter().authTypes ?? [];
+    const has = (type: AuthType) => connections().some((c) => c.authType === type);
+    return ticked.length > 0 && !ticked.some(has) ? ticked : [];
+  });
+
   const Empty: Component = () => (
     <div class="empty-state store-page__empty">
-      <Show
-        when={narrowed()}
-        fallback={
-          <Show
-            when={connections().length > 0}
-            fallback={
-              <>
-                <div class="empty-state__title">No model yet</div>
-                <p>Connect a provider, and its models show up here.</p>
-                <div class="store-page__empty-actions">
-                  <button
-                    type="button"
-                    class="btn btn--primary btn--sm"
-                    onClick={() => panel.show('add')}
-                  >
-                    Add a provider
-                  </button>
-                  <A class="btn btn--outline btn--sm" href="/models/catalog">
-                    Browse the model catalog
-                  </A>
-                </div>
-              </>
-            }
-          >
-            <div class="empty-state__title">No model yet</div>
-            <p>Your providers list no model. Get one from the model catalog.</p>
-            <div class="store-page__empty-actions">
-              <A class="btn btn--primary btn--sm" href="/providers">
-                Go to Providers
-              </A>
-              <A class="btn btn--outline btn--sm" href="/models/catalog">
-                Browse the model catalog
-              </A>
-            </div>
-          </Show>
-        }
-      >
-        <div class="empty-state__title">No model matches</div>
-        <p>
-          {moreInCatalog() > 0
-            ? `None of your models does. The model catalog has ${moreInCatalog()}.`
-            : 'Try another name, or fewer filters.'}
-        </p>
-        <div class="store-page__empty-actions">
-          <Show when={moreInCatalog() > 0}>
+      <Switch>
+        <Match when={!props.catalog && connections().length === 0 && !narrowed()}>
+          <div class="empty-state__title">No provider connected yet</div>
+          <p>Connect a provider to use its models.</p>
+          <div class="store-page__empty-actions">
             <button
               type="button"
               class="btn btn--primary btn--sm"
-              onClick={() => navigate(catalogHref())}
+              onClick={() => panel.show('add')}
             >
-              See them in the model catalog
+              Add a provider
             </button>
-          </Show>
-          <button type="button" class="btn btn--outline btn--sm" onClick={clearEverything}>
-            Clear filters
-          </button>
-        </div>
-      </Show>
+            <A class="btn btn--outline btn--sm" href="/models/catalog">
+              Browse the model catalog
+            </A>
+          </div>
+        </Match>
+        <Match when={missingWays().length > 0}>
+          <div class="empty-state__title">{NO_PROVIDER_TITLES[missingWays()[0]!]}</div>
+          <p>Connect one to use its models.</p>
+          <div class="store-page__empty-actions">
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              onClick={() =>
+                missingWays().length === 1
+                  ? panel.show('add', missingWays()[0]!)
+                  : panel.show('add')
+              }
+            >
+              Add a provider
+            </button>
+            <button type="button" class="btn btn--outline btn--sm" onClick={clearEverything}>
+              Clear filters
+            </button>
+          </div>
+        </Match>
+        <Match when={!narrowed()}>
+          <div class="empty-state__title">No model yet</div>
+          <p>Your providers list no model. Get one from the model catalog.</p>
+          <div class="store-page__empty-actions">
+            <A class="btn btn--primary btn--sm" href="/providers">
+              Go to Providers
+            </A>
+            <A class="btn btn--outline btn--sm" href="/models/catalog">
+              Browse the model catalog
+            </A>
+          </div>
+        </Match>
+        <Match when={true}>
+          <div class="empty-state__title">No model matches</div>
+          <p>
+            {moreInCatalog() > 0
+              ? `None of your models does. The model catalog has ${moreInCatalog()}.`
+              : 'Try another name, or fewer filters.'}
+          </p>
+          <div class="store-page__empty-actions">
+            <Show when={moreInCatalog() > 0}>
+              <button
+                type="button"
+                class="btn btn--primary btn--sm"
+                onClick={() => navigate(catalogHref())}
+              >
+                See them in the model catalog
+              </button>
+            </Show>
+            <button type="button" class="btn btn--outline btn--sm" onClick={clearEverything}>
+              Clear filters
+            </button>
+          </div>
+        </Match>
+      </Switch>
     </div>
   );
 
@@ -226,7 +267,7 @@ const Models: Component<{ catalog?: boolean }> = (props) => {
             </A>
           </Show>
           <button type="button" class="btn btn--primary btn--sm" onClick={() => panel.show('add')}>
-            + Add
+            Add models
           </button>
         </div>
       </div>
@@ -351,7 +392,7 @@ const Models: Component<{ catalog?: boolean }> = (props) => {
         </div>
       </Show>
       <ModelPanel store={store} panel={panel} />
-      <ConnectPanel panel={panel} store={store} />
+      <ConnectPanel panel={panel} store={store} addTitle="Add models" />
       <ChooseModelsPanel panel={panel} store={store} />
       <RemoveConnectionPanel
         panel={panel}
