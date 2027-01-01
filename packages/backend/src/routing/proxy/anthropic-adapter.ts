@@ -261,6 +261,7 @@ function toContentBlocks(content: unknown, includeImages = false): ContentBlock[
     for (const part of content) {
       if (!isObjectRecord(part)) continue;
       if (isTextContentPart(part)) {
+        if (!part.text) continue;
         blocks.push({ type: 'text', text: part.text });
       } else if (includeImages) {
         const imageBlock =
@@ -293,7 +294,9 @@ function convertMessage(
         ? blocks
         : typeof msg.content === 'string'
           ? msg.content
-          : JSON.stringify(msg.content ?? '');
+          : Array.isArray(msg.content)
+            ? ''
+            : JSON.stringify(msg.content ?? '');
     return {
       role: 'user',
       content: [
