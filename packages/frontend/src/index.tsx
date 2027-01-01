@@ -30,6 +30,7 @@ const TagPage = lazyReload(() => import('./pages/TagPage.jsx'));
 const Settings = lazyReload(() => import('./pages/Settings.jsx'));
 const Routing = lazyReload(() => import('./pages/Routing.jsx'));
 const Models = lazyReload(() => import('./pages/Models.jsx'));
+const ModelCatalog = lazyReload(() => import('./pages/ModelCatalog.jsx'));
 const ModelPage = lazyReload(() => import('./pages/ModelPage.jsx'));
 const Playground = lazyReload(() => import('./pages/Playground.jsx'));
 const Limits = lazyReload(() => import('./pages/Limits.jsx'));
@@ -101,6 +102,7 @@ render(
           <Route path="/tags/:tagName/:tagValue" component={TagPage} />
           <Route path="/keys" component={Workspace} />
           <Route path="/models" component={Models} />
+          <Route path="/models/catalog" component={ModelCatalog} />
           <Route path="/models/connections/:connectionId" component={ConnectionDetail} />
           <Route path="/models/:maker/:slug" component={ModelPage} />
           <Route path="/playground" component={Playground} />

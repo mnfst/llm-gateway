@@ -245,7 +245,7 @@ describe('Get', () => {
     api.getStoreModels.mockResolvedValueOnce([connected]).mockResolvedValue([IN_USE]);
     open();
     const offers = within(await screen.findByRole('table', { name: 'Get it from' }));
-    expect(offers.getAllByRole('row')[1]!.textContent).toContain('Connected');
+    expect(offers.getAllByRole('row')[1]!.textContent).toContain('Work');
     expect(offers.getAllByRole('row')[2]!.textContent).toContain('Not connected');
     fireEvent.click(screen.getByRole('button', { name: 'Get this model' }));
     expect(await screen.findByRole('button', { name: 'Use this model' })).toBeTruthy();
@@ -253,7 +253,7 @@ describe('Get', () => {
       { connection_id: 'c1', activate: ['gpt'] },
     ]);
     await waitFor(() =>
-      expect(api.success).toHaveBeenCalledWith('GPT is active', undefined, {
+      expect(api.success).toHaveBeenCalledWith('GPT is on', undefined, {
         label: 'Undo',
         run: expect.any(Function),
       }),
@@ -393,16 +393,22 @@ describe('page of a model from one provider', () => {
     expect(page.textContent).toContain('Name to sendopenai/gpt');
     expect(within(page).getByRole('button', { name: 'Copy' })).toBeDefined();
 
-    // One line says who serves it and whether it is on: no table, and no usage to repeat.
-    const provider = screen.getByText('Provider').closest('section')!;
-    expect(provider.textContent).toContain('OPENAIPay per useConnected');
-    expect(within(provider).getByRole('switch')).toBeDefined();
-    expect(provider.textContent).toContain('Name to sendopenai/gpt');
-    expect(screen.queryByRole('table')).toBeNull();
+    // What is about the model stands apart from what is about the provider.
+    // The status is a switch at the top, at the end of the line of the name.
+    const status = within(page).getByRole('switch', { name: 'Status of GPT with OPENAI' });
+    expect(status.textContent).toBe('Status');
+    expect(status.getAttribute('aria-checked')).toBe('true');
+    expect(status.closest('header')).not.toBeNull();
+    expect(screen.getByRole('region', { name: 'Name to send' }).textContent).toContain(
+      'Name to sendopenai/gpt',
+    );
+    const provider = screen.getByRole('heading', { name: 'Provider' }).closest('section')!;
+    expect(provider.textContent).toBe('ProviderOPENAIConnection name:WorkPay per use');
+    expect(provider.textContent).not.toContain('Name to send');
     expect(screen.queryByText('Your last 30 days')).toBeNull();
 
-    const others = screen.getByText('Other providers with this model').closest('section')!;
-    expect(others.textContent).toContain('ANTHROPICSubscriptionIncludedConnected');
+    const others = screen.getByRole('table', { name: 'Providers with this model' });
+    expect(others.textContent).toContain('ANTHROPICSubscriptionIncluded');
     fireEvent.click(within(others).getByRole('button', { name: /GPT from ANTHROPIC/ }));
     await waitFor(() => expect(history.get()).toBe(FROM_ANTHROPIC));
     const next = await product();
@@ -415,11 +421,28 @@ describe('page of a model from one provider', () => {
   it('turns the model off from the line of its provider', async () => {
     open(FROM_OPENAI);
     await product();
-    const provider = screen.getByText('Provider').closest('section')!;
-    fireEvent.click(within(provider).getByRole('switch'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Status of GPT with OPENAI' }));
     await waitFor(() =>
       expect(api.changeModelSelection).toHaveBeenCalledWith([
         expect.objectContaining({ deactivate: ['gpt'] }),
+      ]),
+    );
+  });
+
+  it('turns on a model that is off from the status at the top, with no Get', async () => {
+    api.getStoreModels.mockResolvedValue([
+      item({ offers: [offer('openai', { connections: [on('c1', false)] })] }),
+    ]);
+    open(FROM_OPENAI);
+    const page = await product();
+    const status = within(page).getByRole('switch', { name: 'Status of GPT with OPENAI' });
+    expect(status.textContent).toBe('Status');
+    expect(status.getAttribute('aria-checked')).toBe('false');
+    expect(within(page).queryByRole('button', { name: 'Get this model' })).toBeNull();
+    fireEvent.click(status);
+    await waitFor(() =>
+      expect(api.changeModelSelection).toHaveBeenCalledWith([
+        { connection_id: 'c1', activate: ['gpt'] },
       ]),
     );
   });
@@ -440,7 +463,7 @@ describe('page of a model from one provider', () => {
   it('shows the whole model when it has no such offer', async () => {
     open('/models/openai/gpt?from=api_key%3Agone%3Agpt');
     expect(await screen.findByRole('table', { name: 'Get it from' })).toBeDefined();
-    expect(screen.queryByText('Other providers with this model')).toBeNull();
+    expect(screen.queryByText('Providers with this model')).toBeNull();
     expect((await product()).textContent).not.toContain('Name to send');
   });
 
@@ -455,8 +478,11 @@ describe('page of a model from one provider', () => {
     expect(screen.queryByRole('tab')).toBeNull();
     expect(within(page).getByRole('button', { name: 'Get this model' })).toBeDefined();
     // The line of the provider has the same Get.
-    const line = within(page).getByText('Provider').closest('section')!;
-    fireEvent.click(within(line).getByRole('button', { name: /^Get GPT/ }));
+    const provider = screen.getByRole('heading', { name: 'Provider' }).closest('section')!;
+    expect(provider.textContent).toContain('Not connected');
+    // No switch at the top while no connection serves it; the table has the same Get.
+    expect(within(page).queryByRole('switch', { name: /with mistral/i })).toBeNull();
+    fireEvent.click(within(page).getByRole('button', { name: /^Get GPT with mistral/i }));
     await waitFor(() => expect(history.get()).toContain('panel=get:api_key:mistral:gpt'));
   });
 

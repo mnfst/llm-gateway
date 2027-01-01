@@ -642,3 +642,25 @@ body:has(.side-panel.drawer--open) .wingman-fab {
   background: hsl(var(--border));
   margin: 0 8px;
 }
+
+/* A value with the name of what it is: "Connection name: Default" (NameTag). */
+.name-tag {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-sm);
+  background: hsl(var(--card));
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.name-tag__name {
+  color: hsl(var(--muted-foreground));
+}
+.name-tag__value {
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}

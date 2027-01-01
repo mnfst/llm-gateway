@@ -686,7 +686,7 @@ const MessageLog: Component = () => {
         icon: providerIcon(group.provider, 14) ?? undefined,
         description:
           (AUTH_TYPE_LABELS[group.auth_type] ?? group.auth_type) +
-          (conn.removed_at ? ' · removed' : conn.is_active ? '' : ' · inactive'),
+          (conn.removed_at ? ' · removed' : conn.is_active ? '' : ' · disconnected'),
       })),
     );
   });

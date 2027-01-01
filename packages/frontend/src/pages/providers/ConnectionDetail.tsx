@@ -32,6 +32,7 @@ import { normalizeProviderName } from 'manifest-shared';
 import { keyIcon } from '../../services/key-icon.js';
 import { PROVIDERS } from '../../services/providers.js';
 import { getProvider } from '../../services/provider-utils.js';
+import NameTag from '../../components/NameTag.jsx';
 import ErrorState from '../../components/ErrorState.jsx';
 import { providerIcon } from '../../components/ProviderIcon.jsx';
 import FilterSelect from '../../components/FilterSelect.jsx';
@@ -759,12 +760,8 @@ const ConnectionDetail: Component = () => {
                           size={32}
                         />
                       </span>
-                      <h1 class="page-header__title">
-                        {providerDisplayName()}
-                        <span style="font-size: var(--font-size-sm); font-weight: 400; color: hsl(var(--muted-foreground));">
-                          {connection().label}
-                        </span>
-                      </h1>
+                      <h1 class="page-header__title">{providerDisplayName()}</h1>
+                      <NameTag name="Connection name" value={connection().label} />
                     </div>
                     <div class="connection-detail__badges">
                       <Show when={isCustomProvider() && !localProviderDef()}>
@@ -782,7 +779,7 @@ const ConnectionDetail: Component = () => {
                             class="connection-detail__badge"
                             style="padding: 4px 12px; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); font-size: var(--font-size-sm); font-weight: 500;"
                           >
-                            Inactive
+                            Disconnected
                           </span>
                         }
                       >
@@ -790,18 +787,12 @@ const ConnectionDetail: Component = () => {
                           class="connection-detail__badge"
                           style="padding: 4px 12px; background: hsl(var(--success)); color: white; font-size: var(--font-size-sm); font-weight: 600;"
                         >
-                          Active
+                          Connected
                         </span>
                       </Show>
                     </div>
                   </div>
                   <div class="connection-detail__meta">
-                    <span>
-                      <span style="font-weight: 600; color: hsl(var(--foreground));">
-                        Connection name:
-                      </span>{' '}
-                      <span style="color: hsl(var(--muted-foreground));">{connection().label}</span>
-                    </span>
                     <span>
                       <span style="font-weight: 600; color: hsl(var(--foreground));">Models:</span>{' '}
                       <span style="color: hsl(var(--muted-foreground));">{modelCount()}</span>
@@ -1443,7 +1434,7 @@ const ConnectionDetail: Component = () => {
                                   id="delete-connection-confirm-copy"
                                   class="connection-delete-confirmation__copy"
                                 >
-                                  This will permanently delete this inactive connection and its
+                                  This will permanently delete this disconnected connection and its
                                   usage history. This action cannot be undone.
                                 </p>
                               </div>

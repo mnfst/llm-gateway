@@ -114,7 +114,7 @@ const ChooseModels: Component<ChooseModelsProps> = (props) => {
                 disabled={choice().choice() === 'all'}
                 onClick={() => choice().activateAll()}
               >
-                Activate all
+                Turn all on
               </button>
             </Show>
           }
@@ -135,7 +135,7 @@ const ChooseModels: Component<ChooseModelsProps> = (props) => {
           disabled={choice().selectedCount() === 0}
           onClick={() => choice().deactivateAll()}
         >
-          {props.providerName ? 'Deactivate all' : 'Unselect all'}
+          {props.providerName ? 'Turn all off' : 'Unselect all'}
         </button>
         <Show when={props.providerName}>
           <button type="button" class="btn btn--ghost btn--sm" onClick={() => choice().reset()}>

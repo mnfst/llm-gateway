@@ -413,7 +413,7 @@ describe('Header - connection breadcrumb', () => {
     expect(backLink!.textContent).toContain('Models');
 
     // The connection name renders.
-    expect(container.textContent).toContain('OpenAI Default');
+    expect(container.textContent).toContain('OpenAI');
 
     // providerId set → the provider icon (an inline SVG for 'openai') renders.
     expect(container.querySelector('.header__breadcrumb-provider-icon svg')).not.toBeNull();
@@ -422,8 +422,10 @@ describe('Header - connection breadcrumb', () => {
     // can hide the parent link and truncate the name instead of wrapping it.
     expect(backLink!.classList.contains('header__breadcrumb-link')).toBe(true);
     const current = container.querySelector('.header__breadcrumb-current');
-    expect(current?.textContent).toContain('OpenAI Default');
-    expect(current?.querySelector('.header__breadcrumb-label')?.textContent).toBe('Default');
+    expect(current?.textContent).toContain('OpenAI');
+    expect(current?.querySelector('.header__breadcrumb-label')?.textContent).toBe(
+      'Connection name:Default',
+    );
   });
 
   it('renders the connection breadcrumb name without an icon or label when those are omitted', () => {

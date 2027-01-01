@@ -26,6 +26,11 @@ export interface StoreFiltersProps {
   showLocal: boolean;
   /** The providers the account is connected to: first in the list, and marked. */
   connected: ReadonlySet<string>;
+  /**
+   * On the list of the account's own models: how many connections each provider
+   * has. They are all connected, so only a provider with several says so.
+   */
+  connectionCounts?: ReadonlyMap<string, number>;
 }
 
 const PRICE_OPTIONS: FilterOption[] = PRICE_STEPS.map((step) => ({
@@ -121,7 +126,19 @@ const FilterGroup: Component<{
 
 /** The filters beside the list of models. They all add up, and live in the page address. */
 const StoreFilters: Component<StoreFiltersProps> = (props) => {
-  const providers = createMemo(() => connectedFirst(providerOptions(props.items), props.connected));
+  const providers = createMemo(() => {
+    const counts = props.connectionCounts;
+    return connectedFirst(
+      providerOptions(props.items),
+      props.connected,
+      counts
+        ? (provider) => {
+            const count = counts.get(provider) ?? 0;
+            return count > 1 ? `${count} connections` : undefined;
+          }
+        : undefined,
+    );
+  });
   const payments = (): FilterOption[] =>
     AUTH_TYPES.filter((type) => type !== 'local' || props.showLocal).map((type) => ({
       value: type,
@@ -135,7 +152,7 @@ const StoreFilters: Component<StoreFiltersProps> = (props) => {
   return (
     <div class="store-filters">
       <FilterGroup
-        title="Providers"
+        title={props.connectionCounts ? 'My providers' : 'Providers'}
         options={providers()}
         searchable
         logos
@@ -174,16 +191,16 @@ export interface ActiveFiltersProps {
   onChange: (param: StoreFilterParam, values: string[]) => void;
   /** The name of a connection named in the address. */
   connectionName: (id: string) => string | undefined;
-  /** Set on the Active tab: the list only holds the models the account uses. */
-  onShowAll?: () => void;
-  /** How many more lines the same filters find in All. */
-  moreInAll: number;
+  /** Opens the model catalog with the same filters. */
+  onCatalog: () => void;
+  /** How many more lines the same filters find in the model catalog. */
+  moreInCatalog: number;
 }
 
 /**
  * Everything that narrows the list, above it: one chip per value, each with a
- * cross. A filter ticked further down the column, or the Active tab, is then
- * never the hidden reason for a short list.
+ * cross. A filter ticked further down the column is then never the hidden
+ * reason for a short list.
  */
 export const ActiveFilters: Component<ActiveFiltersProps> = (props) => {
   const providers = createMemo(() => providerOptions(props.items));
@@ -205,22 +222,8 @@ export const ActiveFilters: Component<ActiveFiltersProps> = (props) => {
     );
 
   return (
-    <Show when={chips().length > 0 || props.onShowAll}>
+    <Show when={chips().length > 0}>
       <div class="store-chips" role="group" aria-label="Active filters">
-        <Show when={props.onShowAll}>
-          <span class="store-chips__chip">
-            <span>Only the models you use</span>
-            <button
-              type="button"
-              class="store-chips__remove"
-              aria-label="Show all models"
-              title="Show all models"
-              onClick={() => props.onShowAll!()}
-            >
-              ×
-            </button>
-          </span>
-        </Show>
         <For each={chips()}>
           {(chip) => (
             <span class="store-chips__chip">
@@ -237,9 +240,9 @@ export const ActiveFilters: Component<ActiveFiltersProps> = (props) => {
             </span>
           )}
         </For>
-        <Show when={props.onShowAll && props.moreInAll > 0}>
-          <button type="button" class="store-chips__more" onClick={() => props.onShowAll!()}>
-            {props.moreInAll} more in All
+        <Show when={props.moreInCatalog > 0}>
+          <button type="button" class="store-chips__more" onClick={() => props.onCatalog()}>
+            {props.moreInCatalog} more in the model catalog
           </button>
         </Show>
       </div>

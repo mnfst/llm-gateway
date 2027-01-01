@@ -196,7 +196,14 @@ const ConnectPanel: Component<ConnectPanelProps> = (props) => {
               <button type="button" class="btn btn--primary btn--sm" onClick={props.panel.close}>
                 Done
               </button>
-              <A class="btn btn--outline btn--sm" href={`/models?connection=${id()}`}>
+              <A
+                class="btn btn--outline btn--sm"
+                href={
+                  madeConnection()
+                    ? `/models?provider=${encodeURIComponent(madeConnection()!.provider)}`
+                    : `/models?connection=${id()}`
+                }
+              >
                 Manage its models
               </A>
             </div>

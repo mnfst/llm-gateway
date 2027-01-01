@@ -81,6 +81,7 @@ describe('providerIcon', () => {
 
   it.each([
     ['meta', '/icons/providers/meta.svg'],
+    ['cohere', '/icons/cohere.svg'],
     ['kilo', '/icons/kilocode.svg'],
     ['huggingface', '/icons/huggingface.svg'],
     ['nous', '/icons/providers/nousresearch.svg'],

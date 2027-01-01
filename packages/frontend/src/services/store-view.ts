@@ -196,14 +196,18 @@ export interface FilterOption {
   note?: string;
 }
 
-/** The providers the account is connected to come first, and say so. */
+/**
+ * The providers the account is connected to come first, and say so. On a list
+ * where every provider is connected, `note` says something else, or nothing.
+ */
 export function connectedFirst(
   options: readonly FilterOption[],
   connected: ReadonlySet<string>,
+  note: (provider: string) => string | undefined = () => 'Connected',
 ): FilterOption[] {
   const mine = options.filter((option) => connected.has(option.value));
   const others = options.filter((option) => !connected.has(option.value));
-  return [...mine.map((option) => ({ ...option, note: 'Connected' })), ...others];
+  return [...mine.map((option) => ({ ...option, note: note(option.value) })), ...others];
 }
 
 const byLabel = (names: ReadonlyMap<string, string>): FilterOption[] =>

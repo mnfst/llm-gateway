@@ -1,4 +1,4 @@
-import { For, type Component, type JSX } from 'solid-js';
+import { For, onMount, type Component, type JSX } from 'solid-js';
 import type { ModelOfferRow } from 'manifest-shared';
 import { AddColumnHeader, ColumnHeader, type SortDirection } from '../ListViewControls.jsx';
 import FeatureIcon, { FEATURE_ICONS } from './FeatureIcon.jsx';
@@ -22,9 +22,11 @@ const ROW_HEIGHT = 48;
 const COLUMN_WIDTHS: Record<string, string> = {
   model: 'minmax(160px, 1.6fr)',
   provider: 'minmax(112px, 1.2fr)',
+  connection: '120px',
   payment: '120px',
   price: 'minmax(112px, 1fr)',
   usage: '104px',
+  keys: '76px',
   context: '52px',
   features: '112px',
   action: '48px',
@@ -41,7 +43,7 @@ const SORTS: Partial<Record<string, StoreSort['by']>> = {
 };
 
 /** Cells on the right, numbers whose digits line up. */
-const NUMBERS = new Set(['price', 'usage', 'context']);
+const NUMBERS = new Set(['price', 'usage', 'keys', 'context']);
 
 export interface ModelTableProps {
   rows: readonly ModelOfferRow[];
@@ -54,12 +56,36 @@ export interface ModelTableProps {
   onOpen: (row: ModelOfferRow) => void;
   /** What the account used on a line over 30 days, in a few words. */
   usageOf: (row: ModelOfferRow) => string;
+  /** The keys that use a line: how many, and their names. */
+  keysOf: (row: ModelOfferRow) => KeysUsing;
   /** Connects the provider of a line that is not connected yet. */
   onGet: (row: ModelOfferRow) => void;
   /** Turns the model of a line on or off with its provider. Resolves when it is done. */
   onSwitch: (row: ModelOfferRow, on: boolean) => Promise<unknown>;
   /** When this changes, the list goes back to its top. */
   resetKey: string;
+}
+
+/** The keys whose routes or requests name the model of a line. */
+export interface KeysUsing {
+  /** "3 keys", or a dash when none does. */
+  text: string;
+  /** Their names, one per line. */
+  names: string;
+}
+
+/** The gap between two columns and the padding on each side of a line, in pixels. */
+const COLUMN_GAP = 8;
+const ROW_PADDING = 16;
+
+/**
+ * The width under which the columns no longer fit: the list then scrolls
+ * sideways, and the switch stays in view.
+ */
+export function minTableWidth(ids: readonly string[]): number {
+  const widths = [...ids.map((id) => COLUMN_WIDTHS[id] ?? '100px'), ADD_WIDTH];
+  const columns = widths.reduce((total, width) => total + Number(/(\d+)px/.exec(width)![1]), 0);
+  return columns + COLUMN_GAP * ids.length + ROW_PADDING * 2;
 }
 
 export function gridColumns(ids: readonly string[]): string {
@@ -71,6 +97,7 @@ const ModelRow: Component<{
   columns: readonly string[];
   opened: boolean;
   usage: string;
+  keys: KeysUsing;
   onOpen: () => void;
   onGet: () => void;
   onSwitch: (on: boolean) => Promise<unknown>;
@@ -107,9 +134,17 @@ const ModelRow: Component<{
         <span class="model-table__text">{offer().provider_name}</span>
       </span>
     ),
+    connection: () => (
+      <span class="model-table__text">
+        {offer()
+          .connections.map((connection) => connection.label)
+          .join(', ') || '—'}
+      </span>
+    ),
     payment: () => <PayTag type={offer().auth_type} label={PAYMENT_LABELS[offer().auth_type]} />,
     price: () => price(),
     usage: () => props.usage,
+    keys: () => <span title={props.keys.names || undefined}>{props.keys.text}</span>,
     context: () => formatContext(offer().context_window ?? item().context_window),
     features: () => (
       <span class="model-table__features">
@@ -145,7 +180,10 @@ const ModelRow: Component<{
           <span
             role="cell"
             class="model-table__cell"
-            classList={{ 'model-table__number': NUMBERS.has(id) }}
+            classList={{
+              'model-table__number': NUMBERS.has(id),
+              'model-table__pinned': id === 'action',
+            }}
           >
             {cells[id]?.()}
           </span>
@@ -173,16 +211,31 @@ export const ModelTableSkeleton: Component<{ rows: number }> = (props) => (
   </div>
 );
 
+function headingClass(id: string): string | undefined {
+  if (id === 'action') return 'model-table__pinned';
+  return NUMBERS.has(id) ? 'model-table__number' : undefined;
+}
+
 /** One line per model and provider. Only the lines on screen are rendered. */
 const ModelTable: Component<ModelTableProps> = (props) => {
   const columns = () => props.listView.view().map((column) => column.id);
+  let table!: HTMLDivElement;
+  // The lines scroll sideways in their own scroller: the headings follow them.
+  onMount(() => {
+    const [head, body] = table.children as unknown as [HTMLElement, HTMLElement];
+    body.addEventListener('scroll', () => (head.scrollLeft = body.scrollLeft));
+  });
   return (
     <div
+      ref={table}
       class="model-table"
       role="table"
       aria-label="Models"
       aria-rowcount={props.rows.length + 1}
-      style={{ '--model-table-columns': gridColumns(columns()) }}
+      style={{
+        '--model-table-columns': gridColumns(columns()),
+        '--model-table-min': `${minTableWidth(columns())}px`,
+      }}
     >
       <div class="model-table__row model-table__row--head" role="row">
         <For each={columns()}>
@@ -197,7 +250,7 @@ const ModelTable: Component<ModelTableProps> = (props) => {
                 listView={props.listView}
                 columnId={id}
                 cell="span"
-                class={NUMBERS.has(id) ? 'model-table__number' : undefined}
+                class={headingClass(id)}
                 sort={
                   by && {
                     direction: direction(),
@@ -222,6 +275,7 @@ const ModelTable: Component<ModelTableProps> = (props) => {
             columns={columns()}
             opened={props.opened === modelView(row.item.id, row.offer)}
             usage={props.usageOf(row)}
+            keys={props.keysOf(row)}
             onOpen={() => props.onOpen(row)}
             onGet={() => props.onGet(row)}
             onSwitch={(on) => props.onSwitch(row, on)}

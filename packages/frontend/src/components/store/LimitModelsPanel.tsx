@@ -98,7 +98,7 @@ const LimitModelsPanel: Component<{ panel: Panel; onSaved: () => void }> = (prop
     toast.success(
       (models
         ? `${keyCount(chosen.length)} limited to ${models.length} ${models.length === 1 ? 'model' : 'models'}`
-        : `${keyCount(chosen.length)} can use every active model`) +
+        : `${keyCount(chosen.length)} can use every model that is on`) +
         (count > 0 ? ` · ${count} ${count === 1 ? 'use' : 'uses'} replaced` : ''),
       undefined,
       { label: 'Undo', run: () => void undo() },
@@ -230,7 +230,7 @@ const LimitModelsPanel: Component<{ panel: Panel; onSaved: () => void }> = (prop
                   onChange={() => current().choice.activateAll()}
                 />
                 <span>
-                  <strong>Every active model</strong>
+                  <strong>Every model that is on</strong>
                   <span>New models of the account included.</span>
                 </span>
               </label>

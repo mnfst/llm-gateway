@@ -31,6 +31,19 @@ export function providerIcon(id: string, size: number = 20): JSX.Element | null 
         />
       );
 
+    /* ── Cohere ──────────────────────────────────── */
+    case 'cohere':
+      return (
+        <img
+          src="/icons/cohere.svg"
+          alt=""
+          width={size}
+          height={size}
+          style={{ ...s, display: 'block', 'object-fit': 'contain' }}
+          aria-hidden="true"
+        />
+      );
+
     /* ── OpenAI ───────────────────────────────────── */
     case 'openai':
       return (

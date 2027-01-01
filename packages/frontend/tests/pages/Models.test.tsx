@@ -6,12 +6,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getStoreModels = vi.fn();
 const getStoreUsage = vi.fn();
+const getModelUses = vi.fn();
 const checkIsSelfHosted = vi.fn();
 const getProviders = vi.fn();
 vi.mock('../../src/services/api/store.js', () => ({
   getStoreModels: () => getStoreModels(),
   getStoreUsage: () => getStoreUsage(),
   getModelKeys: async () => [],
+  getModelUses: () => getModelUses(),
 }));
 vi.mock('../../src/services/api/providers.js', () => ({ getProviders: () => getProviders() }));
 const changeListView = vi.fn();
@@ -61,6 +63,7 @@ vi.mock('../../src/services/setup-status.js', () => ({
   checkIsSelfHosted: () => checkIsSelfHosted(),
 }));
 
+import ModelCatalog from '../../src/pages/ModelCatalog';
 import Models from '../../src/pages/Models';
 
 const model = (name: string, over: Partial<ModelItem> = {}): ModelItem => ({
@@ -107,6 +110,7 @@ function open(address = '/models') {
     <MetaProvider>
       <MemoryRouter history={history}>
         <Route path="/models" component={Models} />
+        <Route path="/models/catalog" component={ModelCatalog} />
       </MemoryRouter>
     </MetaProvider>
   ));
@@ -119,7 +123,6 @@ const rows = () =>
     .map((row) => row.querySelector('.model-table__name')!.textContent);
 /** Each model once, in the order of its first line. */
 const names = () => [...new Set(rows())];
-const tab = (name: RegExp) => screen.getByRole('tab', { name });
 const sortBy = async (column: string, way: 'ascending' | 'descending' = 'ascending') => {
   fireEvent.click(await screen.findByRole('button', { name: `${column} column options` }));
   fireEvent.click(screen.getByText(`Sort ${way}`));
@@ -128,6 +131,7 @@ const sortBy = async (column: string, way: 'ascending' | 'descending' = 'ascendi
 beforeEach(() => {
   getStoreModels.mockReset().mockResolvedValue(MODELS);
   getStoreUsage.mockReset().mockResolvedValue({ models: [], connections: [] });
+  getModelUses.mockReset().mockResolvedValue({ uses: [], keys: [], choices: [] });
   changeListView.mockReset().mockResolvedValue({ list: 'models', saved: null });
   turnOnOffer.mockReset().mockResolvedValue(undefined);
   turnOffOffer.mockReset().mockResolvedValue(true);
@@ -136,16 +140,101 @@ beforeEach(() => {
 });
 
 describe('Models page', () => {
-  it('opens on the lines in use, one per model and provider, with the size of each tab', async () => {
+  it('lists the lines of the connected providers and nothing else, with no tab', async () => {
     open();
     await waitFor(() => expect(rows()).toEqual(['Used']));
-    expect(tab(/Active 1/).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('1 model')).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Models');
+    expect(screen.getByText('Browse the model catalog').getAttribute('href')).toBe(
+      '/models/catalog',
+    );
+  });
+
+  it('keeps a model that is off, names its connection, and counts the connections of a provider', async () => {
+    const off = model('Off');
+    off.offers[0]!.connections = [
+      { id: 'c1', label: 'Default', active: false },
+      { id: 'c2', label: 'Work', active: false },
+    ];
+    getStoreModels.mockResolvedValue([used, off, model('Unused')]);
+    getProviders.mockResolvedValue({
+      providers: [
+        {
+          provider: 'openrouter',
+          auth_type: 'api_key',
+          connections: [
+            { id: 'c1', label: 'Default', is_active: true, cached_model_count: 2 },
+            { id: 'c2', label: 'Work', is_active: true, cached_model_count: 2 },
+          ],
+        },
+      ],
+      model_counts: {},
+    });
+    open();
+    await waitFor(() => expect(rows()).toEqual(['Used', 'Off']));
+    expect(screen.getByText('Default, Work')).toBeTruthy();
+    const mine = await screen.findByRole('group', { name: 'My providers' });
+    await waitFor(() => expect(mine.textContent).toContain('2 connections'));
+    expect(mine.textContent).not.toContain('Connected');
+  });
+
+  it('says how many keys use each line, and names them', async () => {
+    const use = (key: string, provider: string) => ({
+      key,
+      item_id: used.id,
+      listed: { provider, authType: 'api_key', model: 'x' },
+    });
+    getModelUses.mockResolvedValue({
+      uses: [use('bot', 'OpenRouter'), use('bot', 'openrouter'), use('app', 'openrouter')],
+      keys: [
+        { name: 'bot', display_name: 'Support bot' },
+        { name: 'app', display_name: 'App' },
+        { name: 'idle', display_name: 'Idle' },
+      ],
+      choices: [],
+    });
+    open();
+    const cell = await screen.findByText('2 keys');
+    expect(cell.getAttribute('title')).toBe('Support bot\nApp');
+    expect(screen.getByRole('columnheader', { name: /Used by/ })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /^Status/ })).toBeTruthy();
+  });
+
+  it('shows a dash for a line no key uses, and when the uses cannot be read', async () => {
+    getModelUses.mockRejectedValue(new Error('down'));
+    open();
+    await waitFor(() => expect(rows()).toEqual(['Used']));
+    expect(screen.queryByText(/ keys?$/)).toBeNull();
+  });
+
+  it('keeps the switch in view: the headings follow the lines sideways', async () => {
+    open();
+    await waitFor(() => expect(rows()).toEqual(['Used']));
+    const table = screen.getByRole('table', { name: 'Models' });
+    // 9 columns, the "+" heading, their gaps and the padding of a line.
+    expect(table.style.getPropertyValue('--model-table-min')).toBe('1160px');
+    const [head, body] = table.children as unknown as [HTMLElement, HTMLElement];
+    body.scrollLeft = 120;
+    fireEvent.scroll(body);
+    expect(head.scrollLeft).toBe(120);
+    expect(screen.getByRole('columnheader', { name: /^Status/ }).className).toContain(
+      'model-table__pinned',
+    );
+    expect(table.querySelectorAll('[role="cell"].model-table__pinned')).toHaveLength(1);
+  });
+
+  it('lists every model in the model catalog, one line per model and provider', async () => {
+    open('/models/catalog');
     // Everywhere is served by five providers: five lines.
-    expect(tab(/All 7/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('7 models')).toBeTruthy());
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Model catalog');
+    expect(screen.getByText('← Models').getAttribute('href')).toBe('/models');
+    expect(screen.queryByText('Browse the model catalog')).toBeNull();
   });
 
   it('gives each provider of a model its own line, with how it is paid and its price', async () => {
-    open('/models?tab=all&q=everywhere');
+    open('/models/catalog?q=everywhere');
     await waitFor(() => expect(rows()).toHaveLength(5));
     const line = screen.getAllByRole('row')[1]!;
     expect(line.textContent).toContain('openai');
@@ -159,25 +248,46 @@ describe('Models page', () => {
       model('Plan', { offers: [{ ...model('x').offers[0]!, auth_type: 'subscription' }] }),
       model('Box', { offers: [{ ...model('x').offers[0]!, auth_type: 'local' }] }),
     ]);
-    open('/models?tab=all');
+    open('/models/catalog');
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(screen.getByText('Included')).toBeTruthy();
     expect(screen.getAllByText('Local').length).toBeGreaterThan(0);
   });
 
-  it('opens on All for an account that uses no model', async () => {
+  it('tells an account without a provider to connect one', async () => {
     getStoreModels.mockResolvedValue([model('Unused')]);
     const history = open();
-    await waitFor(() => expect(rows()).toEqual(['Unused']));
-    fireEvent.click(tab(/Active/));
-    expect(await screen.findByText('You use no model yet')).toBeTruthy();
-    expect(history.get()).toContain('tab=active');
-    fireEvent.click(screen.getByText('See all models'));
-    await waitFor(() => expect(rows()).toEqual(['Unused']));
+    expect(await screen.findByText('No model yet')).toBeTruthy();
+    expect(
+      screen
+        .getAllByText('Browse the model catalog')
+        .every((link) => link.getAttribute('href') === '/models/catalog'),
+    ).toBe(true);
+    fireEvent.click(screen.getByText('Add a provider'));
+    await waitFor(() => expect(history.get()).toBe('/models?panel=add'));
+  });
+
+  it('says so when every model of the connected providers is off', async () => {
+    getStoreModels.mockResolvedValue([model('Unused')]);
+    getProviders.mockResolvedValue({
+      providers: [
+        {
+          provider: 'openai',
+          auth_type: 'api_key',
+          connections: [{ id: 'c1', label: 'Default', is_active: true, cached_model_count: 1 }],
+        },
+      ],
+      model_counts: {},
+    });
+    open();
+    expect(
+      await screen.findByText('Your providers list no model. Get one from the model catalog.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Go to Providers').getAttribute('href')).toBe('/providers');
   });
 
   it('adds up filters, keeps them in the address, and clears them', async () => {
-    const history = open('/models?tab=all');
+    const history = open('/models/catalog');
     await waitFor(() => expect(rows()).toHaveLength(7));
     fireEvent.click(
       within(screen.getByRole('group', { name: 'Features' })).getByLabelText('Tools'),
@@ -188,16 +298,16 @@ describe('Models page', () => {
     // One price at a time.
     fireEvent.click(screen.getByLabelText('Up to $1 / 1M'));
     await waitFor(() => expect(names()).toEqual(['Unused', 'Everywhere']));
-    expect(history.get()).toBe('/models?tab=all&feature=tools&price=1');
+    expect(history.get()).toBe('/models/catalog?feature=tools&price=1');
     expect(screen.getByText('Filters (2)')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Up to $1 / 1M'));
-    await waitFor(() => expect(history.get()).toBe('/models?tab=all&feature=tools'));
+    await waitFor(() => expect(history.get()).toBe('/models/catalog?feature=tools'));
     fireEvent.click(screen.getByText('Clear'));
-    await waitFor(() => expect(history.get()).toBe('/models?tab=all'));
+    await waitFor(() => expect(history.get()).toBe('/models/catalog'));
   });
 
   it('finds an option in the long lists', async () => {
-    open('/models?tab=all');
+    open('/models/catalog');
     const group = await screen.findByRole('group', { name: 'Providers' });
     await within(group).findByLabelText('groq');
     const search = within(group).getByLabelText('Search in Providers');
@@ -209,20 +319,25 @@ describe('Models page', () => {
     expect(within(group).getByText('Nothing with this name')).toBeTruthy();
   });
 
-  it('points at All when a search only matches unused models', async () => {
+  it('points at the model catalog when a search only matches models that are not on', async () => {
     const history = open();
     await waitFor(() => expect(rows()).toEqual(['Used']));
-    fireEvent.input(screen.getByLabelText('Search models'), { target: { value: 'unused' } });
-    expect(await screen.findByText('You do not use them yet: 1 in All.')).toBeTruthy();
-    fireEvent.click(screen.getByText('See them in All'));
-    await waitFor(() => expect(rows()).toEqual(['Unused']));
     fireEvent.input(screen.getByLabelText('Search models'), { target: { value: 'zzz' } });
-    fireEvent.click(await screen.findByText('Clear filters'));
-    await waitFor(() => expect(history.get()).toBe('/models?tab=all'));
+    expect(await screen.findByText('Try another name, or fewer filters.')).toBeTruthy();
+    expect(screen.queryByText('See them in the model catalog')).toBeNull();
+    fireEvent.click(screen.getByText('Clear filters'));
+    await waitFor(() => expect(history.get()).toBe('/models'));
+    fireEvent.input(screen.getByLabelText('Search models'), { target: { value: 'unused' } });
+    expect(
+      await screen.findByText('None of your models does. The model catalog has 1.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText('See them in the model catalog'));
+    await waitFor(() => expect(history.get()).toBe('/models/catalog?q=unused'));
+    await waitFor(() => expect(rows()).toEqual(['Unused']));
   });
 
   it('sorts from the menu of a heading', async () => {
-    const history = open('/models?tab=all');
+    const history = open('/models/catalog');
     await waitFor(() => expect(rows()).toHaveLength(7));
     await sortBy('Price / 1M');
     await waitFor(() => expect(rows()[0]).toBe('Everywhere'));
@@ -235,11 +350,11 @@ describe('Models page', () => {
       'descending',
     );
     await sortBy('Model');
-    await waitFor(() => expect(history.get()).toBe('/models?tab=all'));
+    await waitFor(() => expect(history.get()).toBe('/models/catalog'));
   });
 
   it('arranges its columns from the headings, as the account saves them', async () => {
-    open('/models?tab=all');
+    open('/models/catalog');
     fireEvent.click(await screen.findByRole('button', { name: 'Features column options' }));
     fireEvent.click(screen.getByText('Hide'));
     await waitFor(() =>
@@ -249,7 +364,7 @@ describe('Models page', () => {
   });
 
   it('gets a model from a provider not connected yet', async () => {
-    const history = open('/models?tab=all&q=unused');
+    const history = open('/models/catalog?q=unused');
     fireEvent.click(await screen.findByRole('button', { name: 'Get Unused with OpenRouter' }));
     await waitFor(() => expect(history.get()).toContain('panel=get:api_key:openrouter:Unused'));
     // The click is the button's, not the line's.
@@ -260,7 +375,7 @@ describe('Models page', () => {
     const ready = model('Ready');
     ready.offers[0]!.connections = [{ id: 'c1', label: 'Default', active: false }];
     getStoreModels.mockResolvedValue([used, ready]);
-    const history = open('/models?tab=all');
+    const history = open('/models/catalog');
     const on = await screen.findByRole('switch', { name: 'Use Ready with OpenRouter' });
     expect(on.getAttribute('aria-checked')).toBe('false');
     const reads = getStoreModels.mock.calls.length;
@@ -302,7 +417,7 @@ describe('Models page', () => {
 
   it('opens the filters on a small screen, without local servers in cloud', async () => {
     checkIsSelfHosted.mockResolvedValue(false);
-    open('/models?tab=all');
+    open('/models/catalog');
     const toggle = screen.getByText('Filters', { selector: 'button' });
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -323,8 +438,8 @@ describe('Models page', () => {
     getStoreModels.mockResolvedValue(
       Array.from({ length: 3000 }, (_, index) => model(`Model ${index}`)),
     );
-    open();
-    await waitFor(() => expect(tab(/All 3000/)).toBeTruthy());
+    open('/models/catalog');
+    await waitFor(() => expect(screen.getByText('3000 models')).toBeTruthy());
     expect(screen.getAllByRole('row').length).toBeLessThan(40);
   });
 });
@@ -419,12 +534,11 @@ describe('Models page: connections', () => {
   it('says above the list what narrows it, and takes a filter off with its cross', async () => {
     getStoreModels.mockResolvedValue([served('By key', ['key']), model('Idle')]);
     const history = open(
-      '/models?tab=active&connection=key&connection=gone&type=api_key&provider=openrouter&feature=tools&price=5',
+      '/models?connection=key&connection=gone&type=api_key&provider=openrouter&feature=tools&price=5',
     );
     const chips = await screen.findByRole('group', { name: 'Active filters' });
     await waitFor(() =>
       expect([...chips.querySelectorAll('.store-chips__chip')].map((c) => c.textContent)).toEqual([
-        'Only the models you use×',
         'Paid byPay per use×',
         'ProviderOpenRouter×',
         'ConnectionOpenAI · Default×',
@@ -437,24 +551,22 @@ describe('Models page: connections', () => {
     await waitFor(() => expect(history.get()).not.toContain('gone'));
     expect(history.get()).toContain('connection=key');
     fireEvent.click(within(chips).getByLabelText('Remove the filter Connection: OpenAI · Default'));
-    // The same filters find one more line in All.
-    fireEvent.click(await within(chips).findByText('1 more in All'));
-    await waitFor(() => expect(history.get()).toContain('tab=all'));
-    expect(within(chips).queryByText('Only the models you use')).toBeNull();
-    fireEvent.click(tab(/Active/));
-    fireEvent.click(await within(chips).findByLabelText('Show all models'));
-    await waitFor(() => expect(history.get()).toContain('tab=all'));
+    // The same filters find one more line in the model catalog.
+    fireEvent.click(await within(chips).findByText('1 more in the model catalog'));
+    await waitFor(() => expect(history.get()).toContain('/models/catalog?'));
+    expect(history.get()).toContain('feature=tools');
+    expect(screen.queryByText('1 more in the model catalog')).toBeNull();
   });
 
   it('shows no chip when nothing narrows the list', async () => {
-    open('/models?tab=all');
+    open('/models/catalog');
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull();
   });
 
   it('lists the connected providers first, and shows the cards of a ticked one', async () => {
     getStoreModels.mockResolvedValue([served('By key', ['key']), servedByFive]);
-    const history = open();
+    const history = open('/models/catalog');
     const providers = await screen.findByRole('group', { name: 'Providers' });
     await waitFor(() =>
       expect(providers.querySelector('.store-filters__option')!.textContent).toContain(
@@ -470,7 +582,7 @@ describe('Models page: connections', () => {
       'empty',
     ]);
     fireEvent.click(screen.getAllByText('show all')[0]!);
-    await waitFor(() => expect(history.get()).toBe('/models'));
+    await waitFor(() => expect(history.get()).toBe('/models/catalog'));
     expect(screen.queryByTestId('band')).toBeNull();
   });
 
@@ -520,13 +632,13 @@ describe('Models page: connections', () => {
         .map((b) => b.textContent),
     ).toEqual(['OpenAI · Default', 'OpenAI', 'OpenAI · Work']);
     fireEvent.click(within(found).getByText('OpenAI · Work'));
-    await waitFor(() => expect(history.get()).toBe('/models?connection=empty'));
+    await waitFor(() => expect(history.get()).toBe('/models?provider=openai'));
     expect(screen.queryByRole('group', { name: 'Your connections' })).toBeNull();
   });
 
   it('adds a provider from the header only', async () => {
     open();
-    await screen.findByRole('group', { name: 'Providers' });
+    await screen.findByRole('group', { name: 'My providers' });
     const add = screen.getAllByText('+ Add');
     expect(add).toHaveLength(1);
     fireEvent.click(add[0]!);
@@ -545,7 +657,7 @@ describe('Models page: connections', () => {
     } as Awaited<ReturnType<typeof refreshModelCatalog>>);
     open();
     const check = await screen.findByRole('button', { name: 'Check for model updates' });
-    await screen.findByRole('group', { name: 'Providers' });
+    await screen.findByRole('group', { name: 'My providers' });
     const before = getStoreModels.mock.calls.length;
     fireEvent.click(check);
     await waitFor(() => expect(getStoreModels.mock.calls.length).toBeGreaterThan(before));
@@ -554,7 +666,7 @@ describe('Models page: connections', () => {
   it('has no catalog check on the cloud', async () => {
     checkIsSelfHosted.mockResolvedValue(false);
     open();
-    await screen.findByRole('group', { name: 'Providers' });
+    await screen.findByRole('group', { name: 'My providers' });
     expect(screen.queryByRole('button', { name: 'Check for model updates' })).toBeNull();
   });
 

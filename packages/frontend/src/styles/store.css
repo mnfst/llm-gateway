@@ -370,15 +370,26 @@
 }
 .provider-choices__list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap-xs);
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--gap-sm);
   clear: both;
 }
-.provider-choices__row {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-sm);
-  min-height: 40px;
+/* Each provider is a cell of its own, so its count never reads as its neighbour's. */
+.provider-choices__list > .provider-choices__row {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  background: hsl(var(--foreground) / 0.04);
+}
+.provider-choices__list > .provider-choices__row:hover,
+.provider-choices__list > .provider-choices__row:focus-visible {
+  border-color: hsl(var(--border));
+  background: hsl(var(--foreground) / 0.08);
+}
+.provider-choices__usage {
+  flex: none;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
 }
 /* The last step: what the new connection turned on. */
 .connect-panel__made-actions {
@@ -400,25 +411,79 @@
 }
 .connect-ways__way {
   display: flex;
-  flex-direction: column;
-  gap: var(--gap-xs);
+  align-items: center;
+  gap: var(--gap-md);
   width: 100%;
   padding: var(--gap-md);
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);
-  background: hsl(var(--card));
+  background: var(--connect-way-background, #fff);
   cursor: pointer;
   font-family: var(--font-family);
   font-size: var(--font-size-sm);
   text-align: left;
   color: hsl(var(--muted-foreground));
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
-.connect-ways__way > strong {
+.dark .connect-ways__way {
+  --connect-way-background: hsl(var(--card));
+}
+.connect-ways__icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: hsl(var(--connect-way-color) / 0.12);
+  color: hsl(var(--connect-way-color));
+}
+.connect-ways__icon--api_key {
+  --connect-way-color: var(--chart-4);
+}
+.connect-ways__icon--custom {
+  --connect-way-color: var(--foreground);
+}
+.connect-ways__icon--local {
+  --connect-way-color: var(--chart-2);
+}
+.connect-ways__icon--subscription {
+  --connect-way-color: var(--chart-1);
+}
+.connect-ways__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--gap-xs);
+  min-width: 0;
+}
+.connect-ways__text > strong {
+  font-size: var(--font-size-base, 1rem);
   color: hsl(var(--foreground));
+}
+.connect-ways__arrow {
+  flex: none;
+  color: hsl(var(--muted-foreground));
+  transition: transform 0.15s;
 }
 .connect-ways__way:hover,
 .connect-ways__way:focus-visible {
   border-color: hsl(var(--foreground) / 0.4);
+  box-shadow: 0 2px 8px hsl(var(--foreground) / 0.06);
+}
+.connect-ways__way:hover .connect-ways__arrow,
+.connect-ways__way:focus-visible .connect-ways__arrow {
+  transform: translateX(3px);
+  color: hsl(var(--foreground));
+}
+@media (prefers-reduced-motion: reduce) {
+  .connect-ways__way,
+  .connect-ways__arrow {
+    transition: none;
+  }
 }
 
 /* The provider forms bring their own title and back arrow: the panel has both. */
@@ -463,13 +528,13 @@
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);
   background: hsl(var(--card));
-  overflow-x: auto;
+  overflow: hidden;
 }
+/* The lines scroll both ways here; the headings follow sideways (ModelTable). */
 .model-table__body {
-  min-width: 860px;
   height: calc(100dvh - 316px);
   min-height: 360px;
-  overflow-y: auto;
+  overflow: auto;
   scrollbar-gutter: stable;
 }
 .model-table__row {
@@ -478,15 +543,18 @@
   grid-template-columns: var(--model-table-columns);
   align-items: center;
   gap: var(--gap-sm);
+  /* Under this width the columns no longer fit, and the list scrolls sideways. */
+  min-width: var(--model-table-min);
   height: 48px;
   box-sizing: border-box;
   padding: 0 var(--gap-md);
   border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
   font-size: var(--font-size-sm);
   color: hsl(var(--foreground));
 }
 .model-table__row--head {
-  min-width: 860px;
+  min-width: 0;
   height: 40px;
   /* Same width as the rows, whose scroller keeps room for its bar. */
   overflow: hidden;
@@ -500,7 +568,34 @@
 }
 .model-table__row--item:hover,
 .model-table__row--open {
-  background: hsl(var(--muted) / 0.5);
+  /* Solid, so the pinned switch hides what scrolls under it. */
+  background: color-mix(in srgb, hsl(var(--muted)) 50%, hsl(var(--card)));
+}
+/* The switch of a line stays in view while the other columns scroll sideways. */
+.model-table__pinned {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  /* It covers the padding of the line on its right, so nothing shows past it. */
+  margin: 0 calc(var(--gap-md) * -1) 0 calc(var(--gap-sm) * -1);
+  padding: 0 var(--gap-md) 0 var(--gap-sm);
+  background: inherit;
+}
+.model-table__row--head {
+  background: hsl(var(--card));
+}
+/* The headings keep room for the scroll bar of the lines: nothing shows in it. */
+.model-table__row--head > .model-table__pinned::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: var(--gap-lg);
+  background: inherit;
 }
 .model-table__cell {
   min-width: 0;
@@ -684,19 +779,62 @@
   font-weight: 500;
 }
 /* The name to send, under the provider it goes to. */
-.model-offers__send {
-  min-height: 44px;
-  background: hsl(var(--muted) / 0.4);
+/* A fact about the model: its name on the left, its value, then what acts on it. */
+.model-offers__fact {
+  min-height: 48px;
+  font-size: var(--font-size-sm);
+}
+.model-offers__fact > :first-child {
+  flex: none;
+  width: 104px;
   font-size: var(--font-size-xs);
   color: hsl(var(--muted-foreground));
 }
-.model-offers__send > code {
+.model-offers__fact > strong,
+.model-offers__fact > code {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
   color: hsl(var(--foreground));
+}
+.model-offers__fact > code {
+  font-family: var(--font-mono);
+}
+/* The provider of the line: its name, how it is paid, its connections, then its state. */
+.model-offers__provider-card {
+  flex-wrap: wrap;
+  gap: var(--gap-sm) var(--gap-md);
+  font-size: var(--font-size-sm);
+}
+.model-offers__provider-card > .provider-logo {
+  align-self: center;
+  margin-top: 0;
+}
+.model-offers__provider-card > .pay-tag {
+  align-self: center;
+  margin-left: auto;
+}
+.model-offers__provider-card > .model-offers__text {
+  font-weight: 500;
+}
+/* In the list of providers, the one this page is about. */
+.model-offers__row--current {
+  background: hsl(var(--muted) / 0.4);
+}
+.model-offers__open {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--border));
+  text-underline-offset: 3px;
+}
+.model-offers__open:hover {
+  text-decoration-color: currentColor;
 }
 /* The other ways to get the model are another subject: a line sets them apart. */
 .model-product__others {
@@ -762,7 +900,7 @@
 /* "Get it from": one line per offer, its status and its switch in columns. */
 .model-offers--table .model-offers__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px 104px 80px 104px 48px;
+  grid-template-columns: minmax(0, 1fr) 124px 104px 64px 120px 84px;
   gap: var(--gap-sm);
   min-height: 48px;
   font-size: var(--font-size-sm);
@@ -1248,4 +1386,62 @@ a.model-usage__row:hover {
 /* White would hide the light text of the dark theme. */
 .dark .pay-tag {
   --pay-tag-background: hsl(var(--background));
+}
+
+/* The way back from the model catalog to the models of the account. */
+.store-page__back {
+  display: block;
+  width: fit-content;
+  margin-bottom: var(--gap-sm);
+  font-size: var(--font-size-sm);
+  color: hsl(var(--muted-foreground));
+  text-decoration: none;
+}
+.store-page__back:hover {
+  color: hsl(var(--foreground));
+}
+.store-page__total {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.store-page__empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap-sm);
+}
+
+/* The name of the item, and its status at the other end of the line. */
+.model-product__name {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+}
+.model-product__name > strong {
+  min-width: 0;
+}
+/* The status of the item: its name and the switch. */
+.model-product__status {
+  gap: var(--gap-sm);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  color: inherit;
+}
+.model-product__status > span:first-child {
+  opacity: 0.7;
+}
+.model-product__status:not(.settings-switch--on) > .settings-switch__track {
+  background: hsl(0 0% 100% / 0.25);
+}
+/* The button of a product page. With a status switch, its place is kept while there is none. */
+.model-product__cta-slot {
+  display: contents;
+}
+.model-product__cta-slot--kept {
+  display: block;
+  /* The height of the button, and the space above it. */
+  min-height: calc(32px + var(--gap-sm));
 }

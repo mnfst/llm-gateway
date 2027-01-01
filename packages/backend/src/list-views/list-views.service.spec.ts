@@ -64,9 +64,11 @@ describe('ListViewsService', () => {
     expect(ids(view.columns)).toEqual([
       'model',
       'provider',
+      'connection',
       'payment',
       'price',
       'usage',
+      'keys',
       'context',
       'features',
       'action',

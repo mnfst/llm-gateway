@@ -17,7 +17,7 @@ export async function turnOnOffer(item: ModelItem, offer: StoreOffer, panel: Pan
   );
   const off = offer.connections.map(({ id }) => ({ connection_id: id, deactivate: [offer.model] }));
   void announceModels({
-    message: `${item.name} is active`,
+    message: `${item.name} is on`,
     itemId: item.id,
     share: { connectionId: offer.connections[0]!.id, models: [offer.model] },
     panel,

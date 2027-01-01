@@ -22,6 +22,7 @@ import {
   connectionBreadcrumbBackLink,
   connectionBreadcrumbBackLabel,
 } from '../services/connection-breadcrumb-store.js';
+import NameTag from './NameTag.jsx';
 import { providerIcon } from './ProviderIcon.jsx';
 import DuplicateAgentModal from './DuplicateAgentModal.jsx';
 
@@ -256,7 +257,9 @@ const Header: Component<HeaderProps> = (props) => {
             </Show>
             <span>{connectionBreadcrumbName()}</span>
             <Show when={connectionBreadcrumbLabel()}>
-              <span class="header__breadcrumb-label">{connectionBreadcrumbLabel()}</span>
+              <span class="header__breadcrumb-label">
+                <NameTag name="Connection name" value={connectionBreadcrumbLabel()!} />
+              </span>
             </Show>
           </span>
         </Show>

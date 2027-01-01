@@ -854,6 +854,13 @@
     "connect-ways": {
       "classes": [
         "connect-ways",
+        "connect-ways__arrow",
+        "connect-ways__icon",
+        "connect-ways__icon--api_key",
+        "connect-ways__icon--custom",
+        "connect-ways__icon--local",
+        "connect-ways__icon--subscription",
+        "connect-ways__text",
         "connect-ways__way"
       ],
       "files": [
@@ -2105,15 +2112,18 @@
       "classes": [
         "model-offers",
         "model-offers--table",
+        "model-offers__fact",
         "model-offers__names",
         "model-offers__number",
         "model-offers__on",
+        "model-offers__open",
         "model-offers__price",
         "model-offers__provider",
+        "model-offers__provider-card",
         "model-offers__row",
+        "model-offers__row--current",
         "model-offers__row--head",
         "model-offers__row--link",
-        "model-offers__send",
         "model-offers__status",
         "model-offers__text"
       ],
@@ -2178,13 +2188,17 @@
       "classes": [
         "model-product",
         "model-product__cta",
+        "model-product__cta-slot",
+        "model-product__cta-slot--kept",
         "model-product__facts",
         "model-product__heading",
         "model-product__hero",
         "model-product__logo",
+        "model-product__name",
         "model-product__none",
         "model-product__others",
         "model-product__source",
+        "model-product__status",
         "model-product__tag",
         "model-product__tags",
         "model-product__title",
@@ -2205,6 +2219,7 @@
         "model-table__muted",
         "model-table__name",
         "model-table__number",
+        "model-table__pinned",
         "model-table__provider",
         "model-table__row",
         "model-table__row--head",
@@ -2259,6 +2274,16 @@
       ],
       "files": [
         "tags.css"
+      ]
+    },
+    "name-tag": {
+      "classes": [
+        "name-tag",
+        "name-tag__name",
+        "name-tag__value"
+      ],
+      "files": [
+        "controls.css"
       ]
     },
     "no-connections-prompt": {
@@ -2717,7 +2742,8 @@
         "provider-choices",
         "provider-choices__list",
         "provider-choices__name",
-        "provider-choices__row"
+        "provider-choices__row",
+        "provider-choices__usage"
       ],
       "files": [
         "store.css"
@@ -3383,6 +3409,7 @@
       ],
       "files": [
         "agents.css",
+        "store.css",
         "welcome.css"
       ]
     },
@@ -3673,9 +3700,11 @@
       "classes": [
         "store-page",
         "store-page__actions",
+        "store-page__back",
         "store-page__body",
         "store-page__count",
         "store-page__empty",
+        "store-page__empty-actions",
         "store-page__filters",
         "store-page__filters--open",
         "store-page__filters-head",
@@ -3684,7 +3713,8 @@
         "store-page__list",
         "store-page__search",
         "store-page__tab",
-        "store-page__toolbar"
+        "store-page__toolbar",
+        "store-page__total"
       ],
       "files": [
         "store.css"
@@ -4288,13 +4318,6 @@
       "line": 332
     },
     {
-      "selector": ".provider-choices__row",
-      "prop": "min-height",
-      "value": "40px",
-      "file": "store.css",
-      "line": 381
-    },
-    {
       "selector": ".hljs-attr",
       "prop": "color",
       "value": "hsl(var(--chart-4))",
@@ -4456,14 +4479,6 @@
       "losesTo": "syntax-highlight.css:41"
     },
     {
-      "selector": ".provider-choices__row",
-      "prop": "min-height",
-      "value": "32px",
-      "file": "store.css",
-      "line": 278,
-      "losesTo": "store.css:381"
-    },
-    {
       "selector": ".connection-band__head",
       "prop": "flex-wrap",
       "value": "wrap",
@@ -4618,9 +4633,9 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 319,
-    "classes": 1616,
-    "canonicalRules": 17,
-    "ghostRules": 17
+    "blocks": 320,
+    "classes": 1638,
+    "canonicalRules": 16,
+    "ghostRules": 16
   }
 }

@@ -44,7 +44,7 @@ const UseRow: Component<{
         </Show>
         <Show when={options().length === 0 && props.value !== NONE}>
           {' '}
-          This key may use no other active model.
+          This key may use no other model that is on.
         </Show>
       </span>
       <Show when={props.use.has_params && chosen()}>

@@ -942,7 +942,7 @@ describe('ConnectionDetail (analytics)', () => {
     // Recent messages table renders model and token data (description is no longer displayed).
     expect(screen.getByText('Recent Requests')).toBeDefined();
     // BYOK connection → cost columns present
-    expect(screen.getByText('Active')).toBeDefined();
+    expect(screen.getByText('Connected')).toBeDefined();
 
     // Manage opens an inline modal (not the ProviderSelectModal).
     fireEvent.click(screen.getByText('Manage'));
@@ -1051,7 +1051,7 @@ describe('ConnectionDetail (analytics)', () => {
     expect(container.querySelector('.connection-detail__controls')).not.toBeNull();
     // The status pill (and the Custom tag on custom connections) share one
     // badge class so the phone breakpoint can size them as a matched pair.
-    expect(container.querySelector('.connection-detail__badge')?.textContent).toBe('Active');
+    expect(container.querySelector('.connection-detail__badge')?.textContent).toBe('Connected');
     const stats = container.querySelector('.overview-stats');
     expect(stats?.classList.contains('overview-stats--5')).toBe(true);
     expect((stats as HTMLElement).style.gridTemplateColumns).toBe('');
@@ -1128,7 +1128,7 @@ describe('ConnectionDetail (analytics)', () => {
     await waitFor(() => expect(screen.getByText('Custom Provider')).toBeDefined());
     // "Custom" appears both as the badge and as the connection label.
     expect(screen.getAllByText('Custom').length).toBeGreaterThan(0);
-    expect(screen.getByText('Inactive')).toBeDefined();
+    expect(screen.getByText('Disconnected')).toBeDefined();
     expect(screen.getByText('No requests yet.')).toBeDefined();
     expect(screen.getByText('No model usage data yet.')).toBeDefined();
     expect(screen.getByText('No keys have used this provider yet.')).toBeDefined();
@@ -1167,7 +1167,7 @@ describe('ConnectionDetail (analytics)', () => {
     });
 
     const { container } = render(() => <ConnectionDetail />);
-    await waitFor(() => expect(screen.getByText('Inactive')).toBeDefined());
+    await waitFor(() => expect(screen.getByText('Disconnected')).toBeDefined());
 
     fireEvent.click(screen.getByText('Manage'));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));

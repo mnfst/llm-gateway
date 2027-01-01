@@ -21,6 +21,14 @@ export interface StoreAction {
   run: () => void;
 }
 
+/** Whether the item is on, as a switch at the top. */
+export interface StoreStatus {
+  on: boolean;
+  /** What the switch acts on, for screen readers. */
+  name: string;
+  flip: () => void;
+}
+
 export interface StoreTab {
   id: string;
   label: string;
@@ -34,6 +42,8 @@ export interface StoreProductParts {
   facts: () => StoreFact[];
   /** The button at the top, or none when there is nothing left to do. */
   action: () => StoreAction | null;
+  /** The status of the item, on or off, next to the button. None when it cannot be switched. */
+  status?: () => StoreStatus | null;
   busy?: () => boolean;
   /** Tabs after About. A count shows next to the label. */
   tabs?: () => StoreTab[];
@@ -109,33 +119,60 @@ function StoreProduct<T extends StoreItemBase>(props: {
           />
         </span>
         <div class="model-product__title">
-          <strong>{props.item.name}</strong>
-          <p class="model-product__what">{parts.description()}</p>
-          <Show when={parts.action()}>
-            {(action) => (
-              <button
-                type="button"
-                class="btn btn--sm model-product__cta"
-                disabled={parts.busy?.() ?? false}
-                onClick={() => action().run()}
-              >
-                {action().label}
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
+          <div class="model-product__name">
+            <strong>{props.item.name}</strong>
+            <Show when={parts.status?.()}>
+              {(status) => (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={status().on}
+                  aria-label={status().name}
+                  class="model-product__status settings-switch"
+                  classList={{ 'settings-switch--on': status().on }}
+                  disabled={parts.busy?.() ?? false}
+                  onClick={() => status().flip()}
                 >
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
-              </button>
-            )}
-          </Show>
+                  <span>Status</span>
+                  <span class="settings-switch__track">
+                    <span class="settings-switch__thumb" />
+                  </span>
+                </button>
+              )}
+            </Show>
+          </div>
+          <p class="model-product__what">{parts.description()}</p>
+          {/* Where a switch can bring the button, its place is kept, so the page never jumps. */}
+          <div
+            class="model-product__cta-slot"
+            classList={{ 'model-product__cta-slot--kept': !!parts.status?.() }}
+          >
+            <Show when={parts.action()}>
+              {(action) => (
+                <button
+                  type="button"
+                  class="btn btn--sm model-product__cta"
+                  disabled={parts.busy?.() ?? false}
+                  onClick={() => action().run()}
+                >
+                  {action().label}
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 12h14M13 6l6 6-6 6" />
+                  </svg>
+                </button>
+              )}
+            </Show>
+          </div>
         </div>
       </header>
 

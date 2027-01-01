@@ -1471,12 +1471,12 @@ const GlobalOverview: Component = () => {
                                     when={isActive()}
                                     fallback={
                                       <span style="display: inline-flex; padding: 2px 8px; border-radius: var(--radius-sm); background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); font-size: var(--font-size-xs); font-weight: 500;">
-                                        Inactive
+                                        Disconnected
                                       </span>
                                     }
                                   >
                                     <span style="display: inline-flex; padding: 2px 8px; border-radius: var(--radius-sm); background: hsl(var(--success)); color: white; font-size: var(--font-size-xs); font-weight: 600;">
-                                      Active
+                                      Connected
                                     </span>
                                   </Show>
                                 </td>

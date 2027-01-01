@@ -230,7 +230,7 @@ const ChooseModelsPanel: Component<{ store: StoreData; panel: Panel }> = (props)
         {(wanted) => (
           <p class="choose-models__asked" role="status">
             {wanted().row
-              ? `${wanted().row!.name} is active. Add other models if you need them.`
+              ? `${wanted().row!.name} is on. Add other models if you need them.`
               : `This account does not have ${wanted().model}. Pick another model, or connect another account.`}
           </p>
         )}

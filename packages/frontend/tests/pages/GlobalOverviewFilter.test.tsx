@@ -1182,7 +1182,9 @@ describe('GlobalOverview platform', () => {
     expect(line.textContent).toBe('1 removed connection · 40 attempts · $12.50');
     // The new connection of the same name does not take the removed one's history.
     const live = () =>
-      [...container.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes('Active'))!;
+      [...container.querySelectorAll('tbody tr')].find((tr) =>
+        tr.textContent?.includes('Connected'),
+      )!;
     expect([...live().querySelectorAll('.rel-col')].map((c) => c.textContent)).toEqual([
       '3',
       '0',

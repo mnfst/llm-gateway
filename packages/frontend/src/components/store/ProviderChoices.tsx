@@ -6,7 +6,12 @@ import {
   providerCatalog,
   providerCatalogFailed,
 } from '../../services/provider-catalog-store.js';
+import { PAY_ICON_PATHS } from './PayTag.jsx';
 import ProviderLogo from './ProviderLogo.jsx';
+
+/** A custom provider is an address: two links of a chain. */
+const CUSTOM_ICON_PATH =
+  'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1';
 
 export interface ProviderChoicesProps {
   connections: Connection[];
@@ -76,8 +81,28 @@ const ProviderChoices: Component<ProviderChoicesProps> = (props) => {
                   class="connect-ways__way"
                   onClick={() => (way.id === 'custom' ? props.onCustom() : props.onWay(way.id))}
                 >
-                  <strong>{way.name}</strong>
-                  <span>{way.text}</span>
+                  <span class={`connect-ways__icon connect-ways__icon--${way.id}`}>
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d={way.id === 'custom' ? CUSTOM_ICON_PATH : PAY_ICON_PATHS[way.id]} />
+                    </svg>
+                  </span>
+                  <span class="connect-ways__text">
+                    <strong>{way.name}</strong>
+                    <span>{way.text}</span>
+                  </span>
+                  <span class="connect-ways__arrow" aria-hidden="true">
+                    →
+                  </span>
                 </button>
               </li>
             )}
@@ -127,7 +152,9 @@ const ProviderChoices: Component<ProviderChoicesProps> = (props) => {
                   <ProviderLogo id={provider.id} name={provider.name} size={20} />
                   <span class="provider-choices__name">{provider.name}</span>
                   <Show when={connected > 0}>
-                    <span class="provider-choices__usage">{connected} connected</span>
+                    <span class="provider-choices__usage">
+                      {connected === 1 ? '1 connection' : `${connected} connections`}
+                    </span>
                   </Show>
                 </button>
               )}

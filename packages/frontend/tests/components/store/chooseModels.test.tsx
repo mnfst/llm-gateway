@@ -124,16 +124,16 @@ describe('ChooseModelsPanel', () => {
     api.getConnectionModels.mockResolvedValue({ ...SAVED, all: true });
     show();
     expect(await screen.findByText(/turn on by themselves/)).toBeTruthy();
-    click('Deactivate all');
+    click('Turn all off');
     expect(screen.getByRole('button', { name: 'Selected (0)' })).toBeTruthy();
-    click('Activate all');
+    click('Turn all on');
     click('Undo');
     click('Reset');
     expect(screen.getByRole('button', { name: 'Selected (3)' })).toBeTruthy();
-    click('Deactivate all');
+    click('Turn all off');
     click('Discard');
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
-    click('Deactivate all');
+    click('Turn all off');
     click('Save');
     await waitFor(() => expect(api.success).toHaveBeenCalled());
     api.saveConnectionModels.mockRejectedValueOnce(new Error('down'));
@@ -172,7 +172,7 @@ describe('ChooseModelsPanel', () => {
       models: [model('a', true), model('x:1', true)],
     });
     const history = show('/models?panel=models:c1:x:1');
-    expect(await screen.findByText(/X:1 is active/)).toBeTruthy();
+    expect(await screen.findByText(/X:1 is on/)).toBeTruthy();
     expect(screen.getAllByRole('checkbox')[0]).toBe(box(/^X:1/));
     click('Done');
     await waitFor(() => expect(history.get()).toBe('/models'));
@@ -182,7 +182,7 @@ describe('ChooseModelsPanel', () => {
     show('/models?panel=models:c1~off:a');
     await waitFor(() => expect(box(/^A/).checked).toBe(false));
     expect(screen.getByRole('heading').textContent).toContain('Models of OpenAI');
-    expect(screen.queryByText(/is active/)).toBeNull();
+    expect(screen.queryByText(/is on\. Add/)).toBeNull();
     expect(screen.getByRole('status').textContent).toContain('+0 added · −1 removed');
     // Ticked again by hand, it stays ticked: the turn-off is done once.
     fireEvent.click(box(/^A/));

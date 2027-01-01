@@ -65,7 +65,7 @@ const ConnectionBand: Component<ConnectionBandProps> = (props) => {
     const { modelCount, activeModelCount, newModelCount } = props.connection;
     const all = modelCount === 1 ? '1 model' : `${modelCount} models`;
     if (activeModelCount === modelCount) return all;
-    const chosen = `${activeModelCount} of ${all} active`;
+    const chosen = `${activeModelCount} of ${all} on`;
     return newModelCount > 0 ? `${chosen}, ${newModelCount} new` : chosen;
   };
   /** Every fact with its name, so a bare value never has to be guessed. */

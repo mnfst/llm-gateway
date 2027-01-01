@@ -152,14 +152,14 @@ describe('ConnectionBand', () => {
 
   it('says how many models are in use, and opens the choice', () => {
     show({ modelCount: 9, activeModelCount: 3 });
-    expect(screen.getByRole('region').textContent).toContain('3 of 9 models active');
+    expect(screen.getByRole('region').textContent).toContain('3 of 9 models on');
     click('Choose models');
     expect(handlers.onChooseModels).toHaveBeenCalled();
   });
 
   it('counts the new models', () => {
     show({ modelCount: 9, activeModelCount: 3, newModelCount: 2 });
-    expect(screen.getByRole('region').textContent).toContain('3 of 9 models active, 2 new');
+    expect(screen.getByRole('region').textContent).toContain('3 of 9 models on, 2 new');
   });
 
   it('puts the repair forward when the provider refused the key', () => {
@@ -264,7 +264,7 @@ describe('ConnectPanel', () => {
       target: { value: 'openai' },
     });
     const paid = await screen.findByRole('group', { name: 'Providers' });
-    expect(paid.textContent).toContain('1 connected');
+    expect(paid.textContent).toContain('1 connection');
     fireEvent.click(within(paid).getByRole('button', { name: /OpenAI/ }));
     expect((await screen.findByTestId('form')).textContent).toContain(
       '["hermes",{"authType":"api_key","providerId":"openai"},false]',
@@ -329,7 +329,7 @@ describe('ConnectPanel', () => {
     expect(await screen.findByRole('heading', { name: 'OpenAI is connected' })).toBeTruthy();
     expect(screen.getByText(/All its models are on \(7\)\./)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Manage its models' }).getAttribute('href')).toBe(
-      '/models?connection=new',
+      '/models?provider=openai',
     );
   });
 

@@ -2,7 +2,7 @@ import type { AuthType } from 'manifest-shared';
 import type { Component } from 'solid-js';
 
 /** One drawing per way to pay: a key, a cycle that renews, a machine. */
-const PATHS: Record<AuthType, string> = {
+export const PAY_ICON_PATHS: Record<AuthType, string> = {
   api_key: 'M3 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0ZM12 12h10M18 12v4M22 12v3',
   subscription: 'M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4',
   local: 'M4 5h16v11H4zM2 20h20',
@@ -27,7 +27,7 @@ const PayTag: Component<{ type: AuthType; label: string }> = (props) => (
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <path d={PATHS[props.type]} />
+        <path d={PAY_ICON_PATHS[props.type]} />
       </svg>
     </span>
     <span class="pay-tag__label">{props.label}</span>

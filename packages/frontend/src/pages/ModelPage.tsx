@@ -59,7 +59,7 @@ const ModelPage: Component = () => {
               <div class="empty-state">
                 <div class="empty-state__title">Manifest has no model with this name</div>
                 <p>It may have been renamed. Search for it in the list.</p>
-                <A class="btn btn--outline btn--sm" href="/models?tab=all">
+                <A class="btn btn--outline btn--sm" href="/models/catalog">
                   See all models
                 </A>
               </div>

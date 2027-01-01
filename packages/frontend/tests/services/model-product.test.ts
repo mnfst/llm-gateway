@@ -10,6 +10,7 @@ import {
   OFFER_PARAM,
   offerKey,
   readModelView,
+  keysUsing,
   servedBy,
   offerState,
   routeUseText,
@@ -165,5 +166,44 @@ describe('the offer Get takes', () => {
     const plan = offer('Plan', null);
     expect(chooseOffer(maker([plan]))).toBe(plan);
     expect(chooseOffer(maker([]))).toBeUndefined();
+  });
+});
+
+describe('keysUsing', () => {
+  const row = {
+    item: { id: 'acme/one' },
+    offer: { provider: 'openrouter', auth_type: 'api_key' },
+  } as Parameters<typeof keysUsing>[0];
+  const use = (key: string, item_id = 'acme/one', provider = 'OpenRouter') => ({
+    key,
+    item_id,
+    listed: { provider, authType: 'api_key', model: 'one' },
+  });
+  const uses = (list: ReturnType<typeof use>[]) =>
+    ({
+      uses: list,
+      keys: [
+        { name: 'bot', display_name: 'Support bot' },
+        { name: 'app', display_name: 'App' },
+      ],
+      choices: [],
+    }) as unknown as Parameters<typeof keysUsing>[1];
+
+  it('counts each key once, and only for this model and this provider', () => {
+    expect(
+      keysUsing(
+        row,
+        uses([use('bot'), use('bot'), use('app', 'acme/two'), use('app', 'acme/one', 'alibaba')]),
+      ),
+    ).toEqual({ text: '1 key', names: 'Support bot' });
+    expect(keysUsing(row, uses([use('bot'), use('app')]))).toEqual({
+      text: '2 keys',
+      names: 'Support bot\nApp',
+    });
+  });
+
+  it('answers a dash when no key uses the line, or nothing was read', () => {
+    expect(keysUsing(row, uses([]))).toEqual({ text: '—', names: '' });
+    expect(keysUsing(row, undefined)).toEqual({ text: '—', names: '' });
   });
 });

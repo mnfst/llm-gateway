@@ -1,7 +1,7 @@
 import { Title } from '@solidjs/meta';
-import { useSearchParams } from '@solidjs/router';
-import { createMemo, createSignal, For, Show, type Component } from 'solid-js';
-import { isOfferActive, type ModelOfferRow } from 'manifest-shared';
+import { A, useNavigate, useSearchParams } from '@solidjs/router';
+import { createMemo, createResource, createSignal, For, Show, type Component } from 'solid-js';
+import type { ModelOfferRow } from 'manifest-shared';
 import ErrorState from '../components/ErrorState.jsx';
 import ChooseModelsPanel from '../components/store/ChooseModelsPanel.jsx';
 import RemoveConnectionPanel from '../components/store/RemoveConnectionPanel.jsx';
@@ -15,6 +15,7 @@ import ModelTable, { ModelTableSkeleton } from '../components/store/ModelTable.j
 import ProviderLogo from '../components/store/ProviderLogo.jsx';
 import StoreFilters, { ActiveFilters } from '../components/store/StoreFilters.jsx';
 import { connectionTitle, findConnections, type Connection } from '../services/connections.js';
+import { getModelUses } from '../services/api/store.js';
 import { createListView } from '../services/list-view.js';
 import { turnOffOffer, turnOnOffer } from '../services/offer-switch.js';
 import { usePanel } from '../services/panel.js';
@@ -32,37 +33,57 @@ import {
   type StoreSort,
   usageSummary,
 } from '../services/store-view.js';
-import { modelView, servedBy } from '../services/model-product.js';
+import { keysUsing, modelView, servedBy } from '../services/model-product.js';
 import CatalogUpdateButton from '../components/CatalogUpdateButton.jsx';
 import '../styles/store.css';
 
-type Tab = 'active' | 'all';
-
 const ROWS_WHILE_LOADING = 8;
 
-/** Every model Manifest can serve, and the ones the account uses. */
-const Models: Component = () => {
+/**
+ * The models of the account (`/models`): the lines of the providers it is
+ * connected to, on or off, so a model turned off stays there to be turned on again. With `catalog`, the model catalog (`/models/catalog`): every
+ * model Manifest can serve, where a model is got from a provider.
+ */
+const Models: Component<{ catalog?: boolean }> = (props) => {
   const [query, setQuery] = useSearchParams();
+  const navigate = useNavigate();
   const [filtersOpen, setFiltersOpen] = createSignal(false);
   const store = createStoreData();
   const { models, all, connections, usageByConnection, usageLoading } = store;
   const panel = usePanel();
   const listView = createListView({ list: 'models', keys: () => [] });
 
-  /** An account that uses no model yet lands on the catalogue, not on an empty list. */
-  const tab = (): Tab => {
-    if (query['tab'] === 'all' || query['tab'] === 'active') return query['tab'];
-    return all().some((item) => item.offers.some(isOfferActive)) ? 'active' : 'all';
-  };
   const filter = createMemo(() => readStoreFilter(query));
   const sort = () => readStoreSort(query);
-  const matching = createMemo(() => {
-    const lines = filterLines(all(), filter());
-    return { all: lines, active: lines.filter(({ offer }) => isOfferActive(offer)) };
-  });
+  /** The models of the account: each model with the offers a connection serves, on or off. */
+  const mine = createMemo(() =>
+    all()
+      .map((item) => ({
+        ...item,
+        offers: item.offers.filter((offer) => offer.connections.length > 0),
+      }))
+      .filter((item) => item.offers.length > 0),
+  );
+  /** What the page lists before any filter. */
+  const listed = () => (props.catalog ? all() : mine());
+  const matching = createMemo(() => filterLines(listed(), filter()));
+  /** How many more lines the same filters find in the model catalog. */
+  const moreInCatalog = () =>
+    props.catalog ? 0 : filterLines(all(), filter()).length - matching().length;
+  /** The model catalog, with the search and the filters of this page. */
+  const catalogHref = () => {
+    const kept = new URLSearchParams();
+    for (const param of ['q', ...STORE_FILTER_PARAMS]) {
+      for (const value of queryList(query[param])) kept.append(param, value);
+    }
+    const search = kept.toString();
+    return search ? `/models/catalog?${search}` : '/models/catalog';
+  };
   const usageRows = (row: ModelOfferRow) =>
     store.usageOf(row.item.id).filter((use) => servedBy(row.offer, use.provider, use.auth_type));
-  const shown = createMemo(() => sortRows(matching()[tab()], sort(), usageRows));
+  /** Every use of a model by a key, read once for the whole list. */
+  const [uses] = createResource(() => getModelUses({}).catch(() => undefined));
+  const shown = createMemo(() => sortRows(matching(), sort(), usageRows));
   const get = ({ offer }: ModelOfferRow) =>
     panel.show('get', `${offer.auth_type}:${offer.provider}:${offer.model}`);
   const flip = async ({ item, offer }: ModelOfferRow, on: boolean) => {
@@ -96,6 +117,12 @@ const Models: Component = () => {
     );
   });
   const connected = createMemo(() => new Set(connections().map((c) => c.provider)));
+  /** How many connections each provider has. */
+  const connectionCounts = createMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { provider } of connections()) counts.set(provider, (counts.get(provider) ?? 0) + 1);
+    return counts;
+  });
   /** Closing a card takes off the filter that brought it. */
   const close = (closed: Connection) => {
     if (closed.id === connection()?.id) changeFilter('connection', []);
@@ -111,74 +138,93 @@ const Models: Component = () => {
   };
   const narrowed = () => filterCount() > 0 || !!filter().search;
 
-  const TabButton: Component<{ tab: Tab; label: string }> = (props) => (
-    <button
-      type="button"
-      role="tab"
-      class="panel__tab store-page__tab"
-      classList={{ 'panel__tab--active': tab() === props.tab }}
-      aria-selected={tab() === props.tab}
-      onClick={() => change({ tab: props.tab })}
-    >
-      {props.label}
-      <span class="store-page__count">{matching()[props.tab].length}</span>
-    </button>
-  );
-
   const Empty: Component = () => (
     <div class="empty-state store-page__empty">
       <Show
         when={narrowed()}
         fallback={
-          <>
-            <div class="empty-state__title">You use no model yet</div>
-            <p>Pick one in All, then connect a provider that serves it.</p>
-            <button
-              type="button"
-              class="btn btn--primary btn--sm"
-              onClick={() => change({ tab: 'all' })}
-            >
-              See all models
-            </button>
-          </>
+          <Show
+            when={connections().length > 0}
+            fallback={
+              <>
+                <div class="empty-state__title">No model yet</div>
+                <p>Connect a provider, and its models show up here.</p>
+                <div class="store-page__empty-actions">
+                  <button
+                    type="button"
+                    class="btn btn--primary btn--sm"
+                    onClick={() => panel.show('add')}
+                  >
+                    Add a provider
+                  </button>
+                  <A class="btn btn--outline btn--sm" href="/models/catalog">
+                    Browse the model catalog
+                  </A>
+                </div>
+              </>
+            }
+          >
+            <div class="empty-state__title">No model yet</div>
+            <p>Your providers list no model. Get one from the model catalog.</p>
+            <div class="store-page__empty-actions">
+              <A class="btn btn--primary btn--sm" href="/providers">
+                Go to Providers
+              </A>
+              <A class="btn btn--outline btn--sm" href="/models/catalog">
+                Browse the model catalog
+              </A>
+            </div>
+          </Show>
         }
       >
         <div class="empty-state__title">No model matches</div>
         <p>
-          {tab() === 'active' && matching().all.length > 0
-            ? `You do not use them yet: ${matching().all.length} in All.`
+          {moreInCatalog() > 0
+            ? `None of your models does. The model catalog has ${moreInCatalog()}.`
             : 'Try another name, or fewer filters.'}
         </p>
-        <Show
-          when={tab() === 'active' && matching().all.length > 0}
-          fallback={
-            <button type="button" class="btn btn--outline btn--sm" onClick={clearEverything}>
-              Clear filters
+        <div class="store-page__empty-actions">
+          <Show when={moreInCatalog() > 0}>
+            <button
+              type="button"
+              class="btn btn--primary btn--sm"
+              onClick={() => navigate(catalogHref())}
+            >
+              See them in the model catalog
             </button>
-          }
-        >
-          <button
-            type="button"
-            class="btn btn--outline btn--sm"
-            onClick={() => change({ tab: 'all' })}
-          >
-            See them in All
+          </Show>
+          <button type="button" class="btn btn--outline btn--sm" onClick={clearEverything}>
+            Clear filters
           </button>
-        </Show>
+        </div>
       </Show>
     </div>
   );
 
   return (
     <div class="container--full store-page">
-      <Title>Models | Manifest</Title>
+      <Title>{props.catalog ? 'Model catalog | Manifest' : 'Models | Manifest'}</Title>
       <div class="page-header">
         <div>
-          <h1>Models</h1>
-          <span class="breadcrumb">Every model Manifest can serve, and the ones you use.</span>
+          <Show when={props.catalog}>
+            <A class="store-page__back" href="/models">
+              ← Models
+            </A>
+          </Show>
+          <h1>{props.catalog ? 'Model catalog' : 'Models'}</h1>
+          <span class="breadcrumb">
+            {props.catalog
+              ? 'Every model Manifest can serve. Get one to add it to your models.'
+              : 'The models of the providers you are connected to.'}
+          </span>
         </div>
         <div class="store-page__actions">
           <CatalogUpdateButton onUpdated={store.reload} />
+          <Show when={!props.catalog}>
+            <A class="btn btn--outline btn--sm" href="/models/catalog">
+              Browse the model catalog
+            </A>
+          </Show>
           <button type="button" class="btn btn--primary btn--sm" onClick={() => panel.show('add')}>
             + Add
           </button>
@@ -211,19 +257,19 @@ const Models: Component = () => {
               </Show>
             </div>
             <StoreFilters
-              items={all()}
+              items={listed()}
               query={query}
               onChange={changeFilter}
               showLocal={store.selfHosted()}
               connected={connected()}
+              connectionCounts={props.catalog ? undefined : connectionCounts()}
             />
           </aside>
           <div class="store-page__list">
             <div class="store-page__toolbar">
-              <div class="panel__tabs" role="tablist" aria-label="Models">
-                <TabButton tab="active" label="Active" />
-                <TabButton tab="all" label="All" />
-              </div>
+              <span class="store-page__total">
+                {matching().length === 1 ? '1 model' : `${matching().length} models`}
+              </span>
               <input
                 type="search"
                 class="store-page__search"
@@ -243,15 +289,15 @@ const Models: Component = () => {
               </button>
             </div>
             <ActiveFilters
-              items={all()}
+              items={listed()}
               query={query}
               onChange={changeFilter}
               connectionName={(id) => {
                 const named = connections().find((candidate) => candidate.id === id);
                 return named && connectionTitle(named, connections());
               }}
-              onShowAll={tab() === 'active' ? () => change({ tab: 'all' }) : undefined}
-              moreInAll={matching().all.length - matching().active.length}
+              onCatalog={() => navigate(catalogHref())}
+              moreInCatalog={moreInCatalog()}
             />
             <For each={picked()}>
               {(one) => (
@@ -275,7 +321,7 @@ const Models: Component = () => {
                     <button
                       type="button"
                       class="btn btn--outline btn--sm"
-                      onClick={() => change({ connection: match.id, q: undefined })}
+                      onClick={() => change({ provider: [match.provider], q: undefined })}
                     >
                       <ProviderLogo id={match.logoId} name={match.name} size={16} />
                       {connectionTitle(match, connections())}
@@ -294,9 +340,10 @@ const Models: Component = () => {
                   opened={panel.view()?.kind === 'model' ? panel.view()!.id : undefined}
                   onOpen={(row) => panel.show('model', modelView(row.item.id, row.offer))}
                   usageOf={(row) => usageSummary(usageRows(row))}
+                  keysOf={(row) => keysUsing(row, uses())}
                   onGet={get}
                   onSwitch={flip}
-                  resetKey={JSON.stringify([tab(), sort(), filter()])}
+                  resetKey={JSON.stringify([sort(), filter()])}
                 />
               </Show>
             </Show>

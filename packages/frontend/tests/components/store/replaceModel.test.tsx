@@ -108,7 +108,7 @@ describe('ReplaceModelPanel', () => {
     expect(select('Default routing').value).toBe('openai::api_key::b');
     expect(screen.getByText('Does as much · Same price')).toBeTruthy();
     expect(screen.getByText(/parameters stay with this model/)).toBeTruthy();
-    expect(screen.getByText(/may use no other active model/)).toBeTruthy();
+    expect(screen.getByText(/may use no other model that is on/)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Choose a model for 2 uses');
     expect(button('Replace').disabled).toBe(true);
 

@@ -1,4 +1,11 @@
-import type { ModelItem, ModelModality, ModelRouteUse, StoreOffer } from 'manifest-shared';
+import type {
+  ModelItem,
+  ModelModality,
+  ModelOfferRow,
+  ModelRouteUse,
+  ModelUses,
+  StoreOffer,
+} from 'manifest-shared';
 import { SPECIFICITY_STAGES, STAGES } from './providers.js';
 
 /** Where the account stands with a model, or with one way to get it. */
@@ -135,4 +142,28 @@ export function routeUseText(use: ModelRouteUse): string {
   const place =
     use.role === 'primary' ? ruleName(use) : `${ruleName(use)}, fallback ${use.position}`;
   return use.live ? place : `${place} (off)`;
+}
+
+/**
+ * The keys that use the model of a line through its provider: a route names it,
+ * their code asks for it by name, or a replaced model is sent to it.
+ */
+export function keysUsing(
+  row: ModelOfferRow,
+  uses: ModelUses | undefined,
+): { text: string; names: string } {
+  const names = new Set(
+    (uses?.uses ?? [])
+      .filter(
+        (use) =>
+          use.item_id === row.item.id &&
+          servedBy(row.offer, use.listed.provider, use.listed.authType),
+      )
+      .map((use) => use.key),
+  );
+  const shown = (uses?.keys ?? [])
+    .filter((key) => names.has(key.name))
+    .map((key) => key.display_name);
+  if (names.size === 0) return { text: '—', names: '' };
+  return { text: names.size === 1 ? '1 key' : `${names.size} keys`, names: shown.join('\n') };
 }

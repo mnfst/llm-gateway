@@ -94,7 +94,7 @@ describe('LimitModelsPanel', () => {
   it('starts from the models the key uses, saves the limit, and undoes it', async () => {
     limits(key('one', null, [A]));
     const history = show('/keys?panel=limit:one');
-    expect((await radio(/Every active model/)).checked).toBe(true);
+    expect((await radio(/Every model that is on/)).checked).toBe(true);
     expect(screen.getByRole('heading').textContent).toContain('Models of ONE');
     expect(screen.queryByRole('checkbox')).toBeNull();
     click('Done');
@@ -151,14 +151,14 @@ describe('LimitModelsPanel', () => {
     limits(key('one', [A]), key('two', [A]));
     api.getStoreModels.mockRejectedValue(new Error('down'));
     show('/keys?panel=limit:one,two');
-    fireEvent.click(await radio(/Every active model/));
+    fireEvent.click(await radio(/Every model that is on/));
     api.changeKeyLimits.mockRejectedValueOnce(new Error('down'));
     click('Save');
     await waitFor(() => expect(api.changeKeyLimits).toHaveBeenCalled());
     expect(api.success).not.toHaveBeenCalled();
     click('Discard');
     expect((await radio(/Only the models/)).checked).toBe(true);
-    fireEvent.click(await radio(/Every active model/));
+    fireEvent.click(await radio(/Every model that is on/));
     click(/Close/);
     const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
     fireEvent.click(question.querySelector('.btn--danger')!);
@@ -168,10 +168,10 @@ describe('LimitModelsPanel', () => {
   it('says so when a limit is gone from every key', async () => {
     limits(key('one', [A]));
     show('/keys?panel=limit:one');
-    fireEvent.click(await radio(/Every active model/));
+    fireEvent.click(await radio(/Every model that is on/));
     click('Save');
     await waitFor(() => expect(api.success).toHaveBeenCalled());
-    expect(lastToast()[0]).toBe('1 key can use every active model');
+    expect(lastToast()[0]).toBe('1 key can use every model that is on');
   });
 
   it('asks to fix a route the limit takes away, then replaces it in the same save', async () => {
@@ -251,7 +251,7 @@ describe('LimitModelsPanel', () => {
     show('/keys?panel=limit:one');
     limits(key('one', null));
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-    expect(await radio(/Every active model/)).toBeTruthy();
+    expect(await radio(/Every model that is on/)).toBeTruthy();
     click('deeper');
     expect(await screen.findByRole('button', { name: /Back/ })).toBeTruthy();
   });
@@ -309,7 +309,7 @@ describe('announceModels', () => {
   const show = vi.fn();
   const say = (over: object = {}) =>
     announceModels({
-      message: 'A is active',
+      message: 'A is on',
       itemId: 'o/a',
       share: { connectionId: 'c1', models: ['a'] },
       panel: { show } as never,
@@ -320,7 +320,7 @@ describe('announceModels', () => {
   it('says only that it is done when no key is left out', async () => {
     api.getModelKeys.mockResolvedValue([modelKey(true, false), modelKey(true, true)]);
     await say();
-    expect(api.success).toHaveBeenCalledWith('A is active', undefined);
+    expect(api.success).toHaveBeenCalledWith('A is on', undefined);
     api.getModelKeys.mockRejectedValue(new Error('down'));
     await say();
     await say({ itemId: undefined });
@@ -332,14 +332,14 @@ describe('announceModels', () => {
     api.getModelKeys.mockResolvedValue([modelKey(true, false), modelKey(false, true)]);
     await say({ undo });
     const [message, , add, back] = lastToast();
-    expect(message).toBe('A is active. 1 key can use it now, 1 limited key is unchanged.');
+    expect(message).toBe('A is on. 1 key can use it now, 1 limited key is unchanged.');
     add.run();
     expect(show).toHaveBeenCalledWith('share', 'c1:a');
     back.run();
     expect(undo).toHaveBeenCalled();
     api.getModelKeys.mockResolvedValue([modelKey(false, true), modelKey(false, true)]);
     await say({ share: { connectionId: 'c1', models: ['a', 'b'] } });
-    expect(lastToast()[0]).toContain('A is active. 2 limited keys are unchanged.');
+    expect(lastToast()[0]).toContain('A is on. 2 limited keys are unchanged.');
     api.getModelKeys.mockResolvedValue([modelKey(true, false), modelKey(false, true)]);
     await say({ share: { connectionId: 'c1', models: ['a', 'b'] } });
     expect(lastToast()[0]).toContain('1 key can use them now');
