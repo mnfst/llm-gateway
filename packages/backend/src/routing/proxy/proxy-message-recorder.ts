@@ -23,6 +23,7 @@ import { FailedFallback } from './proxy-fallback.service';
 import { StreamUsage } from './stream-writer';
 import { computeTokenCost } from '../../common/utils/cost-calculator';
 import { scrubSecrets } from '../../common/utils/secret-scrub';
+import { insertRow, updateRows } from '../../common/utils/row-write';
 import { CallerAttribution } from './caller-classifier';
 import type { ProviderAttemptRef, ProviderAttemptStart, ProxyApiMode } from './proxy-types';
 import { CustomProviderService } from '../custom-provider/custom-provider.service';
@@ -626,29 +627,38 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
     const repo = getRepository(ManifestRequest);
     if (typeof repo.createQueryBuilder !== 'function') return false;
     const row = buildRequestRow(ctx, requestId, attempt, terminal, autofix, apiMode);
+    // Most terminal writers do not repeat what ingress recorded about the
+    // caller. When they do have it, let them repair a missing/failed pending
+    // write without allowing an absent value to erase an existing one.
+    const updatedColumns = terminal
+      ? [
+          'user_id',
+          'agent_name',
+          'duration_ms',
+          'status',
+          'autofix_status',
+          'error_message',
+          'error_http_status',
+          'error_code',
+          'error_origin',
+          'error_class',
+          ...INGRESS_COLUMNS.filter((column) => row[column] != null),
+        ]
+      : null;
+    const conflict = updatedColumns ? { target: ['id'], update: updatedColumns } : 'ignore';
+    if (await insertRow(repo, row, conflict)) return true;
     const insert = repo.createQueryBuilder().insert().into(ManifestRequest).values(row);
-    if (terminal) {
-      // Most terminal writers do not repeat what ingress recorded about the
-      // caller. When they do have it, let them repair a missing/failed pending
-      // write without allowing an absent value to erase an existing one.
-      const updatedColumns = [
-        'user_id',
-        'agent_name',
-        'duration_ms',
-        'status',
-        'autofix_status',
-        'error_message',
-        'error_http_status',
-        'error_code',
-        'error_origin',
-        'error_class',
-        ...INGRESS_COLUMNS.filter((column) => row[column] != null),
-      ];
+    if (updatedColumns) {
       await insert.orUpdate(updatedColumns, ['id']).execute();
     } else {
       await insert.orIgnore().execute();
     }
     return true;
+  }
+
+  /** Inserts a Provider Attempt row. */
+  private async insertAttempt(row: Partial<AgentMessage>): Promise<void> {
+    if (!(await insertRow(this.messageRepo, row))) await this.messageRepo.insert(row);
   }
 
   /** Update the pending row when present; retain insert-only legacy/test paths. */
@@ -664,11 +674,12 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
         }
       : row;
     if (!attempt || !(await attempt.pendingWrite.catch(() => false))) {
-      await this.messageRepo.insert(terminalRow);
+      await this.insertAttempt(terminalRow);
       return;
     }
     const payload = { ...terminalRow };
     delete payload.id;
+    if (await updateRows(this.messageRepo, { id: attempt.id }, payload)) return;
     await this.messageRepo.update({ id: attempt.id }, payload);
   }
 
@@ -721,7 +732,7 @@ export class ProxyMessageRecorder implements OnModuleDestroy {
       start.provider,
       start.model,
     );
-    await this.messageRepo.insert(
+    await this.insertAttempt(
       buildMessageRow(ctx, {
         id: attempt.id,
         request_id: requestId,

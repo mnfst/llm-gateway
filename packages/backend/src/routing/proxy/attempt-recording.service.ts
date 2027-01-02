@@ -5,6 +5,7 @@ import { AgentMessage } from '../../entities/agent-message.entity';
 import type { StoredAttemptRecording } from './attempt-recording.types';
 import { RequestRecordingStorageService } from '../../common/services/request-recording-storage.service';
 import { encodeRequestRecording } from '../../common/utils/request-recording-codec';
+import { updateRows } from '../../common/utils/row-write';
 
 @Injectable()
 export class AttemptRecordingService {
@@ -30,10 +31,11 @@ export class AttemptRecordingService {
       const encoded = await encodeRequestRecording(payload);
       await this.storage.put(storageKey, encoded);
       uploaded = true;
-      const result = await this.attemptRepo.update(
-        { id: attemptId, tenant_id: tenantId, request_id: requestId },
-        { recording_key: storageKey },
-      );
+      const criteria = { id: attemptId, tenant_id: tenantId, request_id: requestId };
+      const patch = { recording_key: storageKey };
+      const result =
+        (await updateRows(this.attemptRepo, criteria, patch)) ??
+        (await this.attemptRepo.update(criteria, patch));
       if (result.affected === 0) {
         throw new Error(`Provider Attempt ${attemptId} no longer exists`);
       }

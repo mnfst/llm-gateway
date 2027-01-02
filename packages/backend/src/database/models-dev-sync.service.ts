@@ -148,6 +148,8 @@ interface RawModelsDevProvider {
 type RawModelsDevResponse = Record<string, RawModelsDevProvider>;
 
 const MODELS_DEV_API = 'https://models.dev/api.json';
+/** How many `lookupModelAcrossProviders` answers are kept between two catalogue refreshes. */
+const ACROSS_PROVIDERS_ANSWERS_MAX = 5000;
 const FETCH_TIMEOUT_MS = 10000;
 
 /** UTC "HH:MM-HH:MM" range, as validated by the models.dev schema. */
@@ -259,6 +261,8 @@ export class ModelsDevSyncService implements OnModuleInit {
   private customProviderCache = new Map<string, Map<string, ModelsDevModelEntry>>();
   /** Map: provider id/display-name aliases → models.dev provider ID. */
   private customProviderIndex = new Map<string, string>();
+  /** Answers of `lookupModelAcrossProviders`, dropped when the catalogue is replaced. */
+  private acrossProvidersAnswers = new Map<string, ModelsDevModelEntry | null>();
   private initialLoad: Promise<void> | null = null;
 
   onModuleInit(): void {
@@ -349,6 +353,7 @@ export class ModelsDevSyncService implements OnModuleInit {
     this.capabilityCache = newCapabilityCache;
     this.customProviderCache = newCustomProviderCache;
     this.customProviderIndex = newCustomProviderIndex;
+    this.acrossProvidersAnswers = new Map();
     this.logger.log(`models.dev cache loaded: ${newCache.size} providers, ${totalModels} models`);
 
     return totalModels;
@@ -409,6 +414,20 @@ export class ModelsDevSyncService implements OnModuleInit {
    * aggregator catalogs. This is intentionally not fuzzy.
    */
   lookupModelAcrossProviders(modelId: string): ModelsDevModelEntry | null {
+    // The proxy asks this for every request to a custom provider, and the
+    // answer only changes with the catalogue: a miss walks every provider.
+    const known = this.acrossProvidersAnswers.get(modelId);
+    if (known !== undefined) return known;
+    const found = this.findModelAcrossProviders(modelId);
+    // Model ids come from callers, so the map is capped.
+    if (this.acrossProvidersAnswers.size >= ACROSS_PROVIDERS_ANSWERS_MAX) {
+      this.acrossProvidersAnswers.clear();
+    }
+    this.acrossProvidersAnswers.set(modelId, found);
+    return found;
+  }
+
+  private findModelAcrossProviders(modelId: string): ModelsDevModelEntry | null {
     const providerScoped = this.lookupProviderScopedModel(modelId);
     if (providerScoped) return providerScoped;
 
