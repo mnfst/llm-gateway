@@ -114,6 +114,8 @@ export function scrubUpstreamText(text: string, headers: UpstreamHeaders): strin
       );
     }
   }
+  // An error page may quote the URL it was asked, and a URL can hold a secret.
+  out = out.replace(/([?&][^\s=&#"'<>]+=)[^\s&#"'<>]+/g, '$1[REDACTED]');
   const scrubbed = scrubSecrets(out).replace(/\s+/g, ' ').trim();
   return scrubbed.length > MAX_ERROR_LENGTH ? `${scrubbed.slice(0, MAX_ERROR_LENGTH)}…` : scrubbed;
 }
