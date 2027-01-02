@@ -99,6 +99,10 @@ function trimBaseUrl(baseUrl: string): string {
   return s.slice(0, end);
 }
 
+function positiveInteger(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
 function authTypeForCustomProvider(name: string): AuthType {
   return isLocalCustomProviderName(name) ? 'local' : 'api_key';
 }
@@ -615,22 +619,24 @@ export class CustomProviderService {
         throw new BadRequestException(classifyProbeError({ url, contentType }).message);
       }
       const body = (await res.json()) as {
-        data?: { id?: string; owned_by?: string; meta?: { n_ctx?: unknown } }[];
+        data?: {
+          id?: string;
+          owned_by?: string;
+          max_model_len?: unknown;
+          meta?: { n_ctx?: unknown };
+        }[];
       };
       const items = body?.data ?? [];
       const models: CustomProviderModel[] = [];
       for (const item of items) {
         if (typeof item.id !== 'string' || !item.id || isEmbeddingModel(item.id)) continue;
         const model: CustomProviderModel = { model_name: item.id };
-        const context = item.meta?.n_ctx;
-        if (
-          item.owned_by === 'llamacpp' &&
-          typeof context === 'number' &&
-          Number.isSafeInteger(context) &&
-          context > 0
-        ) {
-          model.runtime_context_window = context;
-        }
+        // The limit the server runs with: llama.cpp reports it as `meta.n_ctx`;
+        // vLLM-style servers report `max_model_len` on each model entry.
+        const context =
+          (item.owned_by === 'llamacpp' ? positiveInteger(item.meta?.n_ctx) : undefined) ??
+          positiveInteger(item.max_model_len);
+        if (context !== undefined) model.runtime_context_window = context;
         models.push(model);
       }
       return this.enrichCustomProviderModels(providerName, models, { defaultContextWindow: false });
