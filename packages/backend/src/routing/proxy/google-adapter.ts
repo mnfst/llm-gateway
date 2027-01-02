@@ -97,6 +97,37 @@ const UNSUPPORTED_SCHEMA_FIELDS = new Set([
   '$vocabulary',
 ]);
 
+/** JSON Schema type shared by all the enum members; mixed members become strings. */
+function inferEnumType(values: unknown[]): string {
+  if (values.every((value) => Number.isInteger(value))) return 'integer';
+  if (values.every((value) => typeof value === 'number')) return 'number';
+  if (values.every((value) => typeof value === 'boolean')) return 'boolean';
+  return 'string';
+}
+
+/**
+ * The Gemini API only accepts `enum` on STRING schemas, with non-empty string
+ * members, and fails the whole request otherwise. Vertex AI also documents it
+ * on INTEGER, but shares this adapter, so any other enum moves to the
+ * description, where the model still sees the allowed values. Both need a
+ * `type`, which JSON Schema lets an enum omit, so it is inferred if missing.
+ */
+function applyEnum(schema: Record<string, unknown>, members: unknown[]): void {
+  const values = members.filter((member) => member !== null);
+  if (schema.type === undefined && values.length < members.length) schema.nullable = true;
+  if (values.length === 0) return;
+
+  schema.type ??= inferEnumType(values);
+  const labels = values.map((value) => (typeof value === 'string' ? value : JSON.stringify(value)));
+  if (String(schema.type).toLowerCase() === 'string' && !labels.includes('')) {
+    schema.enum = labels;
+    return;
+  }
+
+  const hint = `Allowed values: ${labels.map((label) => label || '""').join(', ')}`;
+  schema.description = schema.description ? `${schema.description} (${hint})` : hint;
+}
+
 function sanitizeSchema(schema: unknown, isPropertiesMap = false): unknown {
   if (schema === null || schema === undefined || typeof schema !== 'object') {
     return schema;
@@ -107,6 +138,7 @@ function sanitizeSchema(schema: unknown, isPropertiesMap = false): unknown {
   }
 
   const result: Record<string, unknown> = {};
+  let enumMembers: unknown[] | undefined;
   for (const [key, value] of Object.entries(schema as Record<string, unknown>)) {
     // Inside a `properties` map, keys are user-defined property names
     // (e.g. "title", "default"), not JSON Schema keywords — keep them all.
@@ -124,8 +156,14 @@ function sanitizeSchema(schema: unknown, isPropertiesMap = false): unknown {
       if (types.includes('null')) result.nullable = true;
       continue;
     }
+    if (!isPropertiesMap && key === 'enum' && Array.isArray(value)) {
+      enumMembers = value;
+      continue;
+    }
     result[key] = sanitizeSchema(value, key === 'properties');
   }
+  // Applied last: it depends on the final `type` and `description`.
+  if (enumMembers) applyEnum(result, enumMembers);
   return result;
 }
 
