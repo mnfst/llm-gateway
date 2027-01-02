@@ -1,5 +1,11 @@
 # manifest
 
+## 6.39.1
+
+### Patch Changes
+
+- 6c8521b: Lower the CPU cost of each proxied request: the request and attempt rows are written with statements built once, and the model catalog lookups made on every request use an index.
+
 ## 6.39.0
 
 ### Minor Changes
