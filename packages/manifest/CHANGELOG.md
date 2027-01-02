@@ -1,5 +1,15 @@
 # manifest
 
+## 6.39.0
+
+### Minor Changes
+
+- 19314e2: The notification bell now tells you when a subscription sign-in stopped working. When the sign-in of a subscription connection can no longer be refreshed, requests through it fail; the bell lists that connection and links to its page, where you disconnect it before signing in again. The line goes away once the connection is disconnected or its sign-in refreshes again.
+
+### Patch Changes
+
+- 59caaf2: The `mnfst` CLI now targets the Manifest on this machine (`http://localhost:2099`) when no server is named and you never logged in, instead of Manifest Cloud, which is closed to new accounts. A server you logged in to stays the one your commands use, and `mnfst login` without `--url` or `MANIFEST_URL` signs in to it again. On a first login, the CLI says how to install Manifest when none runs on this machine. A Manifest Cloud account signs in with `mnfst login --url https://app.manifest.build`.
+
 ## 6.38.1
 
 ### Patch Changes
