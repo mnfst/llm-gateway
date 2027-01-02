@@ -144,6 +144,20 @@ describe('MCP servers page', () => {
     expect(api.createMcpServer).not.toHaveBeenCalled();
   });
 
+  it('lets an open menu take the first Escape, and says when the tools cannot be read', async () => {
+    api.getMcpServer.mockRejectedValue(new Error('gone'));
+    render(() => <McpServers />);
+    await screen.findByText('Connected');
+    click('Edit Demo');
+    await screen.findByText(/Could not read the tools of this server: gone/);
+    const menu = screen.getByRole('button', { name: /^Authentication/ });
+    fireEvent.click(menu);
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeDefined();
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('refreshes the tools and reports the outcome', async () => {
     api.refreshMcpServer
       .mockResolvedValueOnce(mcpServer({ tool_count: 1 }))
@@ -173,6 +187,9 @@ describe('MCP servers page', () => {
     await waitFor(() => expect(screen.getByText('Delete server')).toBeDefined());
     expect(toast.success).not.toHaveBeenCalled();
     click('Delete server');
+    // Nothing closes the dialog under a running deletion.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Deleting the server' })).toBeDefined();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.deleteMcpServer).toHaveBeenLastCalledWith('s1');
   });

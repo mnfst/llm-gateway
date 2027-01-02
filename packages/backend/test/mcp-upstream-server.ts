@@ -1,3 +1,4 @@
+import { EventEmitter, once } from 'node:events';
 import { createServer, type IncomingMessage, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
@@ -11,13 +12,20 @@ export interface McpUpstream {
   received: IncomingMessage['headers'][];
   /** Tools the next connections see, on top of the fixed ones. */
   extraTools: string[];
+  /** Resolves once the next call to `slow` runs. */
+  slowStarted: () => Promise<void>;
   close: () => Promise<void>;
 }
 
 /** A real MCP server on a free port. With `token`, it refuses any other bearer. */
 export async function startMcpUpstream(token?: string): Promise<McpUpstream> {
-  const upstream: Omit<McpUpstream, 'url' | 'close'> = { received: [], extraTools: [] };
-  const handler = createMcpHandler(() => buildServer(upstream.extraTools), {
+  const slow = new EventEmitter();
+  const upstream = {
+    received: [] as IncomingMessage['headers'][],
+    extraTools: [] as string[],
+    slowStarted: async () => void (await once(slow, 'start')),
+  };
+  const handler = createMcpHandler(() => buildServer(upstream.extraTools, slow), {
     responseMode: 'json',
   });
 
@@ -53,7 +61,7 @@ export async function startMcpUpstream(token?: string): Promise<McpUpstream> {
   });
 }
 
-function buildServer(extraTools: string[]): McpServer {
+function buildServer(extraTools: string[], slow: EventEmitter): McpServer {
   const server = new McpServer({ name: 'upstream', version: '1.0.0' });
   server.registerTool(
     'add',
@@ -74,6 +82,7 @@ function buildServer(extraTools: string[]): McpServer {
     isError: true,
   }));
   server.registerTool('slow', { description: 'Answers after a while' }, async () => {
+    slow.emit('start');
     await new Promise((resolve) => setTimeout(resolve, 1500));
     return { content: [{ type: 'text', text: 'late' }] };
   });

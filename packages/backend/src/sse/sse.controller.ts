@@ -27,12 +27,16 @@ export class SseController {
     // Each bus event fans out as TWO SSE messages: the typed one (so new
     // clients can target by kind) AND the legacy 'ping' (so older frontends
     // listening on 'ping' still see every change during a partial upgrade).
+    // 'mcp' goes alone: no older frontend shows tool calls, and a 'ping' would
+    // refresh the request log and the charts at every one of them.
     // A null tenantId (fresh account) keeps the stream open but never emits.
-    return this.eventBus.forTenant(ctx.tenantId).pipe(
-      mergeMap((evt) => [
-        { type: evt.kind, data: evt.kind },
-        { type: 'ping', data: 'ping' },
-      ]),
-    );
+    return this.eventBus
+      .forTenant(ctx.tenantId)
+      .pipe(
+        mergeMap((evt) => [
+          { type: evt.kind, data: evt.kind },
+          ...(evt.kind === 'mcp' ? [] : [{ type: 'ping', data: 'ping' }]),
+        ]),
+      );
   }
 }

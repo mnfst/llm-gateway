@@ -92,6 +92,10 @@ export function decryptHeaders(ciphertext: string | null): UpstreamHeaders {
   return JSON.parse(decryptWithAny(ciphertext, getDecryptionSecrets()).plaintext);
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * Text written by the upstream server, made safe to store and show: the exact
  * credentials Manifest sent are removed first (a server may echo them, and a
@@ -102,7 +106,12 @@ export function scrubUpstreamText(text: string, headers: UpstreamHeaders): strin
   let out = text;
   for (const value of Object.values(headers)) {
     for (const secret of [value, value.replace(/^\S+\s+/, '')]) {
-      if (secret.length >= 4) out = out.replaceAll(secret, '[REDACTED]');
+      // A very short value is replaced as a whole word only: "a" is in most words.
+      const pattern = escapeRegExp(secret);
+      out = out.replace(
+        new RegExp(secret.length >= 4 ? pattern : `(?<!\\w)${pattern}(?!\\w)`, 'g'),
+        '[REDACTED]',
+      );
     }
   }
   const scrubbed = scrubSecrets(out).replace(/\s+/g, ' ').trim();

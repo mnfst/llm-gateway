@@ -10,20 +10,22 @@ import type { McpServerConnection, StoredMcpTool } from '../entities/mcp-server.
 
 type NamedTools = Pick<McpServerConnection, 'slug' | 'tools' | 'invalid_tools'>;
 
+function isOffered(slug: string, tool: StoredMcpTool): boolean {
+  return tool.name !== '' && isMcpToolName(mcpExposedToolName(slug, tool.name));
+}
+
 /** The stored tools agents can be offered: those whose name with the slug is a valid tool name. */
 export function offeredTools(server: NamedTools): StoredMcpTool[] {
-  return (server.tools ?? []).filter((tool) =>
-    isMcpToolName(mcpExposedToolName(server.slug, tool.name)),
-  );
+  return (server.tools ?? []).filter((tool) => isOffered(server.slug, tool));
 }
 
 function skippedTools(server: NamedTools): McpSkippedTool[] {
   const badNames = (server.tools ?? [])
-    .filter((tool) => !isMcpToolName(mcpExposedToolName(server.slug, tool.name)))
+    .filter((tool) => !isOffered(server.slug, tool))
     .map(({ name }) => ({
       name,
       reason:
-        'With the server prefix, its name is longer than 128 characters or has a character other than letters, digits, "_", "-" and ".".',
+        'Its name is empty or, with the server prefix, longer than 128 characters or has a character other than letters, digits, "_", "-" and ".".',
     }));
   return [...badNames, ...server.invalid_tools];
 }

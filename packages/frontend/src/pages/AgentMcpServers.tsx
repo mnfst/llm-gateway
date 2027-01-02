@@ -8,11 +8,8 @@ import McpToolCallLog from '../components/McpToolCallLog.jsx';
 import SkeletonText from '../components/SkeletonText.jsx';
 import { getAgentMcpServers } from '../services/api/mcp-servers.js';
 
-/** The MCP tab of a key: its endpoint, the servers and tools it may use, its calls. */
-const AgentMcpServers: Component = () => {
-  const params = useParams<{ agentName: string }>();
-  const agentName = () => decodeURIComponent(params.agentName);
-  const [servers, { mutate, refetch }] = createResource(agentName, getAgentMcpServers);
+const KeyMcpServers: Component<{ agentName: string }> = (props) => {
+  const [servers, { mutate, refetch }] = createResource(() => props.agentName, getAgentMcpServers);
   const rows = () => (servers.error ? [] : (servers.latest ?? []));
 
   const replace = (changed: AgentMcpServer) =>
@@ -20,7 +17,7 @@ const AgentMcpServers: Component = () => {
 
   return (
     <div>
-      <McpGatewaySetup agentName={agentName()} />
+      <McpGatewaySetup agentName={props.agentName} />
 
       <h2 class="settings-section__title">Servers and tools</h2>
       <Show
@@ -42,15 +39,33 @@ const AgentMcpServers: Component = () => {
           >
             <For each={rows()}>
               {(server) => (
-                <AgentMcpServerCard agentName={agentName()} server={server} onChange={replace} />
+                <AgentMcpServerCard
+                  agentName={props.agentName}
+                  server={server}
+                  onChange={replace}
+                />
               )}
             </For>
           </Show>
         </Show>
       </Show>
 
-      <McpToolCallLog agentName={agentName()} />
+      <McpToolCallLog agentName={props.agentName} />
     </div>
+  );
+};
+
+/**
+ * The MCP tab of a key: its endpoint, the servers and tools it may use, its calls.
+ * Rebuilt for each key: what the last one had must not show, or be edited, while
+ * the next one loads.
+ */
+const AgentMcpServers: Component = () => {
+  const params = useParams<{ agentName: string }>();
+  return (
+    <Show when={decodeURIComponent(params.agentName)} keyed>
+      {(agentName) => <KeyMcpServers agentName={agentName} />}
+    </Show>
   );
 };
 

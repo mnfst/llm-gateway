@@ -84,7 +84,7 @@ describe('McpServersService', () => {
         Array.from({ length: 50 }, (_, i) => ({ slug: i ? `demo-${i + 1}` : 'demo' })),
       );
       await service.create('t1', { name: 'Demo', url: URL_OK });
-      expect(repo.insert.mock.calls[2][0].slug).toBe('demo');
+      expect(repo.insert.mock.calls[2][0].slug).toBe('demo-51');
     });
 
     it.each([

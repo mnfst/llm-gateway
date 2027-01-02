@@ -88,7 +88,8 @@ function networkErrorCode(error: unknown): string | null {
   let current = error as { code?: unknown; cause?: unknown; errors?: unknown[] } | undefined;
   for (let depth = 0; depth < 6 && current; depth++) {
     const { code } = current;
-    if (typeof code === 'string' && /^(E[A-Z]{3,}|UND_ERR_\w+|\w*CERT\w*)$/.test(code)) return code;
+    if (typeof code === 'string' && /^(E[A-Z]{3,}|EAI_[A-Z]+|UND_ERR_\w+|\w*CERT\w*)$/.test(code))
+      return code;
     current = (current.errors?.[0] ?? current.cause) as typeof current;
   }
   return null;

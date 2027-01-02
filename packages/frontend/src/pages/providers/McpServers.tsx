@@ -65,7 +65,7 @@ const McpServers: Component = () => {
           <button
             type="button"
             class="btn btn--outline btn--sm"
-            disabled={refreshing() === server.id}
+            disabled={refreshing() !== null}
             aria-label={`Refresh the tools of ${server.name}`}
             onClick={() => void refresh(server)}
           >
@@ -176,9 +176,10 @@ const McpServers: Component = () => {
           <DeleteMcpServerModal
             server={server()}
             onClose={close}
-            onDeleted={() => {
+            onDeleted={async () => {
+              // The row goes first, so the focus is not given back to its button.
+              await refetch();
               close();
-              void refetch();
             }}
           />
         )}

@@ -31,7 +31,7 @@ export class CreateMcpGateway1804900000000 implements MigrationInterface {
       CREATE TABLE IF NOT EXISTS "agent_mcp_servers" (
         "agent_id" character varying NOT NULL,
         "mcp_server_id" character varying NOT NULL,
-        "enabled" boolean NOT NULL DEFAULT true,
+        "enabled" boolean NOT NULL DEFAULT false,
         "allowed_tools" jsonb,
         CONSTRAINT "PK_agent_mcp_servers" PRIMARY KEY ("agent_id", "mcp_server_id"),
         CONSTRAINT "FK_agent_mcp_servers_agent" FOREIGN KEY ("agent_id") REFERENCES "agents"("id") ON DELETE CASCADE,
@@ -63,6 +63,9 @@ export class CreateMcpGateway1804900000000 implements MigrationInterface {
     );
     await queryRunner.query(
       `CREATE INDEX IF NOT EXISTS "IDX_mcp_tool_calls_agent" ON "mcp_tool_calls" ("agent_id", "timestamp", "id")`,
+    );
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS "IDX_mcp_tool_calls_server" ON "mcp_tool_calls" ("tenant_id", "mcp_server_id", "timestamp", "id")`,
     );
   }
 

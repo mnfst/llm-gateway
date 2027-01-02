@@ -27,7 +27,11 @@ const McpServerModal: Component<Props> = (props) => {
   // The tools of a server being edited, until a save brings fresher ones.
   const [stored] = createResource(
     () => initial?.id,
-    (id) => getMcpServer(id).catch(() => undefined),
+    (id) =>
+      getMcpServer(id).catch((err: unknown) => {
+        setError(`Could not read the tools of this server: ${(err as Error).message}`);
+        return undefined;
+      }),
   );
   const result = () => saved() ?? stored();
 
@@ -39,7 +43,7 @@ const McpServerModal: Component<Props> = (props) => {
     try {
       const id = saved()?.id ?? initial?.id;
       const server = id
-        ? await updateMcpServer(id, form.body())
+        ? await updateMcpServer(id, form.body(true))
         : await createMcpServer(form.body());
       form.setSlug(server.slug);
       setSaved(server);
@@ -73,7 +77,9 @@ const McpServerModal: Component<Props> = (props) => {
         aria-labelledby="mcp-server-modal-title"
         onSubmit={(e) => void submit(e)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') props.onClose();
+          // An open menu takes the first Escape.
+          if (e.key !== 'Escape' || card?.querySelector('[aria-expanded="true"]')) return;
+          props.onClose();
         }}
       >
         <h2 class="modal-card__title" id="mcp-server-modal-title">

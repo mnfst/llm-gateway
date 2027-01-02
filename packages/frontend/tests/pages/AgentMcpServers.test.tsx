@@ -11,12 +11,17 @@ const api = vi.hoisted(() => ({
 const getAgentKey = vi.hoisted(() => vi.fn());
 const copyText = vi.hoisted(() => vi.fn());
 const [ping, setPing] = createSignal(0);
+const [agentParam, setAgentParam] = createSignal('my%20bot');
 vi.mock('../../src/services/api/mcp-servers.js', () => api);
 vi.mock('../../src/services/api.js', () => ({ getAgentKey }));
 vi.mock('../../src/services/clipboard.js', () => ({ copyText }));
 vi.mock('../../src/services/sse.js', () => ({ mcpPing: () => ping() }));
 vi.mock('@solidjs/router', () => ({
-  useParams: () => ({ agentName: 'my%20bot' }),
+  useParams: () => ({
+    get agentName() {
+      return agentParam();
+    },
+  }),
   A: (props: { href: string; children: unknown }) => (
     <a href={props.href}>{props.children as string}</a>
   ),
@@ -103,6 +108,24 @@ describe("a key's MCP servers tab", () => {
       allowed_tools: ['sub'],
     });
     expect(box().checked).toBe(false);
+  });
+
+  it('shows nothing of the last key while the next one loads', async () => {
+    api.getMcpToolCalls.mockResolvedValue({ items: [call()], next_cursor: null });
+    const { container } = render(() => <AgentMcpServers />);
+    await screen.findByText('logged_tool');
+    await screen.findByText('Two');
+    await waitFor(() => expect(container.textContent).toContain('mnfst_ab...'));
+    const pending = new Promise(() => {});
+    for (const mock of [api.getAgentMcpServers, api.getMcpToolCalls, getAgentKey]) {
+      mock.mockReturnValue(pending);
+    }
+    setAgentParam('other');
+    expect(api.getAgentMcpServers.mock.lastCall![0]).toBe('other');
+    for (const text of ['logged_tool', 'Two', 'mnfst_ab...']) {
+      expect(container.textContent).not.toContain(text);
+    }
+    setAgentParam('my%20bot');
   });
 
   it('shows the error of a server, and where to add one', async () => {

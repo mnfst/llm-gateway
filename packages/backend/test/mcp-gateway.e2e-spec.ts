@@ -115,24 +115,25 @@ describe('/v1/mcp', () => {
     const server = await h.addServer({ name: 'Calc', url: h.open.url });
     await h.setAccess(server.id, { enabled: true });
     const gone = new AbortController();
-    setTimeout(() => gone.abort(), 300);
-    await expect(
-      fetch(`${h.origin}/v1/mcp`, {
-        method: 'POST',
-        signal: gone.signal,
-        headers: {
-          Authorization: `Bearer ${TEST_OTLP_KEY}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/event-stream',
-        },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'tools/call',
-          params: { name: 'calc_slow', arguments: {} },
-        }),
+    const answer = fetch(`${h.origin}/v1/mcp`, {
+      method: 'POST',
+      signal: gone.signal,
+      headers: {
+        Authorization: `Bearer ${TEST_OTLP_KEY}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'calc_slow', arguments: {} },
       }),
-    ).rejects.toThrow();
+    });
+    const left = expect(answer).rejects.toThrow();
+    await h.open.slowStarted();
+    gone.abort();
+    await left;
     expect(await h.lastCall('slow')).toMatchObject({ status: 'cancelled' });
   });
 

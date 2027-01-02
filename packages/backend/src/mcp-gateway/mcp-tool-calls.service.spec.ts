@@ -75,6 +75,8 @@ describe('McpToolCallsService', () => {
     });
     expect(qb['where']).toHaveBeenCalledWith('c.tenant_id = :tenantId', { tenantId: 't1' });
     expect(qb['andWhere']).not.toHaveBeenCalled();
+    expect(qb['orderBy']).toHaveBeenCalledWith('c.timestamp', 'DESC');
+    expect(qb['addOrderBy']).toHaveBeenCalledWith('c.id', 'DESC');
 
     await service.list('t1', {
       agent_name: 'k',
@@ -83,11 +85,14 @@ describe('McpToolCallsService', () => {
       cursor: page.next_cursor!,
     });
     expect(qb['limit']).toHaveBeenLastCalledWith(51);
-    expect(qb['andWhere'].mock.calls.map(([, params]) => params)).toEqual([
-      { agentName: 'k' },
-      { serverId: 's1' },
-      { status: 'failed' },
-      { timestamp: '2027-01-02T10:00:00.123Z', id: 'b' },
+    expect(qb['andWhere'].mock.calls).toEqual([
+      ['a.name = :agentName AND a.deleted_at IS NULL', { agentName: 'k' }],
+      ['c.mcp_server_id = :serverId', { serverId: 's1' }],
+      ['c.status = :status', { status: 'failed' }],
+      [
+        '(c.timestamp, c.id) < (:timestamp::timestamptz, :id)',
+        { timestamp: '2027-01-02T10:00:00.123Z', id: 'b' },
+      ],
     ]);
   });
 

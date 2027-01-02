@@ -53,6 +53,7 @@ describe('McpServersController', () => {
     expect(await controller.listForAgent(ctx, 'bot')).toEqual({ servers: 'listForAgent' });
     expect(await controller.setAccess(ctx, 'bot', 's1', { enabled: true })).toBe('set');
     expect(agents.resolve).toHaveBeenCalledWith('t1', 'bot');
+    expect(access.listForAgent).toHaveBeenCalledWith('t1', 'a1');
     expect(access.set).toHaveBeenCalledWith('t1', 'a1', 's1', { enabled: true });
   });
 });

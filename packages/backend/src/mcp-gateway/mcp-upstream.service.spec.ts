@@ -72,11 +72,12 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  for (const server of open) {
-    server.close();
+  const closing = open.map((server) => {
+    const closed = new Promise<unknown>((resolve) => server.close(resolve));
     server.closeAllConnections();
-  }
-  await Promise.all([upstream.close(), secured.close()]);
+    return closed;
+  });
+  await Promise.all([...closing, upstream.close(), secured.close()]);
 });
 
 describe('McpUpstreamService', () => {
@@ -243,6 +244,8 @@ describe('timeouts', () => {
     expect(config.listTimeoutMs()).toBe(20_000);
     process.env['MCP_TOOL_TIMEOUT_MS'] = '5000';
     expect([config.toolTimeoutMs(), config.listTimeoutMs()]).toEqual([5000, 5000]);
+    process.env['MCP_TOOL_TIMEOUT_MS'] = '99999999999';
+    expect(config.toolTimeoutMs()).toBe(2_147_483_647);
     process.env['MCP_TOOL_TIMEOUT_MS'] = 'soon';
     expect(config.toolTimeoutMs()).toBe(60_000);
   });

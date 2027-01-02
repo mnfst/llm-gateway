@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { installOrigin } from '../../src/services/install-endpoints';
 import { gatewayClientSetups, mcpGatewayEndpoint } from '../../src/services/mcp-gateway-setup';
 
 describe('mcp-gateway-setup', () => {
   it('points at /v1/mcp of this install, not at the management server', () => {
-    expect(mcpGatewayEndpoint()).toBe(`${window.location.origin}/v1/mcp`);
+    expect(mcpGatewayEndpoint()).toBe(`${installOrigin()}/v1/mcp`);
   });
 
   it('gives every client the endpoint, the key and the manifest-tools entry', () => {

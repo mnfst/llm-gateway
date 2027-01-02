@@ -8,6 +8,7 @@ import type { McpToolCallStatus } from 'manifest-shared';
 @Entity('mcp_tool_calls')
 @Index('IDX_mcp_tool_calls_tenant', ['tenant_id', 'timestamp', 'id'])
 @Index('IDX_mcp_tool_calls_agent', ['agent_id', 'timestamp', 'id'])
+@Index('IDX_mcp_tool_calls_server', ['tenant_id', 'mcp_server_id', 'timestamp', 'id'])
 export class McpToolCall {
   @PrimaryColumn('varchar')
   id!: string;

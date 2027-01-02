@@ -14,9 +14,17 @@ describe('mcp-server-view', () => {
       },
       { name: 'annotated', exposed_name: 'demo_annotated', title: 'Annotated', description: null },
     ]);
-    expect(detail.skipped_tools.map(({ name }) => name)).toEqual(['bad name', 'odd']);
+    expect(detail.skipped_tools).toEqual([
+      { name: 'bad name', reason: expect.stringContaining('with the server prefix') },
+      { name: 'odd', reason: 'Not a tool.' },
+    ]);
     expect(detail).toMatchObject({ has_credentials: true, tool_count: 3, skipped_tool_count: 2 });
     expect(JSON.stringify(detail)).not.toContain('cipher');
+  });
+
+  it('leaves out a tool with no name, which no agent could call', () => {
+    const detail = toServerDetail(serverRow({ tools: [{ name: '' }], invalid_tools: [] }));
+    expect(detail).toMatchObject({ tools: [], skipped_tools: [{ name: '' }] });
   });
 
   it('works for a server never read', () => {

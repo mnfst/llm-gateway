@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import type { McpServerDetail, McpToolCallRow } from 'manifest-shared';
+import { settlePendingWork } from '../src/common/utils/pending-work';
 import { createTestApp, TEST_API_KEY, TEST_OTLP_KEY } from './helpers';
 import { startMcpUpstream, UPSTREAM_TOKEN, type McpUpstream } from './mcp-upstream-server';
 
@@ -79,11 +80,14 @@ export class McpGatewayHarness {
   }
 
   private async reset(): Promise<void> {
+    // The log of the last test may still be on its way to the database.
+    await settlePendingWork(5000);
     await this.db.query('DELETE FROM mcp_tool_calls');
     await this.db.query('DELETE FROM mcp_servers');
     this.open.received.length = 0;
     this.open.extraTools.length = 0;
     this.secured.received.length = 0;
+    this.secured.extraTools.length = 0;
   }
 
   private async stop(): Promise<void> {

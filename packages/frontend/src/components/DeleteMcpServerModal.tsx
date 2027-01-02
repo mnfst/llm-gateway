@@ -24,18 +24,22 @@ const DeleteMcpServerModal: Component<Props> = (props) => {
     try {
       await deleteMcpServer(props.server.id);
       toast.success(`${props.server.name} deleted`);
-      props.onDeleted();
+      await props.onDeleted();
     } catch {
       // fetchMutate already shows the error.
       setDeleting(false);
     }
   };
 
+  const close = () => {
+    if (!deleting()) props.onClose();
+  };
+
   return (
     <div
       class="modal-overlay"
       onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose();
+        if (e.target === e.currentTarget) close();
       }}
     >
       <div
@@ -46,7 +50,7 @@ const DeleteMcpServerModal: Component<Props> = (props) => {
         aria-modal="true"
         aria-labelledby="delete-mcp-server-title"
         onKeyDown={(e) => {
-          if (e.key === 'Escape') props.onClose();
+          if (e.key === 'Escape') close();
         }}
       >
         <h2 class="modal-card__title" id="delete-mcp-server-title">
@@ -57,13 +61,19 @@ const DeleteMcpServerModal: Component<Props> = (props) => {
           already logged stay.
         </p>
         <div class="modal-card__footer">
-          <button type="button" class="btn btn--ghost btn--sm" onClick={props.onClose}>
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            disabled={deleting()}
+            onClick={close}
+          >
             Cancel
           </button>
           <button
             type="button"
             class="btn btn--danger btn--sm"
             disabled={deleting()}
+            aria-label={deleting() ? 'Deleting the server' : undefined}
             onClick={() => void remove()}
           >
             {deleting() ? <span class="spinner" /> : 'Delete server'}
