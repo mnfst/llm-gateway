@@ -142,12 +142,22 @@ describe('row-write', () => {
     });
 
     it('keeps a bounded number of statements', async () => {
+      const escape = jest.spyOn(dataSource.driver, 'escape');
       const row = { id: 'r', status: 'pending' };
-      for (let i = 0; i <= 500; i++) {
+      const first = { target: ['id'], update: ['status'] };
+      await insertRow(requests, row, first);
+      const built = escape.mock.calls.length;
+      await insertRow(requests, row, first);
+      expect(escape).toHaveBeenCalledTimes(built);
+
+      for (let i = 0; i < 500; i++) {
         await insertRow(requests, row, { target: ['id'], update: [`column_${i}`] });
       }
-      await insertRow(requests, row, { target: ['id'], update: ['status'] });
+      escape.mockClear();
+      await insertRow(requests, row, first);
 
+      // The first statement went with the others when the limit was reached, so it is built again.
+      expect(escape).toHaveBeenCalledTimes(built);
       expect(query.mock.calls.at(-1)?.[0]).toBe(
         'INSERT INTO "requests" ("id", "status") VALUES ($1, $2) ON CONFLICT ("id") DO UPDATE SET "status" = EXCLUDED."status"',
       );

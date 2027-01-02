@@ -64,4 +64,21 @@ describe('param catalog index', () => {
     expect(entriesByModel(other, 'api_key', 'gpt-x')).toEqual([other[0]]);
     expect(entriesByModel(CATALOG, 'api_key', 'gpt-x')).toHaveLength(2);
   });
+
+  it('reads a catalog once, however many lookups follow', () => {
+    let walks = 0;
+    const catalog = new Proxy([entry('openai', 'api_key', 'gpt-x', 'x')], {
+      get(target, property, receiver) {
+        if (property === Symbol.iterator) walks++;
+        return Reflect.get(target, property, receiver) as unknown;
+      },
+    }) as ProviderParamSpecCatalog;
+
+    expect(entriesByModel(catalog, 'api_key', 'gpt-x')).toHaveLength(1);
+    expect(entriesByModel(catalog, 'api_key', 'missing')).toHaveLength(0);
+    expect(entriesByModelOrWireId(catalog, 'api_key', 'x')).toHaveLength(1);
+    expect(entriesByModelOrWireId(catalog, 'subscription', 'gpt-x')).toHaveLength(0);
+
+    expect(walks).toBe(1);
+  });
 });
