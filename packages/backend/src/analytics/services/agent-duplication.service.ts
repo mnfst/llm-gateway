@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Agent } from '../../entities/agent.entity';
 import { AgentApiKey } from '../../entities/agent-api-key.entity';
 import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.entity';
+import { AgentMcpServerAccess } from '../../entities/agent-mcp-server.entity';
 import { TierAssignment } from '../../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
 import { HeaderTier } from '../../entities/header-tier.entity';
@@ -20,6 +21,7 @@ import { AutofixStatsService } from './autofix-stats.service';
 import {
   copyEnabledProviders,
   copyHeaderTiers,
+  copyMcpServerAccess,
   copyModelParams,
   copySpecificity,
   copyTierAssignments,
@@ -32,6 +34,8 @@ export interface DuplicateAgentSummary {
   specificityAssignments: number;
   headerTiers: number;
   modelParams: number;
+  /** MCP servers that are on for the key. */
+  mcpServers: number;
   /** The key's tags: the copy's requests count against the same tag limits. */
   tags: number;
 }
@@ -81,19 +85,25 @@ export class AgentDuplicationService {
     const source = await this.findOwnedAgent(tenantId, sourceName);
     if (!source) throw new NotFoundException(`Key "${sourceName}" not found`);
 
-    const [providers, tierAssignments, specificityAssignments, headerTiers] = await Promise.all([
-      // Providers (including custom providers) are tenant-global; access is the
-      // agent_enabled_providers row, so the copyable unit is the enabled-provider count,
-      // not the credential rows.
-      this.dataSource.getRepository(AgentEnabledProvider).count({ where: { agent_id: source.id } }),
-      this.dataSource.getRepository(TierAssignment).count({ where: { agent_id: source.id } }),
-      this.dataSource
-        .getRepository(SpecificityAssignment)
-        .count({ where: { agent_id: source.id } }),
-      this.dataSource
-        .getRepository(HeaderTier)
-        .find({ where: { agent_id: source.id }, select: { id: true } }),
-    ]);
+    const [providers, tierAssignments, specificityAssignments, headerTiers, mcpServers] =
+      await Promise.all([
+        // Providers (including custom providers) are tenant-global; access is the
+        // agent_enabled_providers row, so the copyable unit is the enabled-provider count,
+        // not the credential rows.
+        this.dataSource
+          .getRepository(AgentEnabledProvider)
+          .count({ where: { agent_id: source.id } }),
+        this.dataSource.getRepository(TierAssignment).count({ where: { agent_id: source.id } }),
+        this.dataSource
+          .getRepository(SpecificityAssignment)
+          .count({ where: { agent_id: source.id } }),
+        this.dataSource
+          .getRepository(HeaderTier)
+          .find({ where: { agent_id: source.id }, select: { id: true } }),
+        this.dataSource
+          .getRepository(AgentMcpServerAccess)
+          .count({ where: { agent_id: source.id, enabled: true } }),
+      ]);
     const modelParams = await findCopyableModelParams(
       this.dataSource,
       source.id,
@@ -106,6 +116,7 @@ export class AgentDuplicationService {
       specificityAssignments,
       headerTiers: headerTiers.length,
       modelParams: modelParams.length,
+      mcpServers,
       tags: Object.keys(source.tags ?? {}).length,
     };
   }
@@ -158,12 +169,14 @@ export class AgentDuplicationService {
       const specificityAssignments = await copySpecificity(manager, source.id, newAgentId, now);
       const headerTierIds = await copyHeaderTiers(manager, source.id, newAgentId, now);
       const modelParams = await copyModelParams(manager, source.id, newAgentId, now, headerTierIds);
+      const mcpServers = await copyMcpServerAccess(manager, source.id, newAgentId);
       return {
         providers,
         tierAssignments,
         specificityAssignments,
         headerTiers: headerTierIds.size,
         modelParams,
+        mcpServers,
         tags: Object.keys(tags).length,
       };
     });

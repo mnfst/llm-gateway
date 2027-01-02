@@ -3,7 +3,7 @@ import { Subject, Observable } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { AgentListCacheService } from './agent-list-cache.service';
 
-export type IngestEventKind = 'message' | 'agent' | 'routing';
+export type IngestEventKind = 'message' | 'agent' | 'routing' | 'mcp';
 
 export interface IngestEvent {
   tenantId: string;

@@ -24,6 +24,9 @@ import { PlaygroundRun } from '../entities/playground-run.entity';
 import { PlaygroundColumn } from '../entities/playground-column.entity';
 import { ReasoningContentCacheEntry } from '../entities/reasoning-content-cache-entry.entity';
 import { AgentEnabledProvider } from '../entities/agent-enabled-provider.entity';
+import { McpServerConnection } from '../entities/mcp-server.entity';
+import { AgentMcpServerAccess } from '../entities/agent-mcp-server.entity';
+import { McpToolCall } from '../entities/mcp-tool-call.entity';
 import { WaitlistClaim } from '../entities/waitlist-claim.entity';
 import { TenantRequestUsage } from '../entities/tenant-request-usage.entity';
 import { CliAuthCode } from '../entities/cli-auth-code.entity';
@@ -74,6 +77,7 @@ import { AddAlertEmailRetry1804100000000 } from './migrations/1804100000000-AddA
 import { CreateModelCatalogSnapshots1804600000000 } from './migrations/1804600000000-CreateModelCatalogSnapshots';
 import { AddCustomProviderKnownModels1804700000000 } from './migrations/1804700000000-AddCustomProviderKnownModels';
 import { AddTenantProviderCredentialsFailedAt1804800000000 } from './migrations/1804800000000-AddTenantProviderCredentialsFailedAt';
+import { CreateMcpGateway1804900000000 } from './migrations/1804900000000-CreateMcpGateway';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
 import { ModelPricingImprovements1771600000000 } from './migrations/1771600000000-ModelPricingImprovements';
@@ -224,6 +228,9 @@ export const entities = [
   ListView,
   PageLayout,
   ModelCatalogSnapshot,
+  McpServerConnection,
+  AgentMcpServerAccess,
+  McpToolCall,
 ];
 
 export const migrations = [
@@ -386,4 +393,5 @@ export const migrations = [
   CreateModelCatalogSnapshots1804600000000,
   AddCustomProviderKnownModels1804700000000,
   AddTenantProviderCredentialsFailedAt1804800000000,
+  CreateMcpGateway1804900000000,
 ];

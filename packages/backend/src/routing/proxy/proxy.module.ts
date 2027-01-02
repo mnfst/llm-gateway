@@ -64,6 +64,6 @@ import { AutoRouteCandidatesService } from './auto-route-candidates.service';
     AttemptRecordingService,
     AutoRouteCandidatesService,
   ],
-  exports: [ProviderClient],
+  exports: [ProviderClient, ProxyRateLimiter],
 })
 export class ProxyModule {}

@@ -18,6 +18,7 @@ import { SpaFallbackFilter } from './common/filters/spa-fallback.filter';
 import { httpErrorLogger } from './common/middleware/http-error-logger.middleware';
 import {
   API_BODY_LIMIT,
+  MCP_GATEWAY_BODY_LIMIT,
   PROXY_BODY_LIMIT,
   bodyParserErrorHandler,
   createProxyBodyBudgetMiddleware,
@@ -232,6 +233,8 @@ export async function bootstrap() {
   // separate parser because clients may legitimately send large inline image
   // payloads. Regular Manifest API/auth routes stay small.
   expressApp.use('/v1', createProxyBodyBudgetMiddleware());
+  // First, so the larger limit below never applies to a tool call.
+  expressApp.use('/v1/mcp', express.json({ limit: MCP_GATEWAY_BODY_LIMIT }));
   expressApp.use('/v1', express.json({ limit: PROXY_BODY_LIMIT }));
   expressApp.use('/v1', express.urlencoded({ extended: true, limit: PROXY_BODY_LIMIT }));
   expressApp.use(express.json({ limit: API_BODY_LIMIT }));

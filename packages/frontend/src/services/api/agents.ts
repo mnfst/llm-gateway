@@ -76,6 +76,7 @@ export interface DuplicateAgentPreview {
     specificityAssignments: number;
     headerTiers: number;
     modelParams: number;
+    mcpServers: number;
     tags: number;
   };
   suggested_name: string;

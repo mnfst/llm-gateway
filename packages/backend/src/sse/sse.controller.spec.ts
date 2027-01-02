@@ -40,6 +40,15 @@ describe('SseController', () => {
     expect(forTenant).toHaveBeenCalledWith(null);
   });
 
+  it('sends no legacy ping for a tool call, which refreshes only its own log', () => {
+    const received: unknown[] = [];
+    controller
+      .events({ tenantId: 'tenant-1', userId: 'user-1' })
+      .subscribe((event) => received.push(event));
+    mockSubject.next({ tenantId: 'tenant-1', kind: 'mcp' });
+    expect(received).toEqual([{ type: 'mcp', data: 'mcp' }]);
+  });
+
   it('fans each bus event into a typed event and a legacy ping', (done) => {
     const stream$ = controller.events({ tenantId: 'tenant-1', userId: 'user-1' });
     const received: unknown[] = [];

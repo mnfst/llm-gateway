@@ -1,0 +1,146 @@
+/* ── MCP servers: the page, its dialog and the key tab ── */
+.mcp-servers {
+  min-width: 760px;
+}
+
+.mcp-servers td {
+  vertical-align: top;
+}
+
+.mcp-server__name {
+  font-weight: 500;
+}
+
+.mcp-server__url {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+}
+
+.mcp-server__error {
+  display: block;
+  max-width: 420px;
+  margin-top: 4px;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--destructive));
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mcp-server__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.mcp-tool__desc {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--font-size-xs);
+  color: hsl(var(--muted-foreground));
+  overflow-wrap: anywhere;
+}
+
+.mcp-form {
+  max-width: 560px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+.mcp-form__header-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mcp-result {
+  margin-top: var(--gap-lg);
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+}
+
+.mcp-result p {
+  margin: 0;
+}
+
+.mcp-result__ok {
+  color: hsl(var(--success));
+}
+
+.mcp-result__error {
+  color: hsl(var(--destructive));
+  overflow-wrap: anywhere;
+}
+
+.mcp-result .mcp-result__note {
+  margin-top: 8px;
+  color: hsl(var(--muted-foreground));
+}
+
+.mcp-result__list {
+  max-height: 180px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mcp-result__list li {
+  padding: 4px 0;
+}
+
+.mcp-setup__tabs {
+  margin-top: var(--gap-md);
+}
+
+.mcp-access {
+  margin-bottom: var(--gap-md);
+}
+
+.mcp-access__tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 4px 16px;
+  max-height: 420px;
+  margin: 0;
+  padding: 12px 24px;
+  overflow-y: auto;
+  border-top: 1px solid hsl(var(--border));
+  list-style: none;
+}
+
+.mcp-access__tool {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.mcp-access__tool input {
+  margin-top: 3px;
+}
+
+.mcp-access__tool-text {
+  min-width: 0;
+}
+
+.mcp-access__tool code {
+  overflow-wrap: anywhere;
+}
+
+.mcp-log__more {
+  margin-top: var(--gap-md);
+}
+
+.mcp-form .modal-card__field-hint + .modal-card__field-label {
+  margin-top: var(--gap-lg);
+}

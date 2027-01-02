@@ -21,6 +21,7 @@
 @import './action-menu.css';
 @import './params-card.css';
 @import './connect-platform.css';
+@import './mcp-servers.css';
 
 /*
  * Route-scoped stylesheets are intentionally NOT imported here. They are

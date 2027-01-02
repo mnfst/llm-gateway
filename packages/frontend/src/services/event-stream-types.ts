@@ -1,5 +1,5 @@
 /** Every event `/api/v1/events` sends. 'ping' is the legacy generic one. */
-export const STREAM_EVENTS = ['ping', 'message', 'agent', 'routing'] as const;
+export const STREAM_EVENTS = ['ping', 'message', 'agent', 'routing', 'mcp'] as const;
 export type StreamEvent = (typeof STREAM_EVENTS)[number];
 
 export const EVENTS_URL = '/api/v1/events';

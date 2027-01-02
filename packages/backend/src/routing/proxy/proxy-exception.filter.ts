@@ -17,7 +17,7 @@ import { sanitizeRequestHeaders } from './request-headers';
 import { apiModeForPath, getDashboardUrl, sendFriendlyResponse } from './proxy-friendly-response';
 
 /** Guard-thrown messages that should become friendly chat responses. */
-const AUTH_ERROR_CODES: Record<string, ManifestErrorCode> = {
+export const AUTH_ERROR_CODES: Record<string, ManifestErrorCode> = {
   'Authorization header required': 'M001',
   'Empty token': 'M002',
   'Invalid API key format': 'M003',

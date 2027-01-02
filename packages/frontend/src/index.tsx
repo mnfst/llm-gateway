@@ -22,6 +22,7 @@ const GlobalOverview = lazyReload(() => import('./pages/GlobalOverview.jsx'));
 const AgentDetail = lazyReload(() => import('./pages/AgentDetail.jsx'));
 const AgentOverview = lazyReload(() => import('./pages/AgentOverview.jsx'));
 const AgentProviders = lazyReload(() => import('./pages/AgentProviders.jsx'));
+const AgentMcpServers = lazyReload(() => import('./pages/AgentMcpServers.jsx'));
 const AgentLimitsRedirect = lazyReload(() => import('./pages/AgentLimitsRedirect.jsx'));
 const AgentMessagesRedirect = lazyReload(() => import('./pages/AgentMessagesRedirect.jsx'));
 const MessageLog = lazyReload(() => import('./pages/MessageLog.jsx'));
@@ -49,6 +50,7 @@ const Subscriptions = lazyReload(() => import('./pages/providers/Subscriptions.j
 const Byok = lazyReload(() => import('./pages/providers/Byok.jsx'));
 const LocalProviders = lazyReload(() => import('./pages/providers/Local.jsx'));
 const ConnectionDetail = lazyReload(() => import('./pages/providers/ConnectionDetail.jsx'));
+const McpServers = lazyReload(() => import('./pages/providers/McpServers.jsx'));
 const McpServer = lazyReload(() => import('./pages/integrations/McpServer.jsx'));
 const Cli = lazyReload(() => import('./pages/integrations/Cli.jsx'));
 
@@ -102,6 +104,7 @@ render(
           <Route path="/providers/subscriptions" component={Subscriptions} />
           <Route path="/providers/usage-based" component={Byok} />
           <Route path="/providers/local" component={LocalProviders} />
+          <Route path="/providers/mcp-servers" component={McpServers} />
           <Route path="/providers/connections/:connectionId" component={ConnectionDetail} />
           <Route path="/integrations/mcp" component={McpServer} />
           <Route path="/integrations/cli" component={Cli} />
@@ -118,6 +121,7 @@ render(
               <Route path="/requests" component={MessageLog} />
               <Route path="/routing" component={Routing} />
               <Route path="/providers" component={AgentProviders} />
+              <Route path="/mcp-servers" component={AgentMcpServers} />
               <Route path="/guardrails" component={Limits} />
               <Route path="/settings/*" component={Settings} />
             </Route>

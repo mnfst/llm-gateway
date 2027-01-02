@@ -66,7 +66,7 @@ describe("AgentDetail", () => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     const tabs = container.querySelectorAll('[role="tablist"] [role="tab"]');
     const labels = Array.from(tabs).map((t) => t.textContent);
-    expect(labels).toEqual(["Overview", "Requests", "Routing", "Providers", "Limits", "Settings"]);
+    expect(labels).toEqual(["Overview", "Requests", "Routing", "Providers", "MCP servers", "Limits", "Settings"]);
   });
 
   it.each([
@@ -74,8 +74,9 @@ describe("AgentDetail", () => {
     ["Requests", 1, "/keys/my-agent/requests"],
     ["Routing", 2, "/keys/my-agent/routing"],
     ["Providers", 3, "/keys/my-agent/providers"],
-    ["Limits", 4, "/keys/my-agent/guardrails"],
-    ["Settings", 5, "/keys/my-agent/settings"],
+    ["MCP servers", 4, "/keys/my-agent/mcp-servers"],
+    ["Limits", 5, "/keys/my-agent/guardrails"],
+    ["Settings", 6, "/keys/my-agent/settings"],
   ])("%s tab links to its page", (_label, index, href) => {
     const { container } = render(() => <AgentDetail>{null}</AgentDetail>);
     expect(container.querySelectorAll('[role="tab"]')[index].getAttribute("href")).toBe(href);
@@ -86,6 +87,7 @@ describe("AgentDetail", () => {
     ["Requests", "/requests"],
     ["Routing", "/routing"],
     ["Providers", "/providers"],
+    ["MCP servers", "/mcp-servers"],
     ["Limits", "/guardrails"],
     ["Settings", "/settings/advanced"],
   ])("marks only the %s tab active on %s", (label, path) => {

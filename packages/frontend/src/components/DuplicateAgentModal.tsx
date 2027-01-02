@@ -66,6 +66,7 @@ const DuplicateAgentModal: Component<Props> = (props) => {
       c.specificityAssignments +
       c.headerTiers +
       c.modelParams +
+      c.mcpServers +
       c.tags
     );
   };
@@ -205,6 +206,10 @@ const DuplicateAgentModal: Component<Props> = (props) => {
                 <li>
                   <strong>{preview()!.copied.modelParams}</strong> model parameter override
                   {preview()!.copied.modelParams === 1 ? '' : 's'}
+                </li>
+                <li>
+                  <strong>{preview()!.copied.mcpServers}</strong> MCP server
+                  {preview()!.copied.mcpServers === 1 ? '' : 's'}
                 </li>
                 <li data-testid="duplicate-copied-tags">
                   <strong>{preview()!.copied.tags}</strong> tag

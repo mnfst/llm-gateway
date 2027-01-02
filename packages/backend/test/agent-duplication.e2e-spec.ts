@@ -132,6 +132,7 @@ describe('Agent Duplication (e2e)', () => {
       specificityAssignments: 1,
       headerTiers: 1,
       modelParams: 1,
+      mcpServers: 0,
       tags: 0,
     });
     expect(res.body.suggested_name).toBe('test-agent-copy');
@@ -160,6 +161,7 @@ describe('Agent Duplication (e2e)', () => {
       specificityAssignments: 1,
       headerTiers: 1,
       modelParams: 1,
+      mcpServers: 0,
       tags: 0,
     });
 
