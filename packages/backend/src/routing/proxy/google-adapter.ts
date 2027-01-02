@@ -7,6 +7,7 @@
 import { randomUUID } from 'crypto';
 
 import { OpenAIMessage, SignatureLookup } from './proxy-types';
+import { moveToolResultImages } from './tool-result-images';
 
 interface GeminiContent {
   role: string;
@@ -372,7 +373,7 @@ export function toGoogleRequest(
   signatureLookup?: SignatureLookup,
   options: { supportsTopK?: boolean } = {},
 ): Record<string, unknown> {
-  const messages = (body.messages as OpenAIMessage[]) || [];
+  const messages = moveToolResultImages((body.messages as OpenAIMessage[]) || []);
   const contents: GeminiContent[] = [];
   const toolNamesById = buildToolCallNameMap(messages);
 

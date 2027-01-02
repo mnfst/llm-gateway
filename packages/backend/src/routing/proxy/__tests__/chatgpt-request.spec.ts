@@ -101,4 +101,93 @@ describe('ChatGPT Adapter – toResponsesRequest', () => {
       },
     );
   });
+
+  describe('images in tool results', () => {
+    const url = 'data:image/png;base64,AAAA';
+    const convert = (...messages: Record<string, unknown>[]) =>
+      toResponsesRequest({ messages }, 'gpt-5').input;
+    const output = (text: string, callId = 'call_1') => ({
+      type: 'function_call_output',
+      call_id: callId,
+      output: text,
+    });
+    const imageMessage = (...images: Record<string, unknown>[]) => ({
+      role: 'user',
+      content: [{ type: 'input_text', text: 'Images from the preceding tool result:' }, ...images],
+    });
+
+    it.each(['tool', 'function'])(
+      'moves images out of %s messages before the next turn',
+      (role) => {
+        expect(
+          convert(
+            {
+              role,
+              tool_call_id: 'call_1',
+              content: [{ type: 'image_url', image_url: { url, detail: 'high' } }],
+            },
+            {
+              role,
+              tool_call_id: 'call_2',
+              content: [
+                { type: 'text', text: '/tmp/b.png' },
+                { type: 'input_image', image_url: url },
+              ],
+            },
+            { role: 'user', content: 'Compare them' },
+          ),
+        ).toEqual([
+          output('[image attached below]'),
+          output('/tmp/b.png\n[image attached below]', 'call_2'),
+          imageMessage(
+            { type: 'input_image', image_url: url, detail: 'high' },
+            { type: 'input_image', image_url: url },
+          ),
+          { role: 'user', content: [{ type: 'input_text', text: 'Compare them' }] },
+        ]);
+      },
+    );
+
+    it('separates image placeholders from the text after them', () => {
+      const image = { type: 'image_url', image_url: { url } };
+      expect(
+        convert({
+          role: 'tool',
+          tool_call_id: 'call_1',
+          content: [image, image, { type: 'text', text: '/tmp/a.png' }],
+        }),
+      ).toEqual([
+        output('[image attached below]\n[image attached below]\n/tmp/a.png'),
+        imageMessage(
+          { type: 'input_image', image_url: url },
+          { type: 'input_image', image_url: url },
+        ),
+      ]);
+    });
+
+    it.each([
+      ['plain text', 'ok', 'ok'],
+      ['empty text', '', '""'],
+      ['null', null, '""'],
+      ['an empty array', [], '[]'],
+      [
+        'text parts',
+        [
+          { type: 'text', text: 'a' },
+          { type: 'text', text: 'b' },
+        ],
+        'ab',
+      ],
+      ['a non-object part', ['a'], '["a"]'],
+      [
+        'an image without a URL',
+        [{ type: 'image_url', image_url: {} }],
+        '[{"type":"image_url","image_url":{}}]',
+      ],
+    ])('leaves %s unchanged', (_name, content, expected) => {
+      expect(convert({ role: 'tool', tool_call_id: 'call_1', content })).toEqual([
+        output(expected),
+      ]);
+    });
+  });
 });

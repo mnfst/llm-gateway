@@ -19,6 +19,7 @@ import {
 } from './chatgpt-helpers';
 import { OpenAIMessage } from './proxy-types';
 import { deduplicateCallIds } from './responses-call-ids';
+import { moveToolResultImages } from './tool-result-images';
 
 export class ResponsesSseError extends Error {
   constructor(
@@ -68,7 +69,7 @@ export function toResponsesRequest(
   model: string,
   options: ToResponsesRequestOptions = {},
 ): Record<string, unknown> {
-  const messages = (body.messages ?? []) as OpenAIMessage[];
+  const messages = moveToolResultImages((body.messages ?? []) as OpenAIMessage[]);
   const input: Record<string, unknown>[] = [];
 
   for (const message of messages) {
