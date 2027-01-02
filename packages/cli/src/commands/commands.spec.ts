@@ -191,6 +191,86 @@ describe('auth commands', () => {
     expect(stub.calls[0].url).toBe('http://flag-host:2/api/v1/me');
   });
 
+  it('login with no server named signs in to the Manifest on this machine', async () => {
+    const stub = fetchStub([{ status: 200, body: ME }]);
+    const io = makeIo({ env: { MNFST_TOKEN: 't' }, fetchImpl: stub.impl });
+    expect(await run(io, ['login', '--token-env', 'MNFST_TOKEN'])).toBe(0);
+    expect(stub.calls[0].url).toBe('http://localhost:2099/api/v1/me');
+  });
+
+  it.each([new Error('ECONNREFUSED 127.0.0.1:2099'), 'socket hang up'])(
+    'browser login with no server named stops before the browser when no Manifest runs here (%s)',
+    async (failure) => {
+      const openBrowser = jest.fn(() => true);
+      const fetchImpl = (async () => {
+        throw failure;
+      }) as typeof fetch;
+      const io = makeIo({ fetchImpl, isTTY: true, openBrowser });
+      expect(await run(io, ['login'])).toBe(1);
+      expect(io.lastJson()).toMatchObject({
+        error: 'network_error',
+        message: expect.stringContaining('http://localhost:2099'),
+        hint: expect.stringContaining('https://manifest.build/docs/self-hosted'),
+      });
+      expect(openBrowser).not.toHaveBeenCalled();
+    },
+  );
+
+  // A Manifest that is shutting down answers 503; another program on the port answers 404.
+  it.each([503, 404])(
+    'browser login with no server named stops when the health check answers %i',
+    async (status) => {
+      const openBrowser = jest.fn().mockReturnValue(true);
+      const fetchImpl = (async () => new Response('nope', { status })) as typeof fetch;
+      const io = makeIo({ fetchImpl, isTTY: true, openBrowser });
+      expect(await run(io, ['login'])).toBe(1);
+      expect(io.lastJson()).toMatchObject({
+        error: 'network_error',
+        message: `Could not reach http://localhost:2099: HTTP ${status}`,
+        hint: expect.stringContaining('https://manifest.build/docs/self-hosted'),
+      });
+      expect(openBrowser).not.toHaveBeenCalled();
+    },
+  );
+
+  it('browser login with no server named goes on when a Manifest answers here', async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (input: string | URL | Request) => {
+      urls.push(String(input));
+      const body = String(input).endsWith('/cli/token') ? { token: 'mnfst_pat_local' } : ME;
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+    const io = makeIo({
+      fetchImpl,
+      isTTY: true,
+      openBrowser: (url: string) => {
+        const authUrl = new URL(url);
+        http.get(
+          `http://127.0.0.1:${authUrl.searchParams.get('port')}/callback?code=code-abcdefghijklmnop&state=${encodeURIComponent(
+            authUrl.searchParams.get('state')!,
+          )}`,
+          () => undefined,
+        );
+        return true;
+      },
+    });
+    expect(await run(io, ['login'])).toBe(0);
+    expect(urls).toEqual([
+      'http://localhost:2099/api/v1/health',
+      'http://localhost:2099/api/v1/cli/token',
+      'http://localhost:2099/api/v1/me',
+    ]);
+  });
+
+  it('login with no server named signs in again where the last login went', async () => {
+    const stub = fetchStub([{ status: 200, body: ME }]);
+    const io = makeIo({ env: { MNFST_TOKEN: 't' }, fetchImpl: stub.impl });
+    const cloud = 'https://app.manifest.build';
+    writeConfig(io, { activeHost: cloud, hosts: { [cloud]: { apiKey: 'expired' } } });
+    expect(await run(io, ['login', '--token-env', 'MNFST_TOKEN'])).toBe(0);
+    expect(stub.calls[0].url).toBe(`${cloud}/api/v1/me`);
+  });
+
   it('browser login stores the minted token even when /me then fails', async () => {
     // The server just minted this PAT, so it is live. Bailing out without
     // storing it would strand a 30-day credential the user cannot revoke.
@@ -4352,7 +4432,7 @@ describe('doctor', () => {
     expect(checks[0]).toEqual({
       name: 'config',
       ok: false,
-      detail: 'no credential for https://app.manifest.build (origin from default)',
+      detail: 'no credential for http://localhost:2099 (origin from default)',
       hint: 'Run mnfst login, or set MANIFEST_URL + MANIFEST_API_KEY',
     });
     expect(checks[1].ok).toBe(true);

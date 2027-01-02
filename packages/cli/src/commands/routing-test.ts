@@ -2,6 +2,7 @@ import { CliIo, clientFromFlags, printJson } from '../context';
 import { resolveAgentKey } from './agent';
 import { PLATFORM_CATALOG, PlatformCatalogEntry } from '../provider-catalog.gen';
 import { slugifyAgentName } from '../slug';
+import { unreachableHint } from '../config';
 import { CliError } from '../errors';
 import { parseArgs, requirePositional } from '../args';
 import { CLI_USER_AGENT } from '../version';
@@ -154,7 +155,7 @@ async function postRouteTest(
     throw new CliError(
       'network_error',
       `Could not reach ${resolved.origin}: ${error instanceof Error ? error.message : String(error)}`,
-      'Check the URL and that the Manifest server is running',
+      unreachableHint(resolved.origin),
     );
   } finally {
     clearTimeout(timer);

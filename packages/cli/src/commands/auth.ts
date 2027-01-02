@@ -1,5 +1,5 @@
 import { ApiClient } from '../client';
-import { loadConfig, normalizeOrigin, saveConfig, DEFAULT_URL } from '../config';
+import { loadConfig, normalizeOrigin, saveConfig, unreachableHint, DEFAULT_URL } from '../config';
 import { CliIo, clientFromFlags, getConfigPath, printJson, resolveFromFlags } from '../context';
 import { parseArgs } from '../args';
 import { readCredential } from '../secrets';
@@ -18,7 +18,11 @@ const LOGIN_FLAGS = { strings: ['token-env', 'url'], booleans: ['token-stdin'] }
 
 export async function login(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, { ...LOGIN_FLAGS, maxPositionals: 0 });
-  const origin = normalizeOrigin(args.strings['url'] ?? io.env['MANIFEST_URL'] ?? DEFAULT_URL);
+  // Without a server named, sign in again where the last login went: an account
+  // on another server must not be sent to this machine's Manifest.
+  const named =
+    args.strings['url'] ?? io.env['MANIFEST_URL'] ?? loadConfig(getConfigPath(io)).activeHost;
+  const origin = normalizeOrigin(named ?? DEFAULT_URL);
   const useStdin = Boolean(args.booleans['token-stdin']);
   const tokenEnv = args.strings['token-env'];
   if (tokenEnv === '') {
@@ -41,6 +45,7 @@ export async function login(io: CliIo, argv: string[]): Promise<void> {
         'Use mnfst login --token-stdin or --token-env <name> in scripts',
       );
     }
+    if (named === undefined) await assertManifestHere(io, origin);
     const result = await browserLogin(io, origin);
     token = result.token;
     expiresAt = result.expiresAt;
@@ -89,6 +94,29 @@ export async function login(io: CliIo, argv: string[]): Promise<void> {
   // Stderr only: stdout is the JSON contract, and a fresh login is the one
   // moment an agent is certain to be reading this CLI's output.
   io.stderr(SKILL_NUDGE);
+}
+
+/**
+ * Nobody named a server: check that a Manifest answers here before the browser
+ * opens a dead page. An error status counts as no Manifest: a server that is
+ * shutting down answers 503, and another program on this port answers 404.
+ */
+async function assertManifestHere(io: CliIo, origin: string): Promise<void> {
+  let problem: string;
+  try {
+    const response = await io.fetchImpl(`${origin}/api/v1/health`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.ok) return;
+    problem = `HTTP ${response.status}`;
+  } catch (error) {
+    problem = error instanceof Error ? error.message : String(error);
+  }
+  throw new CliError(
+    'network_error',
+    `Could not reach ${origin}: ${problem}`,
+    unreachableHint(origin),
+  );
 }
 
 export async function logout(io: CliIo, argv: string[]): Promise<void> {

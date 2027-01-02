@@ -1,3 +1,4 @@
+import { unreachableHint } from './config';
 import { CliError } from './errors';
 import { CLI_USER_AGENT } from './version';
 
@@ -79,7 +80,7 @@ export class ApiClient {
       throw new CliError(
         'network_error',
         `Could not reach ${this.opts.origin}: ${error instanceof Error ? error.message : String(error)}`,
-        'Check the URL and that the Manifest server is running',
+        unreachableHint(this.opts.origin),
       );
     } finally {
       clearTimeout(timeout);

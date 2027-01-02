@@ -37,7 +37,7 @@ Set `OPENAI_API_KEY` in your environment before connecting the provider. Choose 
 
 `--url` is the address of your Manifest: `http://localhost:2099` for a Docker install on this machine, or the URL of your server. The CLI uses that server for later commands. You can select another server with `--url` or `MANIFEST_URL`.
 
-Without `--url`, `mnfst login` signs in to Manifest Cloud (`https://app.manifest.build`), which is closed to new accounts.
+Without `--url` or `MANIFEST_URL`, `mnfst login` signs in to the server of your last login, or to the Manifest on this machine (`http://localhost:2099`) if you never logged in. Manifest Cloud is closed to new accounts; an existing account signs in with `mnfst login --url https://app.manifest.build`.
 
 ## Useful commands
 
