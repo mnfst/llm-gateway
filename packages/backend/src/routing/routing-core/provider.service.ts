@@ -38,6 +38,12 @@ import {
   normalizeQwenCompatibleBaseUrl,
 } from '../qwen-region';
 import {
+  VERTEX_REGION_VALIDATION_MESSAGE,
+  formatVertexDeployment,
+  isVertexProvider,
+  parseVertexDeployment,
+} from '../vertex-deployment';
+import {
   DEFAULT_BEDROCK_REGION,
   detectBedrockRegionFromApiKey,
   isBedrockProvider,
@@ -534,12 +540,20 @@ export class ProviderService {
     });
     const existing =
       existingRows.find((r) => r.label.toLowerCase() === label.toLowerCase()) ?? null;
+    // A new label carrying an already-stored key updates that row (below), so
+    // resolve the region against it too: a reconnect must not erase its region.
+    const sameKey =
+      !existing && apiKey
+        ? (existingRows.find(
+            (r) => !!r.api_key_encrypted && this.decryptOrNull(r.api_key_encrypted) === apiKey,
+          ) ?? null)
+        : null;
     const resolvedRegion = await this.resolveProviderRegion(
       provider,
       authType,
       region,
       apiKey,
-      existing,
+      existing ?? sameKey,
     );
     const apiKeyEncrypted = apiKey ? encrypt(apiKey, getEncryptionSecret()) : null;
     const keyPrefix = apiKey ? apiKey.substring(0, 8) : null;
@@ -577,9 +591,6 @@ export class ProviderService {
     // that row instead of creating a duplicate. This handles OAuth reconnects
     // where the token is the same but nextOAuthLabel() generated a new label.
     if (apiKey) {
-      const sameKey = existingRows.find(
-        (r) => !!r.api_key_encrypted && this.decryptOrNull(r.api_key_encrypted) === apiKey,
-      );
       if (sameKey) {
         // Captured BEFORE mutation — see the same dance in upsertProvider.
         const wasInactive = !sameKey.is_active;
@@ -742,6 +753,20 @@ export class ProviderService {
       const detectedRegion = detectBedrockRegionFromApiKey(apiKey);
       if (detectedRegion) return detectedRegion;
       return isBedrockRegion(existing?.region) ? existing.region : DEFAULT_BEDROCK_REGION;
+    }
+
+    if (isVertexProvider(lower) && authType === 'api_key') {
+      // A Vertex region is `project/location` (see vertex-deployment.ts); none
+      // means express mode. Keep a stored one when the request doesn't set it.
+      if (requestedRegion === undefined) {
+        const stored = parseVertexDeployment(existing?.region);
+        return stored ? formatVertexDeployment(stored) : null;
+      }
+      const deployment = parseVertexDeployment(requestedRegion);
+      if (!deployment) {
+        throw new BadRequestException(VERTEX_REGION_VALIDATION_MESSAGE);
+      }
+      return formatVertexDeployment(deployment);
     }
 
     const isQwenProvider = lower === 'qwen' || lower === 'alibaba';
