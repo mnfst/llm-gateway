@@ -44,7 +44,7 @@ export function brokenSubscriptions(): BrokenSubscription[] {
   return connections();
 }
 
-/** Reset the store (tests). */
+/** Empty the store: the bell does it when it goes away with the session, and tests between cases. */
 export function resetBrokenSubscriptionsStore(next: BrokenSubscription[] = []): void {
   setConnections(next);
   inflight = null;

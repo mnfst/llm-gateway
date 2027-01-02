@@ -61,6 +61,7 @@ describe('ProviderKeyService', () => {
       discoveryService as unknown as ModelDiscoveryService,
       routingCache as unknown as RoutingCacheService,
       providerService as unknown as ProviderService,
+      {} as never, // eventBus
     );
   });
 

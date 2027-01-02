@@ -15,6 +15,7 @@ import { buildSubscriptionNotifications } from '../services/broken-subscription-
 import {
   brokenSubscriptions,
   refreshBrokenSubscriptions,
+  resetBrokenSubscriptionsStore,
 } from '../services/broken-subscriptions-store.js';
 import { buildDeprecationNotifications } from '../services/model-deprecation-notifications.js';
 import {
@@ -77,10 +78,12 @@ const NotificationBell: Component = () => {
   // fetching.
   //
   // Subscription connections whose sign-in stopped working are read at the
-  // same moments: a request that fails on one arrives as a key event.
+  // same moments: the gateway sends a routing event when it marks one.
   const [slowTick, setSlowTick] = createSignal(0);
   const slowInterval = setInterval(() => setSlowTick((n) => n + 1), DEPRECATIONS_POLL_MS);
   onCleanup(() => clearInterval(slowInterval));
+  // The bell goes with the session: the next account must not see these.
+  onCleanup(() => resetBrokenSubscriptionsStore());
 
   createEffect(() => {
     agentPing();

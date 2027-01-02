@@ -114,6 +114,40 @@ describe('subscription health — real Postgres (e2e)', () => {
     expect(connection.failed_at).toBe('2027-01-02T13:00:00.000Z');
   });
 
+  // The refresh started at 11:00 and failed, but the credential was written at
+  // 12:00 (another request refreshed it, or someone signed in): it is not broken.
+  it('does not stamp a connection whose credential was written after the refresh started', async () => {
+    const id = await seed({ updatedAt: '2027-01-02T12:00:00.000Z' });
+
+    const stamped = await markSubscriptionFailed(
+      repo(),
+      TENANT,
+      id,
+      new Date('2027-01-02T11:00:00.000Z'),
+    );
+
+    expect(stamped).toBe(false);
+    expect(await broken()).toEqual([]);
+  });
+
+  it('says whether it stamped: once for a streak of failures', async () => {
+    const id = await seed({});
+    const first = await markSubscriptionFailed(
+      repo(),
+      TENANT,
+      id,
+      new Date('2027-01-02T10:00:00Z'),
+    );
+    const second = await markSubscriptionFailed(
+      repo(),
+      TENANT,
+      id,
+      new Date('2027-01-02T10:05:00Z'),
+    );
+
+    expect([first, second]).toEqual([true, false]);
+  });
+
   it('leaves out disconnected connections and never stamps an API key connection', async () => {
     const disconnected = await seed({ label: 'Old', active: false });
     const apiKey = await seed({ provider: 'anthropic', authType: 'api_key' });

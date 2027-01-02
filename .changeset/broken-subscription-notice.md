@@ -2,4 +2,4 @@
 'manifest': minor
 ---
 
-The notification bell now tells you when a subscription sign-in stopped working. When a provider refuses to refresh the sign-in of a subscription connection, requests through it fail until someone signs in again; the bell lists that connection and links to its page.
+The notification bell now tells you when a subscription sign-in stopped working. When the sign-in of a subscription connection can no longer be refreshed, requests through it fail; the bell lists that connection and links to its page, where you disconnect it before signing in again. The line goes away once the connection is disconnected or its sign-in refreshes again.

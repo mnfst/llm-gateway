@@ -25,6 +25,7 @@ describe('ProviderKeyService — selection projections', () => {
       {} as never, // discoveryService
       {} as never, // routingCache
       {} as never, // providerService
+      {} as never, // eventBus
       null, // accessRepo (optional)
     );
   });
@@ -275,6 +276,7 @@ describe('ProviderKeyService — filterProvidersForAgent (per-agent visibility)'
       {} as never, // discoveryService
       routingCache as never, // routingCache
       {} as never, // providerService
+      {} as never, // eventBus
       enabledRepo as never, // enabledProviderRepo
     );
     return { svc, enabledFind, setProviderKeys };
@@ -376,45 +378,71 @@ describe('ProviderKeyService — filterProvidersForAgent (per-agent visibility)'
 });
 
 describe('ProviderKeyService — failed subscription sign-ins', () => {
+  const FAILED_AT = new Date('2027-01-02T10:00:00.000Z');
+
   const setup = (execute: jest.Mock) => {
     const qb: Record<string, jest.Mock> = {};
     for (const name of ['update', 'set', 'where', 'andWhere']) {
       qb[name] = jest.fn().mockReturnValue(qb);
     }
     qb['execute'] = execute;
+    const emit = jest.fn();
     const svc = new ProviderKeyService(
       { createQueryBuilder: jest.fn().mockReturnValue(qb) } as never, // providerRepo
       {} as never, // pricingCache
       {} as never, // discoveryService
       {} as never, // routingCache
       {} as never, // providerService
+      { emit } as never, // eventBus
       null, // enabledProviderRepo
     );
     const warn = jest.spyOn(svc['logger'], 'warn').mockImplementation(() => undefined);
-    return { svc, qb, warn };
+    return { svc, qb, warn, emit };
   };
 
-  it('stamps the connection of the tenant', async () => {
-    const { svc, qb, warn } = setup(jest.fn().mockResolvedValue({ affected: 1 }));
+  it('stamps the connection with when the refresh started and tells open dashboards', async () => {
+    const { svc, qb, warn, emit } = setup(jest.fn().mockResolvedValue({ affected: 1 }));
 
-    await svc.markCredentialsFailed('tenant-1', 'tp-1');
+    await svc.markCredentialsFailed('tenant-1', 'tp-1', FAILED_AT);
 
+    expect(qb['set']).toHaveBeenCalledWith({ credentials_failed_at: '2027-01-02T10:00:00.000Z' });
     expect(qb['where']).toHaveBeenCalledWith('id = :id AND tenant_id = :tenantId', {
       id: 'tp-1',
       tenantId: 'tenant-1',
     });
-    expect(qb['execute']).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith('tenant-1', 'routing');
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('sends no event when the connection was already stamped or has a newer credential', async () => {
+    const { svc, emit } = setup(jest.fn().mockResolvedValue({ affected: 0 }));
+
+    await svc.markCredentialsFailed('tenant-1', 'tp-1', FAILED_AT);
+
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  // A dead sign-in fails every request: only the first one in a minute asks the database.
+  it('asks the database once per connection while it keeps failing', async () => {
+    const execute = jest.fn().mockResolvedValue({ affected: 1 });
+    const { svc } = setup(execute);
+
+    await svc.markCredentialsFailed('tenant-1', 'tp-1', FAILED_AT);
+    await svc.markCredentialsFailed('tenant-1', 'tp-1', FAILED_AT);
+    await svc.markCredentialsFailed('tenant-1', 'tp-2', FAILED_AT);
+
+    expect(execute).toHaveBeenCalledTimes(2);
   });
 
   // The request already answers M102: a database error here must not replace it.
   it('logs and carries on when the stamp cannot be written', async () => {
-    const { svc, warn } = setup(jest.fn().mockRejectedValue(new Error('db down')));
+    const { svc, warn, emit } = setup(jest.fn().mockRejectedValue(new Error('db down')));
 
-    await expect(svc.markCredentialsFailed('tenant-1', 'tp-1')).resolves.toBeUndefined();
+    await expect(svc.markCredentialsFailed('tenant-1', 'tp-1', FAILED_AT)).resolves.toBeUndefined();
 
     expect(warn).toHaveBeenCalledWith(
       'Could not record the failed sign-in of connection tp-1: Error: db down',
     );
+    expect(emit).not.toHaveBeenCalled();
   });
 });
