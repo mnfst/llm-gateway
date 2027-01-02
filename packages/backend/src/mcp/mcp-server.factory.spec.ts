@@ -40,6 +40,7 @@ describe('buildMcpServer', () => {
     expect(server.tools).toContain('manifest_provider_connect');
     expect(server.tools).toContain('manifest_routing_test');
     expect(server.tools).toContain('manifest_guide');
+    expect(server.tools).toContain('manifest_mcp_server_add');
     expect(JSON.stringify(server.opts)).toContain('create, update, and delete');
   });
 

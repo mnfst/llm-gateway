@@ -7,6 +7,7 @@ import { registerIdentityTools } from './tools/identity.tools';
 import { registerTagTools } from './tools/tags.tools';
 import { registerListViewTools } from './tools/list-views.tools';
 import { registerPageLayoutTools } from './tools/page-layouts.tools';
+import { registerMcpServerTools } from './tools/mcp-servers.tools';
 import { registerModelTools } from './tools/models.tools';
 import { registerProviderTools } from './tools/providers.tools';
 import { registerRequestTools } from './tools/requests.tools';
@@ -33,8 +34,8 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
       capabilities: { tools: { listChanged: false } },
       instructions:
         'This is the Manifest control plane. Use these tools to manage keys ' +
-        '(agents), provider connections, routing, model catalogs, and to read the request ' +
-        'ledger. ' +
+        '(agents), provider connections, routing, model catalogs and the external MCP servers ' +
+        'whose tools keys get, and to read the request ledger. ' +
         (canWrite
           ? 'This token can also create, update, and delete resources.'
           : 'This token is read-only; reconnect with the mcp:write scope to change anything.'),
@@ -46,6 +47,7 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
   registerTagTools(server, deps, operator);
   registerListViewTools(server, deps, operator);
   registerPageLayoutTools(server, deps, operator);
+  registerMcpServerTools(server, deps, operator);
   registerEnvironmentTools(server, deps, operator);
   registerProviderTools(server, deps, operator);
   registerRoutingTools(server, deps, operator);

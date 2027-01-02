@@ -36,6 +36,9 @@ import { ModelPricesService } from '../model-prices/model-prices.service';
 import { TenantTagsService } from '../tags/tenant-tags.service';
 import { ListViewsService } from '../list-views/list-views.service';
 import { PageLayoutsService } from '../page-layouts/page-layouts.service';
+import { McpAccessService } from '../mcp-gateway/mcp-access.service';
+import { McpServersService } from '../mcp-gateway/mcp-servers.service';
+import { McpToolCallsService } from '../mcp-gateway/mcp-tool-calls.service';
 import { ProviderCatalogService } from '../model-catalog/provider-catalog.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 import { TenantProvider } from '../entities/tenant-provider.entity';
@@ -99,6 +102,9 @@ export class McpController {
     private readonly listViews: ListViewsService,
     private readonly pageLayouts: PageLayoutsService,
     private readonly providerCatalog: ProviderCatalogService,
+    private readonly mcpServers: McpServersService,
+    private readonly mcpAccess: McpAccessService,
+    private readonly mcpToolCalls: McpToolCallsService,
   ) {}
 
   private deps(): McpToolDeps {
@@ -129,6 +135,9 @@ export class McpController {
       tenantTags: this.tenantTags,
       listViews: this.listViews,
       pageLayouts: this.pageLayouts,
+      mcpServers: this.mcpServers,
+      mcpAccess: this.mcpAccess,
+      mcpToolCalls: this.mcpToolCalls,
       routeTest: this.routeTest,
       tenantProviderRepo: this.tenantProviderRepo,
       agentEnabledProviderRepo: this.agentEnabledProviderRepo,

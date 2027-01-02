@@ -123,14 +123,16 @@ describe('McpController', () => {
     );
   });
 
-  it('hands the tools the injected route test, list view and page layout services', () => {
-    const args: unknown[] = new Array(30).fill(undefined);
+  it('hands the tools the injected route test, list view, page layout and MCP gateway services', () => {
+    const args: unknown[] = new Array(34).fill(undefined);
     const routeTest = { run: jest.fn() };
     const listViews = { get: jest.fn() };
     args[27] = routeTest;
     args[28] = listViews;
     const pageLayouts = { get: jest.fn() };
     args[29] = pageLayouts;
+    const gateway = { mcpServers: {}, mcpAccess: {}, mcpToolCalls: {} };
+    args.splice(31, 3, gateway.mcpServers, gateway.mcpAccess, gateway.mcpToolCalls);
     const controller = new (McpController as unknown as new (...a: unknown[]) => McpController)(
       ...args,
     );
@@ -142,6 +144,7 @@ describe('McpController', () => {
     expect(deps.routeTest).toBe(routeTest);
     expect(deps.listViews).toBe(listViews);
     expect(deps.pageLayouts).toBe(pageLayouts);
+    expect(deps).toMatchObject(gateway);
   });
 
   it('serves a tool call with an explicit issuer when auth has a dynamic base URL', async () => {

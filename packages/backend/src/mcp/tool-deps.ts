@@ -27,6 +27,9 @@ import { ModelPricesService } from '../model-prices/model-prices.service';
 import { TenantTagsService } from '../tags/tenant-tags.service';
 import { ListViewsService } from '../list-views/list-views.service';
 import { PageLayoutsService } from '../page-layouts/page-layouts.service';
+import { McpAccessService } from '../mcp-gateway/mcp-access.service';
+import { McpServersService } from '../mcp-gateway/mcp-servers.service';
+import { McpToolCallsService } from '../mcp-gateway/mcp-tool-calls.service';
 import { RouteTestService } from '../routing/route-test/route-test.service';
 
 /**
@@ -61,6 +64,9 @@ export interface McpToolDeps {
   tenantTags: TenantTagsService;
   listViews: ListViewsService;
   pageLayouts: PageLayoutsService;
+  mcpServers: McpServersService;
+  mcpAccess: McpAccessService;
+  mcpToolCalls: McpToolCallsService;
   routeTest: RouteTestService;
   tenantProviderRepo: Repository<TenantProvider>;
   agentEnabledProviderRepo: Repository<AgentEnabledProvider>;

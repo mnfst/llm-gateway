@@ -98,6 +98,29 @@ mnfst layout reset overview                       # back to the default layout
 
 The pages are `overview` (the global Overview) and `key_overview` (the Overview of a key: one layout for every key). A hidden block keeps its place and its width, and every block has a narrowest width: a refused resize says which.
 
+## MCP servers
+
+Connect an MCP server once, then choose which agents get its tools. An agent's MCP client connects to `<your Manifest>/v1/mcp` with `Authorization: Bearer <agent key>` and sees each tool as `<prefix>_<tool>`.
+
+```bash
+mnfst mcp-server add --name DeepWiki --endpoint https://mcp.deepwiki.com/mcp
+mnfst mcp-server add --name GitHub --endpoint https://mcp.example.com/mcp --credential-env GITHUB_TOKEN
+mnfst mcp-server add --name Search --endpoint https://search.example.com/mcp --header-env X-Api-Key=SEARCH_KEY
+mnfst mcp-server list                             # every server; --agent my-app says what that agent may use
+mnfst mcp-server get deepwiki                     # one server with its tools
+mnfst mcp-server enable deepwiki --agent my-app --tools ask_question,read_wiki_structure
+mnfst mcp-server enable deepwiki --agent my-app --all-tools
+mnfst mcp-server disable deepwiki --agent my-app
+mnfst mcp-server refresh github                   # read the tools again, which also tests the connection
+mnfst mcp-server update github --credential-stdin # also --name, --endpoint, --slug, --header-env, --no-credentials
+mnfst mcp-server delete github --yes
+mnfst mcp-server calls --agent my-app --status failed
+```
+
+A server is named by its id or its prefix (`slug`). A new server is off for every agent. A server that does not answer is saved all the same, with the reason in `last_error`. `--credential-stdin` and `--credential-env` give a bearer token, and `--header-env <header>=<variable>` reads a header's value from an environment variable: secrets are never arguments, and no command prints them back.
+
+`enable` without `--tools` or `--all-tools` keeps the tools the agent had, which is every tool the first time. `--all-tools` includes the ones the server adds later. `calls` prints one page of the log, newest first; pass `next_cursor` to `--cursor` for the next one. Arguments and results of calls are not kept.
+
 ## Provider connection names
 
 When a provider has several connections, `--connection <name>` picks one on `mnfst provider connect`, `disconnect` and `refresh`, on `mnfst agent provider enable` and `disable`, and on `mnfst agent configure`. The former flags `--label` and `--key-label` still work and print one line on stderr, such as `--label is now --connection.`
