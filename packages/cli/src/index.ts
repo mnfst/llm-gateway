@@ -10,6 +10,7 @@ import * as provider from './commands/provider';
 import * as tags from './commands/tags';
 import * as view from './commands/view';
 import * as layout from './commands/layout';
+import * as mcpServer from './commands/mcp-server';
 import * as customProvider from './commands/custom-provider';
 import * as routing from './commands/routing';
 import { routingTest } from './commands/routing-test';
@@ -76,6 +77,16 @@ export const COMMANDS: Record<string, Handler> = {
   'provider custom remove': customProvider.providerCustom.remove,
   'provider disconnect': provider.providerDisconnect,
   'provider refresh': provider.providerRefresh,
+
+  'mcp-server list': mcpServer.mcpServerList,
+  'mcp-server get': mcpServer.mcpServerGet,
+  'mcp-server add': mcpServer.mcpServerAdd,
+  'mcp-server update': mcpServer.mcpServerUpdate,
+  'mcp-server refresh': mcpServer.mcpServerRefresh,
+  'mcp-server delete': mcpServer.mcpServerDelete,
+  'mcp-server enable': mcpServer.mcpServerEnable,
+  'mcp-server disable': mcpServer.mcpServerDisable,
+  'mcp-server calls': mcpServer.mcpServerCalls,
 
   'routing status': routing.routingStatus,
   'routing test': routingTest,
@@ -175,6 +186,20 @@ Providers
   mnfst provider custom list [--agent <name>]
   mnfst provider custom remove <name> --yes [--agent <name>]
     (custom providers are tenant-wide; --agent only picks which agent performs the discovery call)
+
+MCP servers (their tools reach an agent at <manifest>/v1/mcp, with the agent's key; <server> is an id or a prefix)
+  mnfst mcp-server list [--agent <name>]               (--agent: whether each one is on for the agent, and its allowed tools)
+  mnfst mcp-server get <server>                        (its tools, and last_error when it did not answer)
+  mnfst mcp-server add --name <n> --endpoint <url> [--slug <prefix>] [--credential-stdin | --credential-env <name> | --header-env <header>=<name> ...]
+    (credentials are a bearer token, or headers whose values are read from environment variables;
+     a new server is off for every agent)
+  mnfst mcp-server update <server> [--name <n>] [--endpoint <url>] [--slug <prefix>] [credentials as on add | --no-credentials]
+  mnfst mcp-server refresh <server>                    (reads the tools again: also the connection test)
+  mnfst mcp-server delete <server> --yes
+  mnfst mcp-server enable <server> --agent <name> [--tools <t1,t2> | --all-tools]
+    (tool names without the prefix; with neither flag the agent keeps its tool list, every tool at first)
+  mnfst mcp-server disable <server> --agent <name>
+  mnfst mcp-server calls [--agent <name>] [--server <server>] [--status <s>] [--limit <1-100>] [--cursor <c>]
 
 Models
   mnfst models <agent> [--provider <p>] [--cost] [--capabilities]   (like /v1/models: bare ids; flags opt into metadata)

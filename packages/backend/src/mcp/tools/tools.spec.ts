@@ -222,6 +222,10 @@ function makeDeps(): McpToolDeps {
       apply: jest.fn().mockResolvedValue(PAGE_LAYOUT),
       reset: jest.fn().mockResolvedValue(PAGE_LAYOUT),
     } as never,
+    // Covered by mcp-servers.tools.spec.ts.
+    mcpServers: {} as never,
+    mcpAccess: {} as never,
+    mcpToolCalls: {} as never,
     providerCatalog: {
       list: jest.fn(() => ({
         providers: [

@@ -9,8 +9,8 @@ interface ClientSummary {
 }
 
 const SCOPE_COPY: Record<string, string> = {
-  'mcp:read': 'Read your keys, providers, routing, models, and request ledger',
-  'mcp:write': 'Create, change, and delete keys, providers, and routing',
+  'mcp:read': 'Read your keys, providers, MCP servers, routing, models, and request ledger',
+  'mcp:write': 'Create, change, and delete keys, providers, MCP servers, and routing',
   offline_access: 'Stay connected by refreshing access after the short-lived token expires',
 };
 
