@@ -738,6 +738,138 @@ describe('Google Adapter', () => {
       expect(tools[0].functionDeclarations[0].parameters).toBeUndefined();
     });
 
+    describe('enum handling', () => {
+      const sanitizeParameter = (schema: unknown): unknown => {
+        const result = toGoogleRequest(
+          {
+            messages: [{ role: 'user', content: 'Rate it' }],
+            tools: [
+              {
+                type: 'function',
+                function: {
+                  name: 'rate',
+                  parameters: { type: 'object', properties: { value: schema } },
+                },
+              },
+            ],
+          },
+          'gemini-2.5-flash',
+        );
+        const tools = result.tools as Array<{
+          functionDeclarations: Array<{ parameters: { properties: { value: unknown } } }>;
+        }>;
+        return tools[0].functionDeclarations[0].parameters.properties.value;
+      };
+
+      it.each([
+        [
+          'integer',
+          { type: 'integer', enum: [1, 2, 3] },
+          { type: 'integer', description: 'Allowed values: 1, 2, 3' },
+        ],
+        [
+          'boolean, keeping the description',
+          { type: 'boolean', enum: [true], description: 'Must be accepted' },
+          { type: 'boolean', description: 'Must be accepted (Allowed values: true)' },
+        ],
+        [
+          'nullable number',
+          { type: ['number', 'null'], enum: [0.5, 1, null] },
+          { type: 'number', nullable: true, description: 'Allowed values: 0.5, 1' },
+        ],
+        [
+          'array items',
+          { type: 'array', items: { enum: [1, 2], type: 'integer' } },
+          { type: 'array', items: { type: 'integer', description: 'Allowed values: 1, 2' } },
+        ],
+        [
+          'untyped integer',
+          { enum: [1, 2] },
+          { type: 'integer', description: 'Allowed values: 1, 2' },
+        ],
+        [
+          'untyped number',
+          { enum: [0.5, 1] },
+          { type: 'number', description: 'Allowed values: 0.5, 1' },
+        ],
+        [
+          'untyped nullable boolean',
+          { enum: [true, null] },
+          { type: 'boolean', nullable: true, description: 'Allowed values: true' },
+        ],
+        [
+          'string enum with an empty member',
+          { type: 'string', enum: ['', 'low'] },
+          { type: 'string', description: 'Allowed values: "", low' },
+        ],
+      ])('moves an enum Gemini rejects to the description: %s', (_name, schema, expected) => {
+        expect(sanitizeParameter(schema)).toEqual(expected);
+      });
+
+      it.each([
+        [
+          'nullable string',
+          { type: ['string', 'null'], enum: ['low', 'high', null] },
+          { type: 'string', nullable: true, enum: ['low', 'high'] },
+        ],
+        [
+          'string type with numeric members',
+          { type: 'string', enum: [1, 'auto'] },
+          { type: 'string', enum: ['1', 'auto'] },
+        ],
+        [
+          'untyped strings',
+          { enum: ['low', 'high', null] },
+          { type: 'string', nullable: true, enum: ['low', 'high'] },
+        ],
+        ['untyped mixed', { enum: [1, 'auto'] }, { type: 'string', enum: ['1', 'auto'] }],
+      ])('keeps a string enum with string members only: %s', (_name, schema, expected) => {
+        expect(sanitizeParameter(schema)).toEqual(expected);
+      });
+
+      it.each([
+        ['string enum', { type: 'string', enum: ['low', 'high'], description: 'Level' }],
+        ['uppercase type', { type: 'STRING', enum: ['low', 'high'] }],
+        [
+          'property named enum',
+          { type: 'object', properties: { enum: { type: 'integer' } }, required: ['enum'] },
+        ],
+      ])('leaves a supported schema unchanged: %s', (_name, schema) => {
+        expect(sanitizeParameter(schema)).toEqual(schema);
+      });
+
+      it('drops an enum with no usable member', () => {
+        expect(sanitizeParameter({ type: 'integer', enum: [] })).toEqual({ type: 'integer' });
+      });
+
+      it('moves a non-string enum to the description in a json_schema response_format', () => {
+        const result = toGoogleRequest(
+          {
+            messages: [{ role: 'user', content: 'Rate it' }],
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'rating',
+                schema: {
+                  type: 'object',
+                  properties: { stars: { type: 'integer', enum: [1, 2, 3] } },
+                },
+              },
+            },
+          },
+          'gemini-2.5-flash',
+        );
+
+        expect(result.generationConfig).toEqual({
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'object',
+            properties: { stars: { type: 'integer', description: 'Allowed values: 1, 2, 3' } },
+          },
+        });
+      });
+    });
+
     describe('sanitizeSchema deep recursion and reference handling', () => {
       // Builds a `depth`-level nested object schema. Each level has a `child`
       // property whose schema carries an unsupported field set (title, default,
