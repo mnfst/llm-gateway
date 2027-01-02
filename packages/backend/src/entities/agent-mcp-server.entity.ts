@@ -6,7 +6,7 @@ import { McpServerConnection } from './mcp-server.entity';
 /**
  * What one key may do with one MCP server. No row means the server is off for
  * the key. A row that is turned off keeps its tool list, so turning the server
- * on again never gives the key more tools than before.
+ * on again keeps the restriction.
  */
 @Entity('agent_mcp_servers')
 export class AgentMcpServerAccess {
@@ -24,7 +24,7 @@ export class AgentMcpServerAccess {
   @JoinColumn({ name: 'mcp_server_id' })
   server!: Relation<McpServerConnection>;
 
-  @Column('boolean', { default: true })
+  @Column('boolean', { default: false })
   enabled!: boolean;
 
   /** Upstream tool names the key may call. Null means all of them. */

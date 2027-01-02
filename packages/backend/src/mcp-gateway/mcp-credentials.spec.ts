@@ -54,7 +54,7 @@ describe('mcp-credentials', () => {
   it('encrypts and reads back', () => {
     const headers = { Authorization: 'Bearer abc' };
     const stored = encryptHeaders(headers);
-    expect(stored).not.toContain('abc');
+    expect(stored).not.toContain('Authorization');
     expect(decryptHeaders(stored)).toEqual(headers);
     expect(encryptHeaders({})).toBeNull();
     expect(decryptHeaders(null)).toEqual({});
@@ -62,8 +62,8 @@ describe('mcp-credentials', () => {
 
   it('removes the credentials sent from a text, whole or without the scheme', () => {
     const headers = { Authorization: 'Basic plainpass', 'X-K': 'odd value', 'X-S': 'abc' };
-    expect(scrubUpstreamText('bad plainpass and\n  odd value, abc', headers)).toBe(
-      'bad [REDACTED] and [REDACTED], abc',
+    expect(scrubUpstreamText('bad plainpass and\n  odd value, abc, abcd', headers)).toBe(
+      'bad [REDACTED] and [REDACTED], [REDACTED], abcd',
     );
     expect(scrubUpstreamText('x'.repeat(400), {})).toHaveLength(301);
   });

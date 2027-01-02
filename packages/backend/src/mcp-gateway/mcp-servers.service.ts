@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, LessThan, Repository } from 'typeorm';
+import { IsNull, LessThan, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { v4 as uuid } from 'uuid';
 import {
@@ -225,16 +225,17 @@ export class McpServersService {
   /** The slug of the name, with a number when another server has it. */
   private async freeSlug(tenantId: string, name: string): Promise<string> {
     const base = mcpServerSlug(name);
-    const candidates = Array.from({ length: 50 }, (_, index) => {
-      const suffix = index === 0 ? '' : `-${index + 1}`;
-      return base.slice(0, MCP_SERVER_SLUG_MAX_LENGTH - suffix.length) + suffix;
-    });
-    const taken = await this.servers.find({
-      where: { tenant_id: tenantId, slug: In(candidates) },
+    const servers = await this.servers.find({
+      where: { tenant_id: tenantId },
       select: { slug: true },
     });
-    const used = new Set(taken.map(({ slug }) => slug));
-    return candidates.find((slug) => !used.has(slug)) ?? base;
+    const taken = new Set(servers.map(({ slug }) => slug));
+    let slug = base;
+    for (let number = 2; taken.has(slug); number++) {
+      const suffix = `-${number}`;
+      slug = base.slice(0, MCP_SERVER_SLUG_MAX_LENGTH - suffix.length) + suffix;
+    }
+    return slug;
   }
 }
 

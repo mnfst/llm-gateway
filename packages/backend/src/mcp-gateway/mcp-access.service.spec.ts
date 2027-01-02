@@ -45,7 +45,7 @@ function setup(row: AgentMcpServerAccess | null = accessRow()) {
     servers as unknown as Repository<McpServerConnection>,
     mcpServers as unknown as McpServersService,
   );
-  return { chain, servers, mcpServers, service };
+  return { access, chain, servers, mcpServers, service };
 }
 
 describe('McpAccessService', () => {
@@ -59,7 +59,10 @@ describe('McpAccessService', () => {
 
   describe('set', () => {
     it('writes only what it was given, off by default on the first write', async () => {
-      const { chain, mcpServers, service } = setup(null);
+      const { access, chain, mcpServers, service } = setup(null);
+      access.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(accessRow({ enabled: false, allowed_tools: ['plain'] }));
       const answer = await service.set('t1', 'a1', 's1', { allowed_tools: ['plain', 'plain'] });
       expect(mcpServers.find).toHaveBeenCalledWith('t1', 's1');
       expect(chain['values']).toHaveBeenCalledWith({
@@ -72,7 +75,7 @@ describe('McpAccessService', () => {
         ['allowed_tools'],
         ['agent_id', 'mcp_server_id'],
       );
-      expect(answer).toMatchObject({ enabled: false, allowed_tools: null });
+      expect(answer).toMatchObject({ enabled: false, allowed_tools: ['plain'] });
     });
 
     it('takes null for every tool, and writes nothing for an empty change', async () => {

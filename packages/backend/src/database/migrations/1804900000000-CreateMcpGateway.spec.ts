@@ -14,6 +14,19 @@ describe('CreateMcpGateway1804900000000', () => {
       .map(([sql]) => /CREATE TABLE IF NOT EXISTS "(\w+)"/.exec(sql)?.[1])
       .filter(Boolean);
     expect(created).toEqual(TABLES);
+    const schema = query.mock.calls.map(([sql]) => sql).join('\n');
+    for (const rule of [
+      'UNIQUE ("tenant_id", "slug")',
+      'PRIMARY KEY ("agent_id", "mcp_server_id")',
+      // A row on its own gives nothing.
+      '"enabled" boolean NOT NULL DEFAULT false',
+      'FOREIGN KEY ("mcp_server_id") REFERENCES "mcp_servers"("id") ON DELETE CASCADE',
+      '("tenant_id", "timestamp", "id")',
+      '("agent_id", "timestamp", "id")',
+      '("tenant_id", "mcp_server_id", "timestamp", "id")',
+    ]) {
+      expect(schema).toContain(rule);
+    }
 
     query.mockClear();
     await migration.down(runner);

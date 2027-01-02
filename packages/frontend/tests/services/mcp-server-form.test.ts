@@ -33,6 +33,7 @@ describe('createMcpServerForm', () => {
     f.setAuthType('headers');
     expect(f.canSubmit()).toBe(false);
     f.setHeader(0, { name: ' X-Key ' });
+    expect(f.canSubmit()).toBe(false);
     f.setHeader(0, { value: ' v ' });
     f.addHeader();
     f.addHeader();
@@ -42,6 +43,13 @@ describe('createMcpServerForm', () => {
     f.removeHeader(0);
     expect(f.headers).toHaveLength(2);
     expect(f.body().headers).toEqual({ 'X-Two': 'w' });
+  });
+
+  it('goes back to the prefix of the name when an existing server loses its own', () => {
+    const f = form(mcpServer({ slug: 'custom' }));
+    f.setSlug(' ');
+    expect(f.body(true).slug).toBe('demo');
+    expect(f.body()).not.toHaveProperty('slug');
   });
 
   it('keeps the stored credentials until new ones are typed or the kind changes', () => {

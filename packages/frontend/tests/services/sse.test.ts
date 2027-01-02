@@ -185,9 +185,21 @@ describe('sse', { timeout: 20000 }, () => {
     expect(mcpPing()).toBe(calls + 1);
     expect(pingCount()).toBe(pings);
     handler();
+    vi.advanceTimersByTime(500);
+    expect(mcpPing()).toBe(calls + 2);
+
+    // Shown again with a second call waiting: one refresh covers both.
+    setHidden(true);
+    handler();
+    vi.advanceTimersByTime(500);
+    handler();
+    setHidden(false);
+    vi.advanceTimersByTime(500);
+    expect(mcpPing()).toBe(calls + 3);
+    handler();
     stop();
     vi.advanceTimersByTime(500);
-    expect(mcpPing()).toBe(calls + 1);
+    expect(mcpPing()).toBe(calls + 3);
     vi.useRealTimers();
   });
 

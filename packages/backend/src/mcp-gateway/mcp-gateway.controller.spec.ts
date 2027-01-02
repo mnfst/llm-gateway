@@ -166,16 +166,25 @@ describe('McpGatewayController', () => {
     plan.assertWithinRequestLimit.mockRejectedValueOnce(new ForbiddenException('no'));
     await expect(send(message('tools/list'), response(), undefined)).rejects.toThrow('no');
     expect(gateway.recordRefusal).toHaveBeenCalledTimes(2);
+    expect(limiter.acquireSlot).not.toHaveBeenCalled();
     expect(limiter.releaseSlot).not.toHaveBeenCalled();
   });
 
-  it('refuses a batch and an empty body', async () => {
-    const { limiter, send } = setup();
+  it('refuses a batch, and a caller over the IP limit, whatever its address', async () => {
+    const { controller, limiter, send } = setup();
     await expect(send([toolCall, toolCall])).rejects.toThrow('batches are not supported');
     expect(limiter.acquireSlot).not.toHaveBeenCalled();
     limiter.checkIpLimit.mockImplementationOnce(() => {
       throw new ManifestError('M202', 429);
     });
-    await expect(send(undefined, response(), '')).rejects.toThrow();
+    const req = {
+      body: toolCall,
+      headers: {},
+      ingestionContext: { tenantId: 't1', agentId: 'a1' },
+    };
+    await expect(
+      controller.handle(req as unknown as Handled[0], response() as unknown as Handled[1]),
+    ).rejects.toThrow();
+    expect(limiter.checkIpLimit).toHaveBeenLastCalledWith('');
   });
 });

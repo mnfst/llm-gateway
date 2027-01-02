@@ -115,7 +115,11 @@ export function connectSse(sessionId: string): () => void {
   es.addEventListener('mcp', () => {
     mcpBumpTimer ??= setTimeout(() => {
       mcpBumpTimer = null;
-      runWhenVisible('mcp', () => setMcpPing((n) => n + 1));
+      runWhenVisible('mcp', () => {
+        if (mcpBumpTimer) clearTimeout(mcpBumpTimer);
+        mcpBumpTimer = null;
+        setMcpPing((n) => n + 1);
+      });
     }, 500);
   });
 

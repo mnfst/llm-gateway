@@ -195,9 +195,7 @@ export async function assertAllowedUrl(url: string): Promise<void> {
   try {
     await validatePublicUrl(url, { allowPrivate: isSelfHosted() });
   } catch (error) {
-    throw new McpUpstreamError(
-      `This MCP server URL is not allowed: ${error instanceof Error ? error.message : error}`,
-    );
+    throw new McpUpstreamError(`This MCP server URL is not allowed: ${(error as Error).message}`);
   }
 }
 

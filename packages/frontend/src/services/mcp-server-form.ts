@@ -26,6 +26,8 @@ export function createMcpServerForm(server?: McpServerSummary) {
   const filledHeaders = () => headers.filter((field) => field.name.trim() || field.value.trim());
   const typedCredentials = () =>
     authType() === 'bearer' ? token().trim() !== '' : filledHeaders().length > 0;
+  const halfHeader = () =>
+    filledHeaders().some((field) => !field.name.trim() || !field.value.trim());
   /** The server has credentials of the chosen kind, which stay unless replaced. */
   const keepsCredentials = () =>
     Boolean(server?.has_credentials) && server?.auth_type === authType() && !typedCredentials();
@@ -61,12 +63,14 @@ export function createMcpServerForm(server?: McpServerSummary) {
     canSubmit: () =>
       name().trim() !== '' &&
       url().trim() !== '' &&
-      (authType() === 'none' || keepsCredentials() || typedCredentials()),
-    body: (): McpServerBody => ({
+      (authType() === 'none' || keepsCredentials() || typedCredentials()) &&
+      !(authType() === 'headers' && halfHeader()),
+    /** `existing`: the request changes a server, which keeps the fields left out. */
+    body: (existing = false): McpServerBody => ({
       name: name().trim(),
       url: url().trim(),
-      // Left out when empty: the API picks a free one from the name.
-      ...(slug().trim() ? { slug: slug().trim() } : {}),
+      // Left out when a new server has none: the API picks a free one from the name.
+      ...(slug().trim() || existing ? { slug: slug().trim() || mcpServerSlug(name()) } : {}),
       auth_type: authType(),
       ...credentials(),
     }),

@@ -24,6 +24,7 @@ describe('createUpstreamFetch', () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     await build().send(url, { headers: { 'Last-Event-ID': '4' } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(new Headers(fetchMock.mock.calls[0]![1]!.headers).get('last-event-id')).toBe('4');
   });
 
   it('never lets fetch follow a redirect by itself', async () => {

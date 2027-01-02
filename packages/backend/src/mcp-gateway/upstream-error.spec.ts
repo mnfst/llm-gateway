@@ -38,6 +38,10 @@ describe('describeUpstreamFailure', () => {
     expect(say(fetchFailed)).toBe('Manifest could not reach the MCP server "Demo" (ECONNREFUSED).');
     const both = new TypeError('fetch failed', { cause: new AggregateError([refused]) });
     expect(say(both)).toContain('(ECONNREFUSED)');
+    expect(say(Object.assign(new Error('x'), { code: 'EAI_AGAIN' }))).toContain('(EAI_AGAIN)');
+    // A code of the SDK is no network error.
+    const sdk = Object.assign(new Error('x'), { code: 'ERA_NEGOTIATION_FAILED' });
+    expect(say(sdk)).not.toContain('could not reach');
   });
 
   it('only treats a 5xx as a server failure', () => {
