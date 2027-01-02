@@ -173,6 +173,10 @@ describe('AgentDuplicationService', () => {
         mcpServers: 5,
         tags: 2,
       });
+      // Servers that are off are copied too, but are nothing to tell the user about.
+      expect(countMock).toHaveBeenCalledWith('AgentMcpServerAccess', {
+        where: { agent_id: 'src-1', enabled: true },
+      });
     });
 
     it('counts no tag for a key without tags', async () => {
