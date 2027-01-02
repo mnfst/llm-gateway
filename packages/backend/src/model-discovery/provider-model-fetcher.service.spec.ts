@@ -66,6 +66,7 @@ describe('ProviderModelFetcherService', () => {
       'fireworks',
       'groq',
       'huggingface',
+      'infron',
       'kilo',
       'mistral',
       'mistral-subscription',
@@ -1761,6 +1762,90 @@ describe('ProviderModelFetcherService', () => {
         }),
       );
     });
+  });
+
+  describe('infron provider', () => {
+    const model = {
+      id: 'openai/gpt-4o-mini',
+      display_name: 'GPT-4o mini',
+      category_type: 'LLM',
+      provider_count: 1,
+      supports_streaming: true,
+      supports_function_calling: true,
+      supported_endpoint_types: ['openai'],
+      context_length: 128000,
+      input_modalities: ['Text', 'Image'],
+      output_modalities: ['Text'],
+      min_prompt_price: 0.15,
+      min_completion_price: 0.6,
+    };
+
+    it('reads the public catalog without credentials and keeps only streaming chat models', async () => {
+      const rejected = [
+        { id: '' },
+        { id: 'google/gemini-2.5-flash-image' },
+        { category_type: 'EMBEDDING' },
+        { is_display_only: true },
+        { deprecated: true },
+        { provider_count: 0 },
+        { provider_count: undefined },
+        { supports_streaming: false },
+        { supported_endpoint_types: ['responses'] },
+        { supported_endpoint_types: undefined },
+        { input_modalities: ['audio'] },
+        { output_modalities: ['image'] },
+      ];
+      fetchSpy.mockResolvedValue(
+        Response.json({
+          success: true,
+          data: [null, model, ...rejected.map((overrides) => ({ ...model, ...overrides }))],
+        }),
+      );
+
+      const models = await service.fetch('infron', 'unused-key');
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://llm.onerouter.pro/v1/models',
+        expect.objectContaining({ headers: {} }),
+      );
+      expect(models).toEqual([
+        expect.objectContaining({
+          provider: 'infron',
+          id: 'infron/openai/gpt-4o-mini',
+          displayName: 'GPT-4o mini',
+          contextWindow: 128000,
+          inputModalities: ['text', 'image'],
+          outputModalities: ['text'],
+          capabilityCode: true,
+          inputPricePerToken: null,
+          outputPricePerToken: null,
+        }),
+      ]);
+    });
+
+    it('uses the upstream id and default context when metadata is missing', async () => {
+      fetchSpy.mockResolvedValue(
+        Response.json({
+          success: true,
+          data: [{ ...model, display_name: undefined, context_length: undefined }],
+        }),
+      );
+      const [found] = await service.fetch('infron', 'unused-key');
+      expect(found.displayName).toBe(model.id);
+      expect(found.contextWindow).toBeGreaterThan(0);
+    });
+
+    it.each([{ success: false, data: [model] }, { success: true }])(
+      'does not overwrite a cached catalog on a failed or malformed HTTP 200',
+      async (body) => {
+        fetchSpy.mockResolvedValue(Response.json(body));
+        await expect(
+          service.fetch('infron', 'unused-key', 'api_key', undefined, {
+            previousModels: [{ id: 'known' }] as never,
+          }),
+        ).rejects.toThrow(ModelListUnavailableError);
+      },
+    );
   });
 
   describe('kilo provider', () => {

@@ -2863,6 +2863,24 @@ describe('ModelDiscoveryService', () => {
       );
     });
 
+    it('keeps Infron ids distinct even when falling back to models.dev', async () => {
+      fetcher.fetch.mockResolvedValue([]);
+      mockModelsDevSync.getModelsForProvider.mockReturnValue([
+        {
+          id: 'openai/gpt-4o-mini',
+          name: 'GPT-4o mini',
+          contextWindow: 128000,
+          inputPricePerToken: null,
+          outputPricePerToken: null,
+        },
+      ]);
+
+      const result = await service.discoverModels(makeProvider({ provider: 'infron' }));
+
+      expect(fetcher.fetch).toHaveBeenCalled();
+      expect(result.map((model) => model.id)).toEqual(['infron/openai/gpt-4o-mini']);
+    });
+
     it('uses models.dev as the primary OpenCode Zen catalog and preserves token pricing', async () => {
       mockModelsDevSync.getModelsForProvider.mockImplementation((providerId: string) =>
         providerId === 'opencode-zen'

@@ -197,6 +197,11 @@ describe('stillServed', () => {
     entry({ provider: 'opencode-zen', id: 'glm-4', status: 'retired' }),
   ];
 
+  it('keeps the vendor segment under the Infron namespace', () => {
+    const models = [entry({ provider: 'infron', id: 'openai/gpt-4o-mini' })];
+    expect(stillServed(models, 'infron', 'api_key', 'infron/openai/gpt-4o-mini')).toBe(true);
+  });
+
   it('accepts a deprecated model under the id the gateway routes with, never a retired one', () => {
     const served = (id: string) => stillServed(entries, 'opencode-zen', 'api_key', id);
     expect(served('opencode-zen/GLM-6')).toBe(true);

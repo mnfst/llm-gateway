@@ -75,7 +75,7 @@ function isQwenProvider(providerId: string): boolean {
 
 function modelsDevModelIdPrefix(providerId: string): string | undefined {
   const lower = providerId.toLowerCase();
-  return lower === 'opencode-go' || lower === 'opencode-zen' ? lower : undefined;
+  return ['infron', 'opencode-go', 'opencode-zen'].includes(lower) ? lower : undefined;
 }
 
 function prefersModelsDevCatalog(providerId: string): boolean {

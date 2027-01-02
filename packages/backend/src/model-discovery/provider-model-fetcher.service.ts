@@ -448,6 +448,7 @@ export const UNIVERSAL_NON_CHAT_RE =
  * Keyed by the config key used in PROVIDER_CONFIGS.
  */
 export const PROVIDER_NON_CHAT: Record<string, RegExp> = {
+  infron: /-image(?:-|$)/i,
   openai:
     /(?:moderation|davinci|babbage|^text-|realtime|-transcribe|^sora|^gpt-3\.5-turbo-instruct|audio|^chatgpt-image|^gpt-image-|search-api)/i,
   'openai-subscription':
@@ -694,6 +695,54 @@ function parseOpenRouter(body: unknown, provider: string): DiscoveredModel[] {
         qualityScore: 3,
       };
     });
+}
+
+interface InfronModelEntry {
+  id: string;
+  display_name?: string;
+  category_type?: string;
+  context_length?: number;
+  deprecated?: boolean;
+  is_display_only?: boolean;
+  provider_count?: number;
+  supports_streaming?: boolean;
+  supports_function_calling?: boolean;
+  supported_endpoint_types?: string[];
+  input_modalities?: string[];
+  output_modalities?: string[];
+}
+
+// The public list spans multiple protocols and includes display-only models.
+// Keep the vendor id intact under a distinct gateway namespace. The catalog's
+// minimum prices are route-dependent and do not specify a per-token unit.
+const parseInfronModels = createModelParser<InfronModelEntry>({
+  arrayKey: 'data',
+  filter: (entry) =>
+    typeof entry?.id === 'string' &&
+    entry.id.trim().length > 0 &&
+    entry.category_type === 'LLM' &&
+    !entry.deprecated &&
+    !entry.is_display_only &&
+    (entry.provider_count ?? 0) > 0 &&
+    entry.supports_streaming === true &&
+    Array.isArray(entry.supported_endpoint_types) &&
+    entry.supported_endpoint_types.includes('openai') &&
+    parseModalities(entry.input_modalities)?.includes('text') === true &&
+    parseModalities(entry.output_modalities)?.includes('text') === true,
+  getId: (entry) => `infron/${entry.id}`,
+  getDisplayName: (entry) => entry.display_name || entry.id,
+  contextWindow: (entry) => entry.context_length ?? DEFAULT_CONTEXT_WINDOW,
+  capabilityCode: (entry) => entry.supports_function_calling === true,
+  inputModalities: (entry) => parseModalities(entry.input_modalities),
+  outputModalities: (entry) => parseModalities(entry.output_modalities),
+});
+
+function parseInfron(body: unknown, provider: string): DiscoveredModel[] {
+  const catalog = body as { success?: boolean; data?: unknown };
+  if (catalog?.success !== true || !Array.isArray(catalog.data)) {
+    throw new ModelListUnavailableError('Infron model list unavailable');
+  }
+  return parseInfronModels(catalog, provider);
 }
 
 interface KiloModelEntry {
@@ -962,6 +1011,11 @@ export const PROVIDER_CONFIGS: Record<string, FetcherConfig> = {
     endpoint: FIREWORKS_MODELS_URL,
     buildHeaders: bearerHeaders,
     parse: parseFireworks,
+  },
+  infron: {
+    endpoint: 'https://llm.onerouter.pro/v1/models',
+    buildHeaders: () => ({}),
+    parse: parseInfron,
   },
   kilo: {
     endpoint: `${KILO_GATEWAY_BASE}/models`,

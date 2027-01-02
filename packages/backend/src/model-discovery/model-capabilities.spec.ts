@@ -119,6 +119,15 @@ describe('resolveModelCapabilityMetadata', () => {
     });
   });
 
+  it('marks the streamable Infron catalog as supporting streaming', async () => {
+    const resolved = await resolveModelCapabilityMetadata(
+      makeModel({ id: 'infron/openai/gpt-4o-mini', provider: 'infron' }),
+      paramSpecs,
+      modelsDevSync,
+    );
+    expect(resolved.capabilities).toContain('stream');
+  });
+
   it('marks custom provider models as stream-capable', async () => {
     const resolved = await resolveModelCapabilityMetadata(
       makeModel({ id: 'custom:cp-1/local-model', provider: 'custom:cp-1' }),

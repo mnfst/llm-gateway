@@ -309,6 +309,11 @@ const PROVIDER_UI: Record<string, ProviderUIOverlay> = {
     subtitle: 'Open models through Hugging Face Inference Providers',
     models: [],
   },
+  infron: {
+    initial: 'I',
+    subtitle: 'Streaming chat across model providers',
+    models: [],
+  },
   kilo: {
     initial: 'K',
     subtitle: 'Kilo Gateway unified model access',
@@ -532,6 +537,7 @@ const PROVIDER_ORDER = [
   'vertex',
   'groq',
   'huggingface',
+  'infron',
   'kilo',
   'kiro',
   'llamacpp',

@@ -98,6 +98,7 @@ describe('validateApiKey', () => {
     ['meta', 'LLM_', 20, ['LLM_' + 'a'.repeat(20)]],
     ['nvidia', null, 20, ['x'.repeat(20)]],
     ['huggingface', 'hf_', 20, ['hf_' + 'a'.repeat(20)]],
+    ['infron', null, 20, ['x'.repeat(20)]],
     ['kilo', null, 10, ['eyJhbGciOiJKiloToken']],
   ])('validates %s keys', (id, prefix, minLength, accepted) => {
     const provider = getProvider(id)!;
@@ -383,7 +384,7 @@ describe('PROVIDERS', () => {
     expect(provider.deviceLogin).toBe(id === 'copilot' ? true : undefined);
   });
 
-  it.each(['cerebras', 'pioneer', 'huggingface', 'kilo', 'opencode-zen'])(
+  it.each(['cerebras', 'pioneer', 'huggingface', 'infron', 'kilo', 'opencode-zen'])(
     '%s takes an API key only',
     (id) => {
       expect(getProvider(id)!.supportsSubscription).toBeUndefined();
@@ -515,6 +516,7 @@ describe('getRoutingProviderApiKeyUrl', () => {
   });
 
   it('returns undefined for an unknown provider', () => {
+    expect(getRoutingProviderApiKeyUrl('infron')).toBe('https://infron.ai/dashboard/apiKeys');
     expect(getRoutingProviderApiKeyUrl('unknown')).toBeUndefined();
   });
 });

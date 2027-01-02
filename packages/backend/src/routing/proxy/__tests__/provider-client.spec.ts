@@ -3130,6 +3130,31 @@ describe('ProviderClient', () => {
     });
   });
 
+  describe('Infron API-key provider', () => {
+    it.each(['infron/openai/gpt-4o-mini', 'openai/gpt-4o-mini'])(
+      'sends the vendor-qualified id for %s',
+      async (model) => {
+        mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
+        await client.forward({
+          provider: 'infron',
+          apiKey: 'test-token',
+          model,
+          body,
+          stream: false,
+          authType: 'api-key',
+        });
+
+        expect(mockFetch).toHaveBeenCalledWith(
+          'https://llm.onerouter.pro/v1/chat/completions',
+          expect.objectContaining({
+            headers: expect.objectContaining({ Authorization: 'Bearer test-token' }),
+          }),
+        );
+        expect(JSON.parse(mockFetch.mock.calls[0][1].body).model).toBe('openai/gpt-4o-mini');
+      },
+    );
+  });
+
   describe('Kilo API-key provider', () => {
     it('routes to the Kilo Gateway and preserves provider-prefixed model IDs', async () => {
       mockFetch.mockResolvedValue(new Response('{}', { status: 200 }));
@@ -4543,6 +4568,7 @@ describe('ProviderClient', () => {
       ['mistral', 'mistral-small'],
       ['deepseek', 'deepseek-chat'],
       ['moonshot', 'kimi-k2-0905-preview'],
+      ['infron', 'infron/openai/gpt-4o-mini'],
       ['kilo', 'kilo-auto/free'],
       ['minimax', 'MiniMax-M2'],
       ['huggingface', 'openai/gpt-oss-120b'],
