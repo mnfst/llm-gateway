@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { CliIo } from './context';
-import { DEFAULT_URL, configFilePath, loadConfig, normalizeOrigin } from './config';
+import { CLOUD_URL, DEFAULT_URL, configFilePath, loadConfig, normalizeOrigin } from './config';
 import { VERSION } from './version';
 import { detectAgentRuntime } from './agent-runtime';
 
@@ -39,8 +39,8 @@ export type TelemetryTarget = 'cloud' | 'self-hosted';
 /**
  * Which class of Manifest a command targets — Cloud or a self-hosted server —
  * never the URL itself. Same precedence as command resolution (`--url`, then
- * MANIFEST_URL, then the active config host, then Cloud). A corrupt config
- * falls through to that default; an unparsable URL is not Cloud.
+ * MANIFEST_URL, then the active config host, then a Manifest on this machine).
+ * A corrupt config falls through to that default; an unparsable URL is not Cloud.
  */
 export function telemetryTarget(io: CliIo, flagUrl?: string): TelemetryTarget {
   let activeHost: string | undefined;
@@ -51,7 +51,7 @@ export function telemetryTarget(io: CliIo, flagUrl?: string): TelemetryTarget {
   }
   try {
     const origin = normalizeOrigin(flagUrl ?? io.env['MANIFEST_URL'] ?? activeHost ?? DEFAULT_URL);
-    return origin === normalizeOrigin(DEFAULT_URL) || origin === 'https://gateway.manifest.build'
+    return origin === CLOUD_URL || origin === 'https://gateway.manifest.build'
       ? 'cloud'
       : 'self-hosted';
   } catch {

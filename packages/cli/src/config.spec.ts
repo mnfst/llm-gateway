@@ -3,11 +3,11 @@ import * as os from 'os';
 import * as path from 'path';
 import {
   configFilePath,
-  DEFAULT_URL,
   loadConfig,
   normalizeOrigin,
   resolveTarget,
   saveConfig,
+  unreachableHint,
 } from './config';
 import { CliError } from './errors';
 
@@ -25,6 +25,17 @@ describe('configFilePath', () => {
       path.join('/xdg', 'manifest', 'config.json'),
     );
     expect(configFilePath({})).toBe(path.join(os.homedir(), '.config', 'manifest', 'config.json'));
+  });
+});
+
+describe('unreachableHint', () => {
+  it('says how to get a Manifest when the one of this machine is missing', () => {
+    expect(unreachableHint('http://localhost:2099')).toContain(
+      'https://manifest.build/docs/self-hosted',
+    );
+    expect(unreachableHint('https://manifest.acme.internal')).toBe(
+      'Check the URL and that the Manifest server is running',
+    );
   });
 });
 
@@ -96,7 +107,7 @@ describe('resolveTarget', () => {
     },
   };
 
-  it('resolves url as flag > MANIFEST_URL > activeHost > cloud default', () => {
+  it('resolves url as flag > MANIFEST_URL > activeHost > a Manifest on this machine', () => {
     expect(resolveTarget('http://flag:1', { MANIFEST_URL: 'http://env:2' }, config).origin).toBe(
       'http://flag:1',
     );
@@ -105,7 +116,7 @@ describe('resolveTarget', () => {
     );
     expect(resolveTarget(undefined, {}, config).origin).toBe('http://active:1000');
     expect(resolveTarget(undefined, {}, {})).toEqual({
-      origin: DEFAULT_URL,
+      origin: 'http://localhost:2099',
       apiKey: null,
       source: null,
     });

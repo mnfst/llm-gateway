@@ -3,7 +3,21 @@ import * as path from 'path';
 import * as os from 'os';
 import { CliError } from './errors';
 
-export const DEFAULT_URL = 'https://app.manifest.build';
+/** A Manifest installed on this machine with the Docker setup: where commands go when nothing names a server. */
+export const DEFAULT_URL = 'http://localhost:2099';
+
+/** Manifest Cloud. Never a default: an account there names it with --url or MANIFEST_URL. */
+export const CLOUD_URL = 'https://app.manifest.build';
+
+/**
+ * What to tell someone whose server did not answer. With no server named, it
+ * is the Manifest of this machine that is missing: say how to get one.
+ */
+export function unreachableHint(origin: string): string {
+  return origin === DEFAULT_URL
+    ? 'No Manifest answers on this machine. Start it (https://manifest.build/docs/self-hosted), or name your server with --url or MANIFEST_URL'
+    : 'Check the URL and that the Manifest server is running';
+}
 
 export interface HostConfig {
   apiKey: string;
@@ -32,7 +46,7 @@ export function normalizeOrigin(url: string): string {
     throw new CliError(
       'invalid_url',
       `Not a valid URL: ${url}`,
-      'Pass a full origin like https://app.manifest.build',
+      `Pass a full origin like ${DEFAULT_URL}`,
     );
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
@@ -86,7 +100,7 @@ export interface ResolvedTarget {
 
 /**
  * Resolution order — url: --url flag, then MANIFEST_URL, then the active
- * config host, then Cloud. Credential: MANIFEST_API_KEY, then the stored
+ * config host, then a Manifest on this machine. Credential: MANIFEST_API_KEY, then the stored
  * credential whose origin EXACTLY matches the target. A credential stored
  * for another host is never sent.
  */

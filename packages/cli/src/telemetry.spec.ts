@@ -50,8 +50,8 @@ function readState(io: TestIo): Record<string, string> {
 
 describe('telemetry', () => {
   it('classifies the target as cloud or self-hosted, never as a URL', () => {
-    // Fresh install, nothing configured: the CLI defaults to Cloud.
-    expect(telemetryTarget(makeIo())).toBe('cloud');
+    // Fresh install, nothing configured: the CLI defaults to a Manifest on this machine.
+    expect(telemetryTarget(makeIo())).toBe('self-hosted');
     expect(telemetryTarget(makeIo({ env: { MANIFEST_URL: 'https://APP.manifest.build/' } }))).toBe(
       'cloud',
     );
@@ -70,7 +70,7 @@ describe('telemetry', () => {
     const corrupt = makeIo();
     fs.mkdirSync(path.join(corrupt.configDir, 'manifest'), { recursive: true });
     fs.writeFileSync(path.join(corrupt.configDir, 'manifest', 'config.json'), '{not json');
-    expect(telemetryTarget(corrupt)).toBe('cloud');
+    expect(telemetryTarget(corrupt)).toBe('self-hosted');
     expect(telemetryTarget(makeIo({ env: { MANIFEST_URL: 'not a url' } }))).toBe('self-hosted');
     // A per-command --url outranks everything, as it does for the command itself.
     expect(
@@ -103,9 +103,9 @@ describe('telemetry', () => {
     const calls: Call[] = [];
     const io = on({}, capturing(calls));
     writeState(io, { last_flush_at: new Date(Date.now() - FLUSH_INTERVAL_MS - 1).toISOString() });
-    await reportUsage(io, 'whoami', true, 1, 'http://localhost:3001');
+    await reportUsage(io, 'whoami', true, 1, 'https://app.manifest.build');
 
-    expect(calls[0].body.target).toBe('self-hosted');
+    expect(calls[0].body.target).toBe('cloud');
     const events = calls[0].body.events as Array<Record<string, unknown>>;
     expect(events[0]).not.toHaveProperty('target');
   });
@@ -125,7 +125,7 @@ describe('telemetry', () => {
       }) + '\n',
     );
     // Mixed spool: the legacy line has no class, the new event does — the latest wins.
-    await reportUsage(io, 'whoami', true, 1);
+    await reportUsage(io, 'whoami', true, 1, 'https://app.manifest.build');
     expect(calls[0].body.target).toBe('cloud');
     expect((calls[0].body.events as unknown[]).length).toBe(2);
   });
@@ -151,7 +151,7 @@ describe('telemetry', () => {
       anon_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
       cli_version: expect.any(String),
       os: expect.any(String),
-      target: 'cloud',
+      target: 'self-hosted',
       events: [
         {
           command: 'agent create',

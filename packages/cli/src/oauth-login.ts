@@ -2,6 +2,7 @@ import * as http from 'http';
 import { spawn } from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import { AddressInfo } from 'net';
+import { unreachableHint } from './config';
 import { CliError } from './errors';
 import { CliIo } from './context';
 
@@ -149,7 +150,7 @@ export async function browserLogin(
     throw new CliError(
       'network_error',
       `Could not reach ${origin}: ${error instanceof Error ? error.message : String(error)}`,
-      'Check the URL and that the Manifest server is running',
+      unreachableHint(origin),
     );
   } finally {
     clearTimeout(exchangeTimer);
