@@ -65,6 +65,9 @@ describe('mcp-credentials', () => {
     expect(scrubUpstreamText('bad plainpass and\n  odd value, abc, abcd', headers)).toBe(
       'bad [REDACTED] and [REDACTED], [REDACTED], abcd',
     );
+    expect(scrubUpstreamText('No route "/mcp?key=s3cret&team=a" here', {})).toBe(
+      'No route "/mcp?key=[REDACTED]&team=[REDACTED]" here',
+    );
     expect(scrubUpstreamText('x'.repeat(400), {})).toHaveLength(301);
   });
 });
