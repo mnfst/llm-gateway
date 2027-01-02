@@ -13,10 +13,10 @@
     "typecheck": "node ../../node_modules/typescript7/bin/tsc --noEmit --singleThreaded --incremental false --tsBuildInfoFile null"
   },
   "dependencies": {
-    "@better-auth/stripe": "1.7.30",
+    "@better-auth/stripe": "1.7.32",
     "@solidjs/meta": "^0.29.4",
     "@solidjs/router": "^0.16.2",
-    "better-auth": "1.7.30",
+    "better-auth": "1.7.32",
     "dompurify": "^3.5.1",
     "highlight.js": "^11.12.0",
     "manifest-shared": "*",
