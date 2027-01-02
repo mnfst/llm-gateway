@@ -261,6 +261,7 @@ function toContentBlocks(content: unknown, includeImages = false): ContentBlock[
     for (const part of content) {
       if (!isObjectRecord(part)) continue;
       if (isTextContentPart(part)) {
+        if (!part.text) continue;
         blocks.push({ type: 'text', text: part.text });
       } else if (includeImages) {
         const imageBlock =
@@ -275,6 +276,11 @@ function toContentBlocks(content: unknown, includeImages = false): ContentBlock[
     return blocks;
   }
   return [];
+}
+
+/** True for an empty array or one whose parts are all empty text parts. */
+function isEmptyTextParts(content: unknown[]): boolean {
+  return content.every((part) => isObjectRecord(part) && isTextContentPart(part) && !part.text);
 }
 
 function convertMessage(
@@ -293,7 +299,9 @@ function convertMessage(
         ? blocks
         : typeof msg.content === 'string'
           ? msg.content
-          : JSON.stringify(msg.content ?? '');
+          : Array.isArray(msg.content) && isEmptyTextParts(msg.content)
+            ? ''
+            : JSON.stringify(msg.content ?? '');
     return {
       role: 'user',
       content: [
