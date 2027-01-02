@@ -15,6 +15,20 @@ describe('ChatGPT Adapter – transformResponsesStreamChunk', () => {
     expect(json.model).toBe('gpt-5');
   });
 
+  it('converts refusal delta to chat completion chunk', () => {
+    const chunk = 'event: response.refusal.delta\ndata: {"delta":"I cannot help with that."}';
+    const result = transformResponsesStreamChunk(chunk, 'gpt-5');
+
+    expect(result).not.toBeNull();
+    expect(result).toContain('data: ');
+    expect(result).toContain('"chat.completion.chunk"');
+
+    const json = JSON.parse(result!.replace('data: ', '').trim());
+    expect(json.choices[0].delta.refusal).toBe('I cannot help with that.');
+    expect(json.choices[0].finish_reason).toBeNull();
+    expect(json.model).toBe('gpt-5');
+  });
+
   it('converts response.completed to finish + DONE', () => {
     const chunk = 'event: response.completed\ndata: {}';
     const result = transformResponsesStreamChunk(chunk, 'gpt-5');

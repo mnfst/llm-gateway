@@ -73,6 +73,31 @@ describe('ChatGPT Adapter – fromResponsesResponse', () => {
 
     expect(usage.cache_read_tokens).toBe(42);
   });
+
+  it('preserves refusal content parts on assistant message', () => {
+    const data = {
+      output: [
+        {
+          type: 'message',
+          content: [
+            { type: 'refusal', refusal: 'I cannot ' },
+            { type: 'refusal', refusal: 'assist with that.' },
+          ],
+        },
+      ],
+      usage: { input_tokens: 10, output_tokens: 6, total_tokens: 16 },
+    };
+    const result = fromResponsesResponse(data, 'gpt-5');
+    const choices = result.choices as {
+      message: { role: string; content: string | null; refusal?: string };
+      finish_reason: string;
+    }[];
+
+    expect(choices[0].message.role).toBe('assistant');
+    expect(choices[0].message.content).toBeNull();
+    expect(choices[0].message.refusal).toBe('I cannot assist with that.');
+    expect(choices[0].finish_reason).toBe('stop');
+  });
 });
 
 describe('ChatGPT Adapter – collectChatGptSseResponse', () => {
@@ -122,5 +147,57 @@ describe('ChatGPT Adapter – collectChatGptSseResponse', () => {
     const usage = result.usage as Record<string, number>;
     expect(usage.prompt_tokens).toBe(7);
     expect(usage.completion_tokens).toBe(6);
+  });
+
+  it('collects refusal deltas into message.refusal', () => {
+    const sse = [
+      'event: response.refusal.delta\ndata: {"delta":"I cannot "}',
+      'event: response.refusal.delta\ndata: {"delta":"comply."}',
+      'event: response.completed\ndata: {"response":{"usage":{"input_tokens":8,"output_tokens":4,"total_tokens":12},"output":[{"type":"message"}]}}',
+    ].join('\n\n');
+
+    const result = collectChatGptSseResponse(sse, 'gpt-5');
+    const choices = result.choices as {
+      message: { content: string | null; refusal?: string };
+      finish_reason: string;
+    }[];
+
+    expect(choices[0].message.content).toBeNull();
+    expect(choices[0].message.refusal).toBe('I cannot comply.');
+    expect(choices[0].finish_reason).toBe('stop');
+  });
+
+  it('extracts refusal from response.completed output when no refusal deltas were streamed', () => {
+    const sse = [
+      'event: response.completed\ndata: {"response":{"usage":{"input_tokens":8,"output_tokens":4,"total_tokens":12},"output":[{"type":"message","content":[{"type":"refusal","refusal":"Cannot help with that."}]}]}}',
+    ].join('\n\n');
+
+    const result = collectChatGptSseResponse(sse, 'gpt-5');
+    const choices = result.choices as {
+      message: { content: string | null; refusal?: string };
+    }[];
+
+    expect(choices[0].message.content).toBeNull();
+    expect(choices[0].message.refusal).toBe('Cannot help with that.');
+  });
+
+  it('ignores null and malformed content parts when extracting text and refusal', () => {
+    const result = fromResponsesResponse(
+      {
+        output: [
+          {
+            type: 'message',
+            content: [null, 'bad-part', { type: 'refusal', refusal: 'Nope.' }],
+          },
+        ],
+      },
+      'gpt-5',
+    );
+    const choices = result.choices as {
+      message: { content: string | null; refusal?: string };
+    }[];
+
+    expect(choices[0].message.content).toBeNull();
+    expect(choices[0].message.refusal).toBe('Nope.');
   });
 });
