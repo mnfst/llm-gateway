@@ -96,17 +96,27 @@ export async function login(io: CliIo, argv: string[]): Promise<void> {
   io.stderr(SKILL_NUDGE);
 }
 
-/** Nobody named a server: check that one runs here before the browser opens a dead page. */
+/**
+ * Nobody named a server: check that a Manifest answers here before the browser
+ * opens a dead page. An error status counts as no Manifest: a server that is
+ * shutting down answers 503, and another program on this port answers 404.
+ */
 async function assertManifestHere(io: CliIo, origin: string): Promise<void> {
+  let problem: string;
   try {
-    await io.fetchImpl(`${origin}/api/v1/health`, { signal: AbortSignal.timeout(5_000) });
+    const response = await io.fetchImpl(`${origin}/api/v1/health`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.ok) return;
+    problem = `HTTP ${response.status}`;
   } catch (error) {
-    throw new CliError(
-      'network_error',
-      `Could not reach ${origin}: ${error instanceof Error ? error.message : String(error)}`,
-      unreachableHint(origin),
-    );
+    problem = error instanceof Error ? error.message : String(error);
   }
+  throw new CliError(
+    'network_error',
+    `Could not reach ${origin}: ${problem}`,
+    unreachableHint(origin),
+  );
 }
 
 export async function logout(io: CliIo, argv: string[]): Promise<void> {

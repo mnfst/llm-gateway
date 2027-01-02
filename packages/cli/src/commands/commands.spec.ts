@@ -216,6 +216,23 @@ describe('auth commands', () => {
     },
   );
 
+  // A Manifest that is shutting down answers 503; another program on the port answers 404.
+  it.each([503, 404])(
+    'browser login with no server named stops when the health check answers %i',
+    async (status) => {
+      const openBrowser = jest.fn().mockReturnValue(true);
+      const fetchImpl = (async () => new Response('nope', { status })) as typeof fetch;
+      const io = makeIo({ fetchImpl, isTTY: true, openBrowser });
+      expect(await run(io, ['login'])).toBe(1);
+      expect(io.lastJson()).toMatchObject({
+        error: 'network_error',
+        message: `Could not reach http://localhost:2099: HTTP ${status}`,
+        hint: expect.stringContaining('https://manifest.build/docs/self-hosted'),
+      });
+      expect(openBrowser).not.toHaveBeenCalled();
+    },
+  );
+
   it('browser login with no server named goes on when a Manifest answers here', async () => {
     const urls: string[] = [];
     const fetchImpl = (async (input: string | URL | Request) => {
