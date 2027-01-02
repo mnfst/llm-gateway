@@ -131,6 +131,34 @@ describe('AgentEnabledProvidersController', () => {
     });
   });
 
+  describe('resolveAgent — literal percent signs in agentName', () => {
+    it('does not throw URIError when agentName contains a literal %', async () => {
+      const { controller, agentRepo } = makeController();
+      await controller.listEnabled(ctx, 'agent-100%');
+      expect(agentRepo.findOne).toHaveBeenCalledWith({
+        where: {
+          name: 'agent-100%',
+          tenant_id: TENANT_ID,
+          is_playground: false,
+          deleted_at: IsNull(),
+        },
+      });
+    });
+
+    it('does not double-decode percent-like sequences in agentName', async () => {
+      const { controller, agentRepo } = makeController();
+      await controller.listEnabled(ctx, 'agent%20name');
+      expect(agentRepo.findOne).toHaveBeenCalledWith({
+        where: {
+          name: 'agent%20name',
+          tenant_id: TENANT_ID,
+          is_playground: false,
+          deleted_at: IsNull(),
+        },
+      });
+    });
+  });
+
   describe('listEnabled', () => {
     it('returns empty enabled list when agent not found', async () => {
       const { controller } = makeController({
