@@ -1099,6 +1099,33 @@ describe('CustomProviderService', () => {
       ]);
     });
 
+    it('takes the running context from max_model_len', async () => {
+      const { svc } = makeDeps({});
+      global.fetch = jest.fn().mockResolvedValue(
+        jsonResponse({
+          data: [
+            { id: 'qwen', owned_by: 'vllm', max_model_len: 8192 },
+            { id: 'mlx', owned_by: 'rapid-mlx', max_model_len: 262144 },
+            { id: 'both', owned_by: 'llamacpp', max_model_len: 65536, meta: { n_ctx: 4096 } },
+            { id: 'zero', max_model_len: 0 },
+            { id: 'negative', max_model_len: -1 },
+            { id: 'fraction', max_model_len: 4096.5 },
+            { id: 'text', max_model_len: '8192' },
+          ],
+        }),
+      ) as unknown as typeof fetch;
+
+      await expect(svc.probeModels('http://host.docker.internal:8000/v1')).resolves.toEqual([
+        { model_name: 'qwen', runtime_context_window: 8192 },
+        { model_name: 'mlx', runtime_context_window: 262144 },
+        { model_name: 'both', runtime_context_window: 4096 },
+        { model_name: 'zero' },
+        { model_name: 'negative' },
+        { model_name: 'fraction' },
+        { model_name: 'text' },
+      ]);
+    });
+
     it('enriches probed models with models.dev pricing when provider name matches', async () => {
       const modelsDevSync = {
         lookupCustomProviderModel: jest.fn().mockReturnValue({
