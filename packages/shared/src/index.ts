@@ -255,3 +255,27 @@ export type {
   PageLayoutAction,
   PageLayoutActionResult,
 } from './page-layouts';
+export {
+  MCP_SERVER_AUTH_TYPES,
+  MCP_TOOL_CALL_STATUSES,
+  MCP_GATEWAY_PATH,
+  MCP_GATEWAY_CLIENT_NAME,
+  MCP_SERVER_SLUG_MAX_LENGTH,
+  MCP_SERVER_NAME_MAX_LENGTH,
+  isMcpServerSlug,
+  mcpServerSlug,
+  mcpExposedToolName,
+  isMcpToolName,
+  splitMcpToolName,
+} from './mcp-gateway';
+export type {
+  McpServerAuthType,
+  McpToolCallStatus,
+  McpServerTool,
+  McpSkippedTool,
+  McpServerSummary,
+  McpServerDetail,
+  AgentMcpServer,
+  McpToolCallRow,
+  McpToolCallPage,
+} from './mcp-gateway';

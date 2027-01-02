@@ -112,6 +112,7 @@ describe('Sidebar — global nav links', () => {
       '/providers/local',
       '/providers/usage-based',
       '/providers/subscriptions',
+      '/providers/mcp-servers',
       '/integrations/mcp',
       '/integrations/cli',
       '/playground',

@@ -92,6 +92,7 @@ describe('SecretReencryptionService', () => {
       'tenant_providers.api_key_encrypted',
       'agent_api_keys.key',
       'email_provider_configs.api_key_encrypted',
+      'mcp_servers.credentials_encrypted',
     ]);
   });
 

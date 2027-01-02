@@ -94,6 +94,7 @@ services:
       - PROVIDER_TIMEOUT_MS=${PROVIDER_TIMEOUT_MS:-180000}
       - STREAM_WARMUP_MS=${STREAM_WARMUP_MS:-15000}
       - STREAM_IDLE_TIMEOUT_MS
+      - MCP_TOOL_TIMEOUT_MS
       - CODEX_SEMANTIC_OUTPUT_TIMEOUT_MS=${CODEX_SEMANTIC_OUTPUT_TIMEOUT_MS:-60000}
       - BEDROCK_RUNTIME_CHAT_VIA_RESPONSES
       # Per-tenant concurrent in-flight request limit for this backend process.

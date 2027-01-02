@@ -112,6 +112,14 @@ const Sidebar: Component<SidebarProps> = (props) => {
       >
         Subscriptions
       </A>
+      <A
+        href="/providers/mcp-servers"
+        class="sidebar__link"
+        classList={{ active: isGlobalActive('/providers/mcp-servers') }}
+        aria-current={isGlobalActive('/providers/mcp-servers') ? 'page' : undefined}
+      >
+        MCP servers
+      </A>
 
       <div class="sidebar__section-label">INTEGRATIONS</div>
       <Show when={mcpEnabled()}>

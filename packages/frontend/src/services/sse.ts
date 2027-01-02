@@ -11,8 +11,9 @@ const [messagePing, setMessagePing] = createSignal(0);
 const [analyticsPing, setAnalyticsPing] = createSignal(0);
 const [agentPing, setAgentPing] = createSignal(0);
 const [routingPing, setRoutingPing] = createSignal(0);
+const [mcpPing, setMcpPing] = createSignal(0);
 
-export { pingCount, messagePing, analyticsPing, agentPing, routingPing };
+export { pingCount, messagePing, analyticsPing, agentPing, routingPing, mcpPing };
 
 /** Refresh views derived from the key list after a local mutation. */
 export function refreshAgents(): void {
@@ -108,7 +109,18 @@ export function connectSse(sessionId: string): () => void {
     bumpPing();
   });
 
+  // A tool call through the MCP gateway. An agent can make many in a row, so the
+  // log refreshes at most twice a second. No `pingCount`: nothing else shows them.
+  let mcpBumpTimer: ReturnType<typeof setTimeout> | null = null;
+  es.addEventListener('mcp', () => {
+    mcpBumpTimer ??= setTimeout(() => {
+      mcpBumpTimer = null;
+      runWhenVisible('mcp', () => setMcpPing((n) => n + 1));
+    }, 500);
+  });
+
   return () => {
+    if (mcpBumpTimer) clearTimeout(mcpBumpTimer);
     if (messageBumpTimer) clearTimeout(messageBumpTimer);
     if (analyticsBumpTimer) clearTimeout(analyticsBumpTimer);
     messageBumpTimer = null;

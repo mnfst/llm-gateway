@@ -2,6 +2,7 @@ import type { EntityManager } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { modelParamsScopeForHeaderTier } from 'manifest-shared';
 import { AgentEnabledProvider } from '../../entities/agent-enabled-provider.entity';
+import { AgentMcpServerAccess } from '../../entities/agent-mcp-server.entity';
 import { TierAssignment } from '../../entities/tier-assignment.entity';
 import { SpecificityAssignment } from '../../entities/specificity-assignment.entity';
 import { AgentModelParams } from '../../entities/agent-model-params.entity';
@@ -36,6 +37,28 @@ export async function copyEnabledProviders(
     );
   }
   return sourceEnabledRows.length;
+}
+
+/** What the key may do with each MCP server, tool lists included. */
+export async function copyMcpServerAccess(
+  manager: EntityManager,
+  sourceAgentId: string,
+  newAgentId: string,
+): Promise<number> {
+  const repo = manager.getRepository(AgentMcpServerAccess);
+  const rows = await repo.find({ where: { agent_id: sourceAgentId } });
+  if (rows.length > 0) {
+    await repo.insert(
+      rows.map(({ mcp_server_id, enabled, allowed_tools }) => ({
+        agent_id: newAgentId,
+        mcp_server_id,
+        enabled,
+        allowed_tools,
+      })),
+    );
+  }
+  // A server turned off on the source is copied as such, but is not access.
+  return rows.filter((row) => row.enabled).length;
 }
 
 export async function copyTierAssignments(

@@ -60,10 +60,10 @@ describe('event stream worker', () => {
   it('opens one connection for all tabs and gives each of them every event', () => {
     const tabs = [openTab(), openTab(), openTab()];
     expect(sources.map((s) => s.url)).toEqual(['/api/v1/events']);
-    for (const type of ['ping', 'message', 'agent', 'routing'])
+    for (const type of ['ping', 'message', 'agent', 'routing', 'mcp'])
       last().dispatchEvent(new Event(type));
     for (const tab of tabs) {
-      expect(tab.received).toEqual(['ready', 'ping', 'message', 'agent', 'routing']);
+      expect(tab.received).toEqual(['ready', 'ping', 'message', 'agent', 'routing', 'mcp']);
     }
   });
 

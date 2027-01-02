@@ -3,6 +3,8 @@ import type { Duplex } from 'stream';
 
 export const API_BODY_LIMIT = '1mb';
 export const PROXY_BODY_LIMIT = '512mb';
+/** Arguments of an MCP tool call. The MCP SDK takes the same by default. */
+export const MCP_GATEWAY_BODY_LIMIT = '4mb';
 export const PROXY_BODY_LIMIT_BYTES = 512 * 1024 * 1024;
 // A small compressed body can take a lot of memory once inflated, so compressed
 // bodies share half of the budget and always leave the rest to the others.

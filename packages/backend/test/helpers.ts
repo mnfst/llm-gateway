@@ -46,6 +46,9 @@ import { TenantTag } from '../src/entities/tenant-tag.entity';
 import { ListView } from '../src/entities/list-view.entity';
 import { PageLayout } from '../src/entities/page-layout.entity';
 import { ModelCatalogSnapshot } from '../src/entities/model-catalog-snapshot.entity';
+import { McpServerConnection } from '../src/entities/mcp-server.entity';
+import { AgentMcpServerAccess } from '../src/entities/agent-mcp-server.entity';
+import { McpToolCall } from '../src/entities/mcp-tool-call.entity';
 import { AuthModule } from '../src/auth/auth.module';
 import { HealthModule } from '../src/health/health.module';
 import { AnalyticsModule } from '../src/analytics/analytics.module';
@@ -64,6 +67,7 @@ import { ProviderModelFetcherService } from '../src/model-discovery/provider-mod
 import { TagsModule } from '../src/tags/tags.module';
 import { ListViewsModule } from '../src/list-views/list-views.module';
 import { PageLayoutsModule } from '../src/page-layouts/page-layouts.module';
+import { McpGatewayModule } from '../src/mcp-gateway/mcp-gateway.module';
 import { applyTagQueryParser } from '../src/common/utils/tag-query-parser';
 import { createGlobalValidationPipe } from '../src/common/pipes/global-validation.pipe';
 
@@ -103,6 +107,9 @@ const entities = [
   ListView,
   PageLayout,
   ModelCatalogSnapshot,
+  McpServerConnection,
+  AgentMcpServerAccess,
+  McpToolCall,
 ];
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 // Catalogs the backend downloads while it boots. No spec reads them, and
@@ -287,6 +294,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         CrmMetricsModule,
         ModelDeprecationsModule,
         ModelCatalogModule,
+        McpGatewayModule,
       ],
       providers: [{ provide: APP_GUARD, useClass: MockSessionGuard }],
     })

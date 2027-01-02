@@ -86,9 +86,9 @@ describe('openEventStream', () => {
 
   it('passes every event type through, but not the ready answer', () => {
     stop = open(onEvent);
-    for (const type of ['ready', 'ping', 'message', 'agent', 'routing'])
+    for (const type of ['ready', 'ping', 'message', 'agent', 'routing', 'mcp'])
       worker().port.receive(type);
-    expect(onEvent.mock.calls).toEqual([['ping'], ['message'], ['agent'], ['routing']]);
+    expect(onEvent.mock.calls).toEqual([['ping'], ['message'], ['agent'], ['routing'], ['mcp']]);
   });
 
   it('says bye and stops listening when the tab leaves', () => {
@@ -108,9 +108,9 @@ describe('openEventStream', () => {
     const close = open(onEvent);
     const [source] = FakeEventSource.all;
     expect(source!.url).toBe('/api/v1/events');
-    for (const type of ['ping', 'message', 'agent', 'routing'])
+    for (const type of ['ping', 'message', 'agent', 'routing', 'mcp'])
       source!.dispatchEvent(new Event(type));
-    expect(onEvent.mock.calls).toEqual([['ping'], ['message'], ['agent'], ['routing']]);
+    expect(onEvent.mock.calls).toEqual([['ping'], ['message'], ['agent'], ['routing'], ['mcp']]);
     close();
     expect(source!.close).toHaveBeenCalled();
   });

@@ -89,7 +89,7 @@
 --z-toast: 8000
 --z-tooltip: 9999
 
-## Blocks (295 BEM blocks, 1442 classes)
+## Blocks (303 BEM blocks, 1461 classes)
 account-back-btn (agents.css): account-back-btn
 account-email-footer (agents.css): account-email-footer
 account-email-toggle (agents.css): account-email-toggle--disabled
@@ -234,12 +234,20 @@ list-view-th (list-view.css): list-view-th__chevron list-view-th__trigger list-v
 list-view-toolbar (list-view.css): list-view-toolbar
 main-content (theme.css): main-content main-content--full
 masked-key (notifications.css): masked-key masked-key__edit masked-key__value
+mcp-access (mcp-servers.css): mcp-access mcp-access__tool mcp-access__tool-text mcp-access__tools
+mcp-form (mcp-servers.css): mcp-form mcp-form__header-row
+mcp-log (mcp-servers.css): mcp-log__more
+mcp-result (mcp-servers.css): mcp-result mcp-result__error mcp-result__list mcp-result__note mcp-result__ok
+mcp-server (mcp-servers.css): mcp-server__actions mcp-server__error mcp-server__name mcp-server__url
+mcp-servers (mcp-servers.css): mcp-servers
+mcp-setup (mcp-servers.css): mcp-setup__tabs
+mcp-tool (mcp-servers.css): mcp-tool__desc
 mobile-nav-backdrop (theme.css): mobile-nav-backdrop
 mobile-nav-toggle (theme.css): mobile-nav-toggle
 modal (modals.css, theme.css): modal modal__body modal__close modal__header
 modal-back-btn (modals.css): modal-back-btn
 modal-backdrop (theme.css): modal-backdrop
-modal-card (limits.css, modals.css, notifications.css, routing-header-tiers.css, routing.css, tags.css): modal-card modal-card__desc modal-card__field-error modal-card__field-hint modal-card__field-label modal-card__field-link modal-card__footer modal-card__footer--split modal-card__input modal-card__input--error modal-card__input--lg modal-card__title
+modal-card (limits.css, mcp-servers.css, modals.css, notifications.css, routing-header-tiers.css, routing.css, tags.css): modal-card modal-card__desc modal-card__field-error modal-card__field-hint modal-card__field-label modal-card__field-link modal-card__footer modal-card__footer--split modal-card__input modal-card__input--error modal-card__input--lg modal-card__title
 modal-overlay (modals.css): modal-overlay
 modal-terminal (agents.css, wizard.css): modal-terminal modal-terminal__body modal-terminal__code modal-terminal__copy modal-terminal__copy--disabled modal-terminal__dot modal-terminal__dot--green modal-terminal__dot--red modal-terminal__dot--yellow modal-terminal__dots modal-terminal__header modal-terminal__prompt modal-terminal__tab modal-terminal__tab--active modal-terminal__tabs
 model-capability-badge (routing.css): model-capability-badge model-capability-badge--icon-only model-capability-badge--unknown model-capability-badge__icon

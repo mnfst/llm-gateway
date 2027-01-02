@@ -38,6 +38,7 @@ interface EncryptedColumn {
  *   ingest key (`key_hash` is the auth path and is not encrypted).
  * - `email_provider_configs.api_key_encrypted` is the tenant's transactional
  *   email provider key.
+ * - `mcp_servers.credentials_encrypted` holds the headers sent to an MCP server.
  *
  * `api_keys.key` is deliberately absent: the HashApiKeys migration NULLs it,
  * so it never holds ciphertext.
@@ -46,6 +47,7 @@ export const ENCRYPTED_COLUMNS: ReadonlyArray<EncryptedColumn> = [
   { table: 'tenant_providers', idColumn: 'id', column: 'api_key_encrypted' },
   { table: 'agent_api_keys', idColumn: 'id', column: 'key' },
   { table: 'email_provider_configs', idColumn: 'id', column: 'api_key_encrypted' },
+  { table: 'mcp_servers', idColumn: 'id', column: 'credentials_encrypted' },
 ];
 
 interface EncryptedRow {

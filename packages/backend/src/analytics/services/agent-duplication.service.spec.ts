@@ -63,6 +63,7 @@ describe('AgentDuplicationService', () => {
       const headerTierRepo = makeRepoMock('HeaderTier');
       const modelParamsRepo = makeRepoMock('AgentModelParams');
       const agentProviderAccessRepo = makeRepoMock('AgentEnabledProvider');
+      const mcpAccessRepo = makeRepoMock('AgentMcpServerAccess');
       const manager = {
         getRepository: (entity: { name: string }) => {
           switch (entity.name) {
@@ -80,6 +81,8 @@ describe('AgentDuplicationService', () => {
               return modelParamsRepo;
             case 'AgentEnabledProvider':
               return agentProviderAccessRepo;
+            case 'AgentMcpServerAccess':
+              return mcpAccessRepo;
             default:
               throw new Error(`Unexpected entity ${entity.name}`);
           }
@@ -148,6 +151,7 @@ describe('AgentDuplicationService', () => {
         AgentEnabledProvider: 3,
         TierAssignment: 4,
         SpecificityAssignment: 2,
+        AgentMcpServerAccess: 5,
       };
       repoRows = {
         HeaderTier: [{ id: 'ht-1' }],
@@ -166,6 +170,7 @@ describe('AgentDuplicationService', () => {
         specificityAssignments: 2,
         headerTiers: 1,
         modelParams: 2,
+        mcpServers: 5,
         tags: 2,
       });
     });
@@ -198,6 +203,7 @@ describe('AgentDuplicationService', () => {
       const result = await service.getCopySummary('tenant-1', 'source-agent');
       expect(Object.keys(result).sort()).toEqual([
         'headerTiers',
+        'mcpServers',
         'modelParams',
         'providers',
         'specificityAssignments',
@@ -278,6 +284,10 @@ describe('AgentDuplicationService', () => {
         .mockResolvedValueOnce(null);
 
       repoRows = {
+        AgentMcpServerAccess: [
+          { agent_id: 'src-1', mcp_server_id: 's1', enabled: true, allowed_tools: ['add'] },
+          { agent_id: 'src-1', mcp_server_id: 's2', enabled: false, allowed_tools: null },
+        ],
         AgentEnabledProvider: [
           { agent_id: 'src-1', tenant_provider_id: 'up-global' },
           { agent_id: 'src-1', tenant_provider_id: 'up-custom' },
@@ -341,8 +351,16 @@ describe('AgentDuplicationService', () => {
         specificityAssignments: 1,
         headerTiers: 0,
         modelParams: 2,
+        mcpServers: 1,
         tags: 1,
       });
+
+      // A server that is off is copied with its tool list, and stays off.
+      const copyId = (insertedRows['Agent'][0] as { id: string }).id;
+      expect(insertedRows['AgentMcpServerAccess']).toEqual([
+        { agent_id: copyId, mcp_server_id: 's1', enabled: true, allowed_tools: ['add'] },
+        { agent_id: copyId, mcp_server_id: 's2', enabled: false, allowed_tools: null },
+      ]);
 
       expect(insertedRows['Agent']).toHaveLength(1);
       const [agentRow] = insertedRows['Agent'] as Array<Record<string, unknown>>;
@@ -474,6 +492,7 @@ describe('AgentDuplicationService', () => {
         specificityAssignments: 0,
         headerTiers: 0,
         modelParams: 0,
+        mcpServers: 0,
         tags: 0,
       });
       expect(insertedRows['TierAssignment']).toBeUndefined();

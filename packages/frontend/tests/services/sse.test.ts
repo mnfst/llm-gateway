@@ -173,6 +173,24 @@ describe('sse', { timeout: 20000 }, () => {
     expect(analyticsPing()).toBe(beforeAnalytics);
   });
 
+  it("bumps only mcpPing on 'mcp' events, at most twice a second", async () => {
+    vi.useFakeTimers();
+    const { connectSse, mcpPing, pingCount } = await import('../../src/services/sse');
+    const stop = connectSse('s');
+    const [calls, pings] = [mcpPing(), pingCount()];
+    const handler = getHandler('mcp');
+    handler();
+    handler();
+    vi.advanceTimersByTime(500);
+    expect(mcpPing()).toBe(calls + 1);
+    expect(pingCount()).toBe(pings);
+    handler();
+    stop();
+    vi.advanceTimersByTime(500);
+    expect(mcpPing()).toBe(calls + 1);
+    vi.useRealTimers();
+  });
+
   it("increments routingPing AND pingCount on 'routing' event", async () => {
     const { connectSse, pingCount, routingPing } = await import('../../src/services/sse');
     connectSse();

@@ -1852,6 +1852,81 @@
         "notifications.css"
       ]
     },
+    "mcp-access": {
+      "classes": [
+        "mcp-access",
+        "mcp-access__tool",
+        "mcp-access__tool-text",
+        "mcp-access__tools"
+      ],
+      "files": [
+        "mcp-servers.css"
+      ]
+    },
+    "mcp-form": {
+      "classes": [
+        "mcp-form",
+        "mcp-form__header-row"
+      ],
+      "files": [
+        "mcp-servers.css"
+      ]
+    },
+    "mcp-log": {
+      "classes": [
+        "mcp-log__more"
+      ],
+      "files": [
+        "mcp-servers.css"
+      ]
+    },
+    "mcp-result": {
+      "classes": [
+        "mcp-result",
+        "mcp-result__error",
+        "mcp-result__list",
+        "mcp-result__note",
+        "mcp-result__ok"
+      ],
+      "files": [
+        "mcp-servers.css"
+      ]
+    },
+    "mcp-server": {
+      "classes": [
+        "mcp-server__actions",
+        "mcp-server__error",
+        "mcp-server__name",
+        "mcp-server__url"
+      ],
+      "files": [
+        "mcp-servers.css"
+      ]
+    },
+    "mcp-servers": {
+      "classes": [
+        "mcp-servers"
+      ],
+      "files": [
+        "mcp-servers.css"
+      ]
+    },
+    "mcp-setup": {
+      "classes": [
+        "mcp-setup__tabs"
+      ],
+      "files": [
+        "mcp-servers.css"
+      ]
+    },
+    "mcp-tool": {
+      "classes": [
+        "mcp-tool__desc"
+      ],
+      "files": [
+        "mcp-servers.css"
+      ]
+    },
     "mobile-nav-backdrop": {
       "classes": [
         "mobile-nav-backdrop"
@@ -1913,6 +1988,7 @@
       ],
       "files": [
         "limits.css",
+        "mcp-servers.css",
         "modals.css",
         "notifications.css",
         "routing-header-tiers.css",
@@ -4213,8 +4289,8 @@
   "stats": {
     "tokens": 72,
     "darkOverrides": 30,
-    "blocks": 295,
-    "classes": 1442,
+    "blocks": 303,
+    "classes": 1461,
     "canonicalRules": 15,
     "ghostRules": 15
   }
