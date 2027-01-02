@@ -117,7 +117,7 @@ mnfst mcp-server delete github --yes
 mnfst mcp-server calls --agent my-app --status failed
 ```
 
-A server is named by its id or its prefix (`slug`). A new server is off for every agent. A server that does not answer is saved all the same, with the reason in `last_error`. `--credential-stdin` and `--credential-env` give a bearer token, and `--header-env <header>=<variable>` reads a header's value from an environment variable: secrets are never arguments, and no command prints them back.
+A server is named by its id or its prefix (`slug`). A new server is off for every agent. A server that does not answer is saved all the same, with the reason in `last_error`. `--credential-stdin` and `--credential-env` give a bearer token, and `--header-env <header>=<variable>` reads a header's value from an environment variable: secrets are never arguments, and no command prints them back. Values in the query of a server's URL print as `hidden`.
 
 `enable` without `--tools` or `--all-tools` keeps the tools the agent had, which is every tool the first time. `--all-tools` includes the ones the server adds later. `calls` prints one page of the log, newest first; pass `next_cursor` to `--cursor` for the next one. Arguments and results of calls are not kept.
 

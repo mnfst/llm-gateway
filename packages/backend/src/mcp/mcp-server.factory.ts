@@ -34,8 +34,8 @@ export function buildMcpServer(deps: McpToolDeps, operator: McpOperator): McpSer
       capabilities: { tools: { listChanged: false } },
       instructions:
         'This is the Manifest control plane. Use these tools to manage keys ' +
-        '(agents), provider connections, routing, model catalogs and the external MCP servers ' +
-        'whose tools keys get, and to read the request ledger. ' +
+        '(agents), provider connections, routing and model catalogs, to choose which external ' +
+        'MCP servers each key gets tools from, and to read the request ledger. ' +
         (canWrite
           ? 'This token can also create, update, and delete resources.'
           : 'This token is read-only; reconnect with the mcp:write scope to change anything.'),

@@ -193,7 +193,7 @@ MCP servers (their tools reach an agent at <manifest>/v1/mcp, with the agent's k
   mnfst mcp-server add --name <n> --endpoint <url> [--slug <prefix>] [--credential-stdin | --credential-env <name> | --header-env <header>=<name> ...]
     (credentials are a bearer token, or headers whose values are read from environment variables;
      a new server is off for every agent)
-  mnfst mcp-server update <server> [--name] [--endpoint] [--slug] [credentials as on add | --no-credentials]
+  mnfst mcp-server update <server> [--name <n>] [--endpoint <url>] [--slug <prefix>] [credentials as on add | --no-credentials]
   mnfst mcp-server refresh <server>                    (reads the tools again: also the connection test)
   mnfst mcp-server delete <server> --yes
   mnfst mcp-server enable <server> --agent <name> [--tools <t1,t2> | --all-tools]

@@ -22,6 +22,15 @@ interface ServerRow {
   slug: string;
 }
 
+/** A URL can hold a secret in its query, and what the CLI prints ends up in transcripts. */
+function maskUrl<T>(server: T): T {
+  const { url } = server as { url?: unknown };
+  if (typeof url !== 'string') return server;
+  const parsed = new URL(url);
+  for (const name of new Set(parsed.searchParams.keys())) parsed.searchParams.set(name, 'hidden');
+  return { ...server, url: parsed.toString() };
+}
+
 /** A server is named by its id or its prefix, both unique in the workspace. */
 async function resolveServer(io: CliIo, args: ParsedArgs, ref: string): Promise<ServerRow> {
   const { client } = clientFromFlags(io, args);
@@ -78,18 +87,20 @@ async function readAuth(io: CliIo, args: ParsedArgs): Promise<Record<string, unk
 export async function mcpServerList(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, { strings: ['url', 'agent'], maxPositionals: 0 });
   const { client } = clientFromFlags(io, args);
-  const agent = args.strings['agent'] ? slugifyAgentName(args.strings['agent']) : undefined;
+  const agent =
+    args.strings['agent'] !== undefined ? slugifyAgentName(args.strings['agent']) : undefined;
   const path = agent ? `/agents/${encodeURIComponent(agent)}/mcp-servers` : '/mcp-servers';
-  printJson(io, {
-    ...(agent ? { agent } : {}),
-    ...((await client.request('GET', path)) as object),
-  });
+  const { servers } = (await client.request('GET', path)) as { servers: unknown[] };
+  printJson(io, { ...(agent ? { agent } : {}), servers: servers.map(maskUrl) });
 }
 
 export async function mcpServerGet(io: CliIo, argv: string[]): Promise<void> {
   const args = parseArgs(argv, { strings: ['url'], maxPositionals: 1 });
   const { id } = await resolveServer(io, args, requirePositional(args, 0, '<server>'));
-  printJson(io, await clientFromFlags(io, args).client.request('GET', `/mcp-servers/${id}`));
+  printJson(
+    io,
+    maskUrl(await clientFromFlags(io, args).client.request('GET', `/mcp-servers/${id}`)),
+  );
 }
 
 /** Connects a server and reads its tools; `last_error` says when it did not answer. */
@@ -106,7 +117,7 @@ export async function mcpServerAdd(io: CliIo, argv: string[]): Promise<void> {
     ...(await readAuth(io, args)),
   };
   const { client } = clientFromFlags(io, args);
-  printJson(io, await client.request('POST', '/mcp-servers', { body }));
+  printJson(io, maskUrl(await client.request('POST', '/mcp-servers', { body })));
 }
 
 export async function mcpServerUpdate(io: CliIo, argv: string[]): Promise<void> {
@@ -132,7 +143,7 @@ export async function mcpServerUpdate(io: CliIo, argv: string[]): Promise<void> 
   }
   const { id } = await resolveServer(io, args, ref);
   const { client } = clientFromFlags(io, args);
-  printJson(io, await client.request('PATCH', `/mcp-servers/${id}`, { body }));
+  printJson(io, maskUrl(await client.request('PATCH', `/mcp-servers/${id}`, { body })));
 }
 
 /** Reads the tools again, which also tests the connection. */
@@ -140,7 +151,7 @@ export async function mcpServerRefresh(io: CliIo, argv: string[]): Promise<void>
   const args = parseArgs(argv, { strings: ['url'], maxPositionals: 1 });
   const { id } = await resolveServer(io, args, requirePositional(args, 0, '<server>'));
   const { client } = clientFromFlags(io, args);
-  printJson(io, await client.request('POST', `/mcp-servers/${id}/refresh-tools`));
+  printJson(io, maskUrl(await client.request('POST', `/mcp-servers/${id}/refresh-tools`)));
 }
 
 export async function mcpServerDelete(io: CliIo, argv: string[]): Promise<void> {
@@ -149,7 +160,7 @@ export async function mcpServerDelete(io: CliIo, argv: string[]): Promise<void> 
   requireYes(args, `delete MCP server "${ref}" for every agent`);
   const { id } = await resolveServer(io, args, ref);
   const { client } = clientFromFlags(io, args);
-  printJson(io, await client.request('DELETE', `/mcp-servers/${id}`));
+  printJson(io, maskUrl(await client.request('DELETE', `/mcp-servers/${id}`)));
 }
 
 async function setAccess(
@@ -161,7 +172,7 @@ async function setAccess(
   const { id } = await resolveServer(io, args, requirePositional(args, 0, '<server>'));
   const { client } = clientFromFlags(io, args);
   const path = `/agents/${encodeURIComponent(agent)}/mcp-servers/${id}`;
-  printJson(io, { agent, ...((await client.request('PUT', path, { body })) as object) });
+  printJson(io, { agent, ...maskUrl((await client.request('PUT', path, { body })) as object) });
 }
 
 /** Without --tools or --all-tools, the agent keeps the tools it had (every tool at first). */
@@ -208,8 +219,9 @@ export async function mcpServerCalls(io: CliIo, argv: string[]): Promise<void> {
     throw new CliError('invalid_flag', '--limit must be an integer between 1 and 100');
   }
   const query = {
-    agent_name: args.strings['agent'] ? slugifyAgentName(args.strings['agent']) : undefined,
-    server_id: server ? (await resolveServer(io, args, server)).id : undefined,
+    agent_name:
+      args.strings['agent'] !== undefined ? slugifyAgentName(args.strings['agent']) : undefined,
+    server_id: server !== undefined ? (await resolveServer(io, args, server)).id : undefined,
     status,
     limit,
     cursor,

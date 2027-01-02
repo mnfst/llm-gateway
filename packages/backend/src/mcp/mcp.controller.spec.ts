@@ -144,7 +144,10 @@ describe('McpController', () => {
     expect(deps.routeTest).toBe(routeTest);
     expect(deps.listViews).toBe(listViews);
     expect(deps.pageLayouts).toBe(pageLayouts);
-    expect(deps).toMatchObject(gateway);
+    const { mcpServers, mcpAccess, mcpToolCalls } = deps as unknown as typeof gateway;
+    expect(mcpServers).toBe(gateway.mcpServers);
+    expect(mcpAccess).toBe(gateway.mcpAccess);
+    expect(mcpToolCalls).toBe(gateway.mcpToolCalls);
   });
 
   it('serves a tool call with an explicit issuer when auth has a dynamic base URL', async () => {

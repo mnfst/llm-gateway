@@ -49,6 +49,30 @@ describe('mcp-server', () => {
     expect(out).toEqual({ id: 'id-1', tools: [] });
   });
 
+  it('hides the values in the URL of a server', async () => {
+    const server = { id: 'id-1', slug: 'github', url: 'https://x.test/mcp?key=s3cret' };
+    const commands = [
+      ['list'],
+      ['get', 'github'],
+      ['refresh', 'github'],
+      ['disable', 'github', '--agent', 'a'],
+    ];
+    for (const argv of commands) {
+      const { text } = await mnfst(argv, [{ servers: [server] }, server]);
+      expect(text).toContain('https://x.test/mcp?key=hidden');
+      expect(text).not.toContain('s3cret');
+    }
+  });
+
+  it.each([
+    ['list', '--agent', ''],
+    ['calls', '--agent', ''],
+    ['calls', '--server', ''],
+  ])('refuses an empty filter rather than reading everything: %s %s', async (...argv) => {
+    const { code } = await mnfst(argv, [{ ...SERVERS, items: [], next_cursor: null }]);
+    expect(code).toBe(1);
+  });
+
   it('says when no server has this id or prefix', async () => {
     const { code, out } = await mnfst(['get', 'nope'], [SERVERS]);
     expect(code).toBe(1);
