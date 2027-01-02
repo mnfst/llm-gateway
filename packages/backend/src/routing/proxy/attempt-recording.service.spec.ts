@@ -8,6 +8,7 @@ afterAll(() => {
 import { decodeRequestRecording } from '../../common/utils/request-recording-codec';
 import type { StoredAttemptRecording } from './attempt-recording.types';
 import { AttemptRecordingService } from './attempt-recording.service';
+import * as rowWrite from '../../common/utils/row-write';
 
 describe('AttemptRecordingService', () => {
   const update = jest.fn().mockResolvedValue({ affected: 1 });
@@ -95,5 +96,39 @@ describe('AttemptRecordingService', () => {
     expect(storage.delete).toHaveBeenCalledWith(
       'request-recordings/v1/tenants/tenant-1/requests/request-1/attempts/missing-attempt.json.gz',
     );
+  });
+
+  describe('when the repository takes a kept statement', () => {
+    const updateRows = jest.spyOn(rowWrite, 'updateRows');
+
+    afterAll(() => updateRows.mockRestore());
+
+    it('writes the key without building the update again', async () => {
+      updateRows.mockResolvedValueOnce({ affected: 1 });
+
+      await service.save('tenant-1', 'request-1', 'attempt-1', payload);
+
+      expect(updateRows).toHaveBeenCalledWith(
+        repository,
+        { id: 'attempt-1', tenant_id: 'tenant-1', request_id: 'request-1' },
+        {
+          recording_key:
+            'request-recordings/v1/tenants/tenant-1/requests/request-1/attempts/attempt-1.json.gz',
+        },
+      );
+      expect(update).not.toHaveBeenCalled();
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+
+    it('deletes the object when no Provider Attempt matched', async () => {
+      updateRows.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(service.save('tenant-1', 'request-1', 'gone', payload)).rejects.toThrow(
+        'no longer exists',
+      );
+
+      expect(update).not.toHaveBeenCalled();
+      expect(storage.delete).toHaveBeenCalledTimes(1);
+    });
   });
 });

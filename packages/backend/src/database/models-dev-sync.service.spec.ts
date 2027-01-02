@@ -1656,5 +1656,47 @@ describe('ModelsDevSyncService', () => {
     it('should return null when no provider contains the model ID', () => {
       expect(service.lookupModelAcrossProviders('missing-model')).toBeNull();
     });
+
+    it('answers a repeated lookup without walking the providers again', () => {
+      const walk = jest.spyOn(
+        service as unknown as { findModelAcrossProviders: (id: string) => unknown },
+        'findModelAcrossProviders',
+      );
+
+      const first = service.lookupModelAcrossProviders('openai/gpt-4o');
+      expect(service.lookupModelAcrossProviders('openai/gpt-4o')).toBe(first);
+      expect(service.lookupModelAcrossProviders('missing-model')).toBeNull();
+      expect(service.lookupModelAcrossProviders('missing-model')).toBeNull();
+
+      expect(walk).toHaveBeenCalledTimes(2);
+    });
+
+    it('looks a model up again after the catalogue is replaced', async () => {
+      expect(service.lookupModelAcrossProviders('brand-new-model')).toBeNull();
+
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...MOCK_API_RESPONSE,
+          'some-gateway': {
+            id: 'some-gateway',
+            name: 'Some Gateway',
+            models: { 'brand-new-model': { id: 'brand-new-model', name: 'Brand New' } },
+          },
+        }),
+      });
+      await service.refreshCache();
+
+      expect(service.lookupModelAcrossProviders('brand-new-model')?.name).toBe('Brand New');
+    });
+
+    it('keeps a bounded number of answers', () => {
+      for (let i = 0; i <= 5000; i++) service.lookupModelAcrossProviders(`unknown-${i}`);
+
+      const answers = (service as unknown as { acrossProvidersAnswers: Map<string, unknown> })
+        .acrossProvidersAnswers;
+      expect(answers.size).toBe(1);
+      expect(answers.has('unknown-5000')).toBe(true);
+    });
   });
 });

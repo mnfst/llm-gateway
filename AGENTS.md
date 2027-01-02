@@ -2,7 +2,7 @@
 
 This is the agent guide for every coding agent. Claude Code loads it through `.claude/CLAUDE.md`, which imports this file; edit this file, not the stub.
 
-Last updated: 2026-12-28
+Last updated: 2027-01-02
 
 ## What Manifest Is
 
@@ -841,6 +841,7 @@ configuration simply leaves it unset by default.
 - **Dev mode**: Vite dev server on `:3000` proxies `/api` and `/otlp` to backend on `:3001`. CORS enabled only in dev.
 - **Body parsing**: Disabled at NestJS level (`bodyParser: false`). Better Auth mounted first (needs raw body), then `express.json()` and `express.urlencoded()`.
 - **QueryBuilder API**: Analytics and ingestion services use TypeORM `Repository.createQueryBuilder()` instead of raw SQL. The `addTenantFilter()` helper in `query-helpers.ts` applies multi-tenant WHERE clauses. Only the database seeder and notification cron still use `DataSource.query()` with numbered `$1, $2, ...` placeholders.
+- **Ledger writes on the proxy path**: the `requests` and `agent_messages` rows of a proxied request are written through `insertRow()` / `updateRows()` in `common/utils/row-write.ts`. They send the columns and values TypeORM would send, but keep the statement text per shape of row: TypeORM rebuilds the SQL from the entity metadata on every write, which cost more CPU than forwarding the request. They decline what they cannot write exactly as TypeORM does (and a repository without metadata, as in unit tests), and the caller then writes with TypeORM, so keep that call next to them. `row-write.spec.ts` compares their SQL with TypeORM's own.
 - **PostgreSQL time functions**: `NOW() - CAST(:interval AS interval)`, `to_char(date_trunc('hour', timestamp), ...)`, `timestamp::date`.
 - **Better Auth database**: Uses a `pg.Pool` instance passed directly to `betterAuth({ database: pool })`. See `packages/backend/src/auth/auth.instance.ts`.
 - **PostgreSQL container**: `docker run -d --name postgres_db -e POSTGRES_USER=myuser -e POSTGRES_PASSWORD=mypassword -e POSTGRES_DB=mydatabase -p 5432:5432 postgres:16`

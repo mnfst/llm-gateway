@@ -26,6 +26,7 @@ import {
   type ProviderParamSpec,
   type ProviderParamSpecCatalog,
 } from 'manifest-shared';
+import { entriesByModel, entriesByModelOrWireId } from './param-catalog-index';
 import {
   listSubscriptionCatalogModels,
   parseModelListingFields,
@@ -252,11 +253,8 @@ export class ProviderParamSpecService implements OnModuleInit {
   ): readonly ProviderParamSpec[] {
     if (!providerId || !authType || !model) return [];
     const provider = normalizeProviderParamProviderId(providerId);
-    const entry = this.overlay.find(
-      (e) =>
-        e.authType === authType &&
-        (e.model === model || e.wireId === model) &&
-        normalizeProviderParamProviderId(e.provider) === provider,
+    const entry = entriesByModelOrWireId(this.overlay, authType, model).find(
+      (e) => normalizeProviderParamProviderId(e.provider) === provider,
     );
     return (entry?.params ?? [])
       .map((param) => ({ provider, authType, model, ...param }))
@@ -381,16 +379,12 @@ function findProviderlessModelEntry(
   candidate: ProviderlessModelParamCandidate,
 ): ProviderModelParamSpec | null {
   const normalizedProvider = normalizeProviderParamProviderId(preferredProvider);
+  const entries = entriesByModel(catalog, candidate.authType, candidate.model);
   return (
-    catalog.find(
-      (entry) =>
-        normalizeProviderParamProviderId(entry.provider) === normalizedProvider &&
-        entry.authType === candidate.authType &&
-        entry.model === candidate.model,
+    entries.find(
+      (entry) => normalizeProviderParamProviderId(entry.provider) === normalizedProvider,
     ) ??
-    catalog.find(
-      (entry) => entry.authType === candidate.authType && entry.model === candidate.model,
-    ) ??
+    entries[0] ??
     null
   );
 }
