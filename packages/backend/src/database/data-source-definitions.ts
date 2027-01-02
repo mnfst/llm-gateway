@@ -73,6 +73,7 @@ import { CreatePageLayouts1804000000000 } from './migrations/1804000000000-Creat
 import { AddAlertEmailRetry1804100000000 } from './migrations/1804100000000-AddAlertEmailRetry';
 import { CreateModelCatalogSnapshots1804600000000 } from './migrations/1804600000000-CreateModelCatalogSnapshots';
 import { AddCustomProviderKnownModels1804700000000 } from './migrations/1804700000000-AddCustomProviderKnownModels';
+import { AddTenantProviderCredentialsFailedAt1804800000000 } from './migrations/1804800000000-AddTenantProviderCredentialsFailedAt';
 import { InitialSchema1771464895790 } from './migrations/1771464895790-InitialSchema';
 import { HashApiKeys1771500000000 } from './migrations/1771500000000-HashApiKeys';
 import { ModelPricingImprovements1771600000000 } from './migrations/1771600000000-ModelPricingImprovements';
@@ -384,4 +385,5 @@ export const migrations = [
   AddAlertEmailRetry1804100000000,
   CreateModelCatalogSnapshots1804600000000,
   AddCustomProviderKnownModels1804700000000,
+  AddTenantProviderCredentialsFailedAt1804800000000,
 ];

@@ -15,6 +15,10 @@ vi.mock('../../src/services/api/model-deprecations.js', () => ({
   getModelDeprecations: (...args: unknown[]) => mockGetDeprecations(...args),
 }));
 
+vi.mock('../../src/services/api/broken-subscriptions.js', () => ({
+  getBrokenSubscriptions: () => Promise.resolve({ connections: [] }),
+}));
+
 vi.mock('../../src/services/sse.js', async () => {
   const { createSignal } = await import('solid-js');
   const [messagePing, setMessagePing] = createSignal(0);

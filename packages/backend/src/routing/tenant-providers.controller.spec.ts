@@ -33,6 +33,7 @@ describe('TenantProvidersController', () => {
       updated_at: '2026-01-01T00:00:00.000Z',
       cached_models: [{ id: 'gpt-4o' }] as never,
       models_fetched_at: '2026-01-01T00:00:00.000Z',
+      credentials_failed_at: null,
     }) as TenantProvider;
 
   describe('refreshing one connection', () => {
@@ -86,6 +87,71 @@ describe('TenantProvidersController', () => {
         message: 'Could not refresh models for this connection',
       });
       expect(routingCache.invalidateTenant).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('subscription connections whose sign-in stopped working', () => {
+    const rows = [
+      {
+        id: 'conn-1',
+        provider: 'openai',
+        label: 'Default',
+        credentials_failed_at: new Date('2027-01-02T10:00:00.000Z'),
+      },
+      {
+        id: 'conn-2',
+        provider: 'ollama',
+        label: 'Default',
+        credentials_failed_at: new Date('2027-01-02T11:00:00.000Z'),
+      },
+    ];
+    const getMany = jest.fn();
+    const qb: Record<string, jest.Mock> = { getMany };
+    for (const name of ['select', 'where', 'andWhere', 'orderBy', 'addOrderBy']) {
+      qb[name] = jest.fn().mockReturnValue(qb);
+    }
+    const createQueryBuilder = jest.fn().mockReturnValue(qb);
+    const controller = new TenantProvidersController(
+      { createQueryBuilder } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      for (const name of ['select', 'where', 'andWhere', 'orderBy', 'addOrderBy']) {
+        qb[name].mockReturnValue(qb);
+      }
+      getMany.mockResolvedValue(rows);
+    });
+
+    it('lists them for the tenant, without the providers this deployment cannot use', async () => {
+      await expect(controller.listBrokenSubscriptionConnections(ctx)).resolves.toEqual({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'openai',
+            label: 'Default',
+            failed_at: '2027-01-02T10:00:00.000Z',
+          },
+        ],
+      });
+      expect(qb['where']).toHaveBeenCalledWith('tp.tenant_id = :tenantId', {
+        tenantId: 'tenant-1',
+      });
+    });
+
+    it('answers an empty list, without a query, for an account that has no tenant yet', async () => {
+      const noTenant = { tenantId: null, userId: 'user-1' } as never as TenantContext;
+
+      await expect(controller.listBrokenSubscriptionConnections(noTenant)).resolves.toEqual({
+        connections: [],
+      });
+      expect(createQueryBuilder).not.toHaveBeenCalled();
     });
   });
 

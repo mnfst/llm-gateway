@@ -24,6 +24,7 @@ import {
   isProviderAvailableForDeployment,
 } from '../common/utils/provider-availability';
 import { ProviderService } from './routing-core/provider.service';
+import { listBrokenSubscriptions } from './routing-core/subscription-health';
 import { RoutingCacheService } from './routing-core/routing-cache.service';
 import { ModelDiscoveryService } from '../model-discovery/model-discovery.service';
 import {
@@ -168,6 +169,19 @@ export class TenantProvidersController {
     await this.invalidateTenantRouting(tenantId);
     await this.cacheManager.clear();
     return { ok: true, notifications };
+  }
+
+  /**
+   * Subscription connections whose sign-in stopped working, for the header
+   * bell. One indexed read of `tenant_providers`; an account without a tenant
+   * has none.
+   */
+  @Get('broken-subscriptions')
+  async listBrokenSubscriptionConnections(@TenantCtx() ctx: TenantContext) {
+    const connections = ctx.tenantId
+      ? filterProvidersForDeployment(await listBrokenSubscriptions(this.providerRepo, ctx.tenantId))
+      : [];
+    return { connections };
   }
 
   /**

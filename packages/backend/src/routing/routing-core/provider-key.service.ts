@@ -8,6 +8,8 @@ import { ModelPricingCacheService } from '../../model-prices/model-pricing-cache
 import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
 import { CachedProviderKey, RoutingCacheService } from './routing-cache.service';
 import { ProviderService } from './provider.service';
+import { FailedStampThrottle, markSubscriptionFailed } from './subscription-health';
+import { IngestEventBusService } from '../../common/services/ingest-event-bus.service';
 import { decryptWithAny, getDecryptionSecrets } from '../../common/utils/crypto.util';
 import {
   expandProviderNames,
@@ -49,6 +51,7 @@ function forLog(label: string): string {
 export class ProviderKeyService {
   private readonly logger = new Logger(ProviderKeyService.name);
   private readonly stalePinWarnings = new Map<string, number>();
+  private readonly failedStamps = new FailedStampThrottle();
 
   constructor(
     @InjectRepository(TenantProvider)
@@ -57,6 +60,7 @@ export class ProviderKeyService {
     private readonly discoveryService: ModelDiscoveryService,
     private readonly routingCache: RoutingCacheService,
     private readonly providerService: ProviderService,
+    private readonly eventBus: IngestEventBusService,
     @Optional()
     @InjectRepository(AgentEnabledProvider)
     private readonly enabledProviderRepo: Repository<AgentEnabledProvider> | null = null,
@@ -152,6 +156,34 @@ export class ProviderKeyService {
       }
     }
     return keys[0];
+  }
+
+  /**
+   * Remembers that a subscription sign-in could not be refreshed, so the
+   * dashboard can say which connection needs a new sign-in. `failedAt` is when
+   * the refresh attempt started. A newly stamped connection is announced as a
+   * routing event, which makes open dashboards read the notification again.
+   * Never throws: the request already has its own error (M102).
+   */
+  async markCredentialsFailed(
+    tenantId: string,
+    tenantProviderId: string,
+    failedAt: Date,
+  ): Promise<void> {
+    if (!this.failedStamps.shouldTry(tenantProviderId)) return;
+    try {
+      const stamped = await markSubscriptionFailed(
+        this.providerRepo,
+        tenantId,
+        tenantProviderId,
+        failedAt,
+      );
+      if (stamped) this.eventBus.emit(tenantId, 'routing');
+    } catch (err) {
+      this.logger.warn(
+        `Could not record the failed sign-in of connection ${tenantProviderId}: ${err}`,
+      );
+    }
   }
 
   /**
