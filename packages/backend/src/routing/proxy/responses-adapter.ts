@@ -79,7 +79,7 @@ function toolOutputContent(output: unknown, pendingToolImages: JsonRecord[]): st
   return JSON.stringify(sanitized);
 }
 
-function flushToolImages(messages: OpenAIMessage[], pendingToolImages: JsonRecord[]): void {
+export function flushToolImages(messages: OpenAIMessage[], pendingToolImages: JsonRecord[]): void {
   if (pendingToolImages.length === 0) return;
   messages.push({
     role: 'user',

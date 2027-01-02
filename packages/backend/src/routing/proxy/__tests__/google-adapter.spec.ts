@@ -1046,6 +1046,96 @@ describe('Google Adapter', () => {
       });
     });
 
+    it('moves tool result images into a user turn after all parallel results', () => {
+      const call = (id: string) => ({
+        id,
+        type: 'function',
+        function: { name: 'screenshot', arguments: '{}' },
+      });
+      const image = (data: string) => ({
+        type: 'image_url',
+        image_url: { url: `data:image/png;base64,${data}` },
+      });
+      const result = toGoogleRequest(
+        {
+          messages: [
+            { role: 'assistant', content: null, tool_calls: [call('call_1'), call('call_2')] },
+            { role: 'tool', tool_call_id: 'call_1', content: [image('AAAA')] },
+            { role: 'system', content: 'Be brief.' },
+            {
+              role: 'tool',
+              tool_call_id: 'call_2',
+              content: [{ type: 'text', text: '/tmp/b.png' }, image('BBBB')],
+            },
+            { role: 'user', content: 'Compare them' },
+          ],
+        },
+        'gemini-2.5-flash',
+      );
+
+      const functionResponse = (id: string, text: string) => ({
+        functionResponse: { id, name: 'screenshot', response: { result: text } },
+      });
+      expect((result.contents as unknown[]).slice(1)).toEqual([
+        {
+          role: 'user',
+          parts: [
+            functionResponse('call_1', '[image attached below]'),
+            functionResponse('call_2', '/tmp/b.png\n[image attached below]'),
+          ],
+        },
+        {
+          role: 'user',
+          parts: [
+            { text: 'Images from the preceding tool result:' },
+            { inlineData: { mimeType: 'image/png', data: 'AAAA' } },
+            { inlineData: { mimeType: 'image/png', data: 'BBBB' } },
+          ],
+        },
+        { role: 'user', parts: [{ text: 'Compare them' }] },
+      ]);
+    });
+
+    it('separates a tool result image placeholder from the text after it', () => {
+      const result = toGoogleRequest(
+        {
+          messages: [
+            {
+              role: 'tool',
+              tool_call_id: 'call_1',
+              content: [
+                { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
+                { type: 'text', text: '/tmp/a.png' },
+              ],
+            },
+          ],
+        },
+        'gemini-2.5-flash',
+      );
+
+      expect(result.contents).toEqual([
+        {
+          role: 'user',
+          parts: [
+            {
+              functionResponse: {
+                id: 'call_1',
+                name: 'unknown',
+                response: { result: '[image attached below]\n/tmp/a.png' },
+              },
+            },
+          ],
+        },
+        {
+          role: 'user',
+          parts: [
+            { text: 'Images from the preceding tool result:' },
+            { inlineData: { mimeType: 'image/png', data: 'AAAA' } },
+          ],
+        },
+      ]);
+    });
+
     it('omits functionResponse.id when tool_call_id is missing entirely', () => {
       const body = {
         messages: [
