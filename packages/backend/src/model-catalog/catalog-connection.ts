@@ -6,6 +6,7 @@ const PREFIXED_PROVIDERS: ReadonlySet<string> = new Set([
   'cline-pass',
   'commandcode',
   'copilot',
+  'infron',
   'kiro',
   'opencode-go',
   'opencode-zen',

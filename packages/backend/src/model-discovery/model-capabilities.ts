@@ -20,6 +20,7 @@ const STREAMING_ENDPOINT_PROVIDERS = new Set([
   'gemini',
   'groq',
   'huggingface',
+  'infron',
   'minimax',
   'mistral',
   'moonshot',

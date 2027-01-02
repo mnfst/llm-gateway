@@ -23,6 +23,7 @@ const MODEL_PREFIX_MAP: [RegExp, string][] = [
   [/^copilot\//, 'copilot'],
   [/^commandcode\//, 'commandcode'],
   [/^pioneer\//, 'pioneer'],
+  [/^infron\//, 'infron'],
   [/^opencode-go\//, 'opencode-go'],
   [/^opencode-zen\//, 'opencode-zen'],
   [/^kiro\//, 'kiro'],

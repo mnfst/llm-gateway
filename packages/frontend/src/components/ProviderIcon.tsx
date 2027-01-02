@@ -297,6 +297,17 @@ export function providerIcon(id: string, size: number = 20): JSX.Element | null 
         />
       );
 
+    /* ── Infron ───────────────────────────────────── */
+    case 'infron':
+      return (
+        <svg style={s} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path
+            transform="translate(0 4.51) scale(.0501)"
+            d="M275.651 298.994H136.96L0 59.7871V47.8262L275.651 298.994ZM479 205.432V298.991H365.001L0 35.8838V23.9219L479 205.432ZM479 56.5586V156.511L0 11.9609V0L479 56.5586Z"
+          />
+        </svg>
+      );
+
     /* ── Kilo ─────────────────────────────────────── */
     case 'kilo':
       return (

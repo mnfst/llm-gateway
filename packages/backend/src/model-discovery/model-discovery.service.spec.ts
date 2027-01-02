@@ -1,3 +1,4 @@
+import { ModelsDevSyncService } from '../database/models-dev-sync.service';
 import { ModelDiscoveryService } from './model-discovery.service';
 import {
   ModelListUnavailableError,
@@ -961,6 +962,52 @@ describe('ModelDiscoveryService', () => {
   /* ── empty-result cache preservation ── */
 
   describe('discoverModels — empty result preserves cache', () => {
+    it('keeps the Infron route when its catalog fails and models.dev lists the vendor', async () => {
+      const modelsDev = new ModelsDevSyncService();
+      const discovery = new ModelDiscoveryService(
+        providerRepo as never,
+        customProviderRepo as never,
+        new ProviderModelFetcherService(),
+        mockPricingSync as never,
+        modelsDev,
+        mockModelRegistry as unknown as ProviderModelRegistryService,
+        mockCopilotTokenService as never,
+      );
+      const cached = makeModel({ provider: 'infron', id: 'infron/openai/gpt-4o-mini' });
+      const provider = makeProvider({ provider: 'infron', cached_models: [cached] });
+      providerRepo.find.mockResolvedValue([provider]);
+      const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+        if (url === 'https://models.dev/api.json') {
+          return Response.json({
+            openai: {
+              id: 'openai',
+              models: {
+                'gpt-4o-mini': {
+                  name: 'GPT-4o mini',
+                  cost: { input: 0.15, output: 0.6 },
+                  limit: { context: 128000 },
+                },
+              },
+            },
+          });
+        }
+        return Response.json({ success: false, data: [] });
+      });
+      try {
+        await expect(discovery.refreshProvider('tenant-1', 'infron')).resolves.toMatchObject({
+          ok: false,
+          model_count: 1,
+          error: 'Infron model list unavailable',
+        });
+        expect(modelsDev.getModelsForProvider('openai')).toHaveLength(1);
+        expect(modelsDev.getModelsForProvider('infron')).toEqual([]);
+        expect(provider.cached_models).toEqual([cached]);
+        expect(providerRepo.update).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
     it('keeps the previous list and reports a failed refresh when the provider cannot be asked', async () => {
       const cachedModels = [makeModel({ id: 'ft:gpt-4o:acme' })];
       const provider = makeProvider({

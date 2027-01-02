@@ -20,6 +20,7 @@ const KNOWN_PROVIDERS = [
   'gemini',
   'gemini-free',
   'groq',
+  'infron',
   'kiro',
   'deepseek',
   'mistral',

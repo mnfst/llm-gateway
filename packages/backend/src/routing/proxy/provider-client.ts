@@ -329,6 +329,8 @@ function openRouterCacheMode(model: string): 'anthropic' | 'message' | null {
 function stripModelPrefix(model: string, endpointKey: string): string {
   // OpenRouter and managed free providers expect vendor prefixes.
   if (endpointKey === 'openrouter' || MANAGED_FREE_PROVIDER_BY_ID.has(endpointKey)) return model;
+  // Only Manifest's namespace is optional. Infron needs the full vendor/model id.
+  if (endpointKey === 'infron') return model.replace(/^infron\//, '');
   if (endpointKey === 'commandcode' || endpointKey === 'commandcode-anthropic') {
     return model.startsWith('commandcode/') ? model.slice('commandcode/'.length) : model;
   }

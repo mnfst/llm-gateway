@@ -356,6 +356,13 @@ export const PROVIDER_ENDPOINTS: Record<string, ProviderEndpoint> = {
     format: 'openai',
     ...openaiStreamUsage,
   },
+  infron: {
+    baseUrl: 'https://llm.onerouter.pro',
+    buildHeaders: openaiHeaders,
+    buildPath: openaiPath,
+    format: 'openai',
+    ...openaiStreamUsage,
+  },
   kilo: {
     baseUrl: KILO_GATEWAY_BASE,
     buildHeaders: openaiHeaders,
