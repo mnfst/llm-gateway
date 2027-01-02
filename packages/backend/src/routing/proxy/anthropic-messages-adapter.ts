@@ -5,7 +5,7 @@
  * for the OpenAI Responses API.
  */
 import { randomUUID } from 'crypto';
-import { resolveToolCallIndex } from 'manifest-shared';
+import { createToolCallIndexResolver } from 'manifest-shared';
 
 import { OpenAIMessage } from './proxy-types';
 
@@ -530,7 +530,7 @@ interface StreamState {
   >;
   usedToolIds: Set<string>;
   // Upstream index of the latest tool call delta, used to place deltas that carry no index.
-  latestToolCallIndex?: number;
+  resolveToolCallIndex: ReturnType<typeof createToolCallIndexResolver>;
   // Monotonic counter — block indices must keep increasing across the whole
   // stream, including across reopens of the same kind.
   nextBlockIndexCounter: number;
@@ -555,6 +555,7 @@ export function createMessagesStreamTransformer(model: string): MessagesStreamTr
     textIndex: null,
     textOpened: false,
     toolCalls: new Map(),
+    resolveToolCallIndex: createToolCallIndexResolver(),
     usedToolIds: new Set(),
     nextBlockIndexCounter: 0,
     finalUsage: null,
@@ -679,15 +680,7 @@ function transformStreamChunk(chunk: string, state: StreamState): string | null 
       for (const call of delta.tool_calls) {
         if (!isRecord(call)) continue;
         const upstreamId = typeof call.id === 'string' && call.id !== '' ? call.id : undefined;
-        const latest =
-          state.latestToolCallIndex === undefined
-            ? undefined
-            : {
-                index: state.latestToolCallIndex,
-                id: state.toolCalls.get(state.latestToolCallIndex)?.upstreamId,
-              };
-        const callIndex = resolveToolCallIndex(call, latest);
-        state.latestToolCallIndex = callIndex;
+        const callIndex = state.resolveToolCallIndex(call);
         const fn = isRecord(call.function) ? call.function : {};
         let entry = state.toolCalls.get(callIndex);
         if (!entry?.opened) {
