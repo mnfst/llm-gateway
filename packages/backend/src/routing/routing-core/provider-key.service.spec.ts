@@ -374,3 +374,47 @@ describe('ProviderKeyService — filterProvidersForAgent (per-agent visibility)'
     expect(keys.map((k) => k.id).sort()).toEqual(['tp-a', 'tp-b']);
   });
 });
+
+describe('ProviderKeyService — failed subscription sign-ins', () => {
+  const setup = (execute: jest.Mock) => {
+    const qb: Record<string, jest.Mock> = {};
+    for (const name of ['update', 'set', 'where', 'andWhere']) {
+      qb[name] = jest.fn().mockReturnValue(qb);
+    }
+    qb['execute'] = execute;
+    const svc = new ProviderKeyService(
+      { createQueryBuilder: jest.fn().mockReturnValue(qb) } as never, // providerRepo
+      {} as never, // pricingCache
+      {} as never, // discoveryService
+      {} as never, // routingCache
+      {} as never, // providerService
+      null, // enabledProviderRepo
+    );
+    const warn = jest.spyOn(svc['logger'], 'warn').mockImplementation(() => undefined);
+    return { svc, qb, warn };
+  };
+
+  it('stamps the connection of the tenant', async () => {
+    const { svc, qb, warn } = setup(jest.fn().mockResolvedValue({ affected: 1 }));
+
+    await svc.markCredentialsFailed('tenant-1', 'tp-1');
+
+    expect(qb['where']).toHaveBeenCalledWith('id = :id AND tenant_id = :tenantId', {
+      id: 'tp-1',
+      tenantId: 'tenant-1',
+    });
+    expect(qb['execute']).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  // The request already answers M102: a database error here must not replace it.
+  it('logs and carries on when the stamp cannot be written', async () => {
+    const { svc, warn } = setup(jest.fn().mockRejectedValue(new Error('db down')));
+
+    await expect(svc.markCredentialsFailed('tenant-1', 'tp-1')).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledWith(
+      'Could not record the failed sign-in of connection tp-1: Error: db down',
+    );
+  });
+});

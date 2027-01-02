@@ -111,6 +111,7 @@ describe('route-credentials', () => {
     const providerKeyService = {
       selectProviderKey: jest.fn(),
       getProviderApiKey: jest.fn(),
+      markCredentialsFailed: jest.fn().mockResolvedValue(undefined),
     };
 
     beforeEach(() => {
@@ -161,6 +162,8 @@ describe('route-credentials', () => {
         reason: 'subscription_credentials_unusable',
         tenantProviderId: 'up-1',
       });
+      // The connection is remembered as failing, for the dashboard notification.
+      expect(providerKeyService.markCredentialsFailed).toHaveBeenCalledWith('t1', 'up-1');
     });
 
     it('returns usable credentials for a plain API key', async () => {

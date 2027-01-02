@@ -53,4 +53,13 @@ export class TenantProvider {
 
   @Column(timestampType(), { nullable: true, default: null })
   models_fetched_at!: string | null;
+
+  /**
+   * When a subscription sign-in last failed to refresh. The connection counts
+   * as broken while this is later than `updated_at`: every credential write
+   * moves `updated_at` forward, so a refresh that works again or a new sign-in
+   * clears it without a second write. See `routing-core/subscription-health.ts`.
+   */
+  @Column(timestampType(), { nullable: true, default: null })
+  credentials_failed_at!: string | null;
 }

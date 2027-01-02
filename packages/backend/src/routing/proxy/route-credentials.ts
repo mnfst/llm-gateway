@@ -72,7 +72,10 @@ export interface CredentialFailurePresentation {
 }
 
 export interface RouteCredentialDeps {
-  providerKeyService: Pick<ProviderKeyService, 'selectProviderKey' | 'getProviderApiKey'>;
+  providerKeyService: Pick<
+    ProviderKeyService,
+    'selectProviderKey' | 'getProviderApiKey' | 'markCredentialsFailed'
+  >;
   oauth: OAuthServiceSet;
 }
 
@@ -256,8 +259,10 @@ export async function resolveRouteCredentials(
   );
 
   // resolveApiKey only returns null when a subscription OAuth blob exists
-  // but cannot be unwrapped / refreshed.
+  // but cannot be unwrapped / refreshed. The connection is stamped so the
+  // dashboard can tell its owner to sign in again.
   if (unwrapped.apiKey === null) {
+    await providerKeyService.markCredentialsFailed(tenantId, key.id);
     return {
       ok: false,
       reason: 'subscription_credentials_unusable',

@@ -8,6 +8,7 @@ import { ModelPricingCacheService } from '../../model-prices/model-pricing-cache
 import { ModelDiscoveryService } from '../../model-discovery/model-discovery.service';
 import { CachedProviderKey, RoutingCacheService } from './routing-cache.service';
 import { ProviderService } from './provider.service';
+import { markSubscriptionFailed } from './subscription-health';
 import { decryptWithAny, getDecryptionSecrets } from '../../common/utils/crypto.util';
 import {
   expandProviderNames,
@@ -152,6 +153,21 @@ export class ProviderKeyService {
       }
     }
     return keys[0];
+  }
+
+  /**
+   * Remembers that a subscription sign-in could not be refreshed, so the
+   * dashboard can say which connection needs a new sign-in. Never throws: the
+   * request already has its own error (M102) and must not get another one.
+   */
+  async markCredentialsFailed(tenantId: string, tenantProviderId: string): Promise<void> {
+    try {
+      await markSubscriptionFailed(this.providerRepo, tenantId, tenantProviderId);
+    } catch (err) {
+      this.logger.warn(
+        `Could not record the failed sign-in of connection ${tenantProviderId}: ${err}`,
+      );
+    }
   }
 
   /**

@@ -11,6 +11,11 @@ import '../styles/notifications-bell.css';
 import { A } from '@solidjs/router';
 import { mutationPing } from '../services/api/core.js';
 import { agentPing, routingPing } from '../services/sse.js';
+import { buildSubscriptionNotifications } from '../services/broken-subscription-notifications.js';
+import {
+  brokenSubscriptions,
+  refreshBrokenSubscriptions,
+} from '../services/broken-subscriptions-store.js';
 import { buildDeprecationNotifications } from '../services/model-deprecation-notifications.js';
 import {
   refreshModelDeprecations,
@@ -31,7 +36,15 @@ function getReadSet(): Set<string> {
   return new Set();
 }
 
-/** `key` is a deprecation notification key. */
+/** One line of the bell: a bold lead, then what is wrong with it. */
+interface BellItem {
+  key: string;
+  href: string;
+  title: string;
+  text: string;
+}
+
+/** `key` is the key of a bell item. */
 function markRead(key: string) {
   const s = getReadSet();
   s.add(key);
@@ -62,6 +75,9 @@ const NotificationBell: Component = () => {
   // about once a day, so a faster poll would only load the database. The store
   // keeps the answer, so the model tags on the Routing page read it without
   // fetching.
+  //
+  // Subscription connections whose sign-in stopped working are read at the
+  // same moments: a request that fails on one arrives as a key event.
   const [slowTick, setSlowTick] = createSignal(0);
   const slowInterval = setInterval(() => setSlowTick((n) => n + 1), DEPRECATIONS_POLL_MS);
   onCleanup(() => clearInterval(slowInterval));
@@ -72,13 +88,21 @@ const NotificationBell: Component = () => {
     mutationPing();
     slowTick();
     void refreshModelDeprecations();
+    void refreshBrokenSubscriptions();
   });
 
-  const deprecationItems = createMemo(() => buildDeprecationNotifications(routedDeprecations()));
+  // A broken sign-in fails requests now, so it comes before a model that retires later.
+  const items = createMemo<BellItem[]>(() => [
+    ...buildSubscriptionNotifications(brokenSubscriptions()),
+    ...buildDeprecationNotifications(routedDeprecations()).map((item) => ({
+      key: item.key,
+      href: item.href,
+      title: item.model,
+      text: item.text,
+    })),
+  ]);
 
-  const unreadCount = createMemo(
-    () => deprecationItems().filter((item) => !readSet().has(item.key)).length,
-  );
+  const unreadCount = createMemo(() => items().filter((item) => !readSet().has(item.key)).length);
 
   const handleClick = (key: string) => {
     markRead(key);
@@ -87,7 +111,7 @@ const NotificationBell: Component = () => {
   };
 
   return (
-    <Show when={deprecationItems().length > 0}>
+    <Show when={items().length > 0}>
       <div ref={rootRef} style="position: relative;">
         <button
           class="btn btn--outline btn--sm"
@@ -113,7 +137,7 @@ const NotificationBell: Component = () => {
           <div class="notif-dropdown">
             <div class="notif-dropdown__header">Notifications</div>
             <div class="notif-dropdown__list">
-              <For each={deprecationItems()}>
+              <For each={items()}>
                 {(item) => {
                   const isRead = () => readSet().has(item.key);
                   return (
@@ -129,7 +153,7 @@ const NotificationBell: Component = () => {
                         </Show>
                       </div>
                       <span class="notif-dropdown__text">
-                        <strong>{item.model}</strong>
+                        <strong>{item.title}</strong>
                         {item.text}
                       </span>
                     </A>

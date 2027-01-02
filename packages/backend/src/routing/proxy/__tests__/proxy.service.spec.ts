@@ -100,6 +100,7 @@ describe('ProxyService — orchestration', () => {
       | 'getProviderKeyId'
       | 'selectProviderKey'
       | 'hasRouteCredentials'
+      | 'markCredentialsFailed'
     >
   >;
   let openaiOauth: jest.Mocked<Pick<OpenaiOauthService, 'unwrapToken'>>;
@@ -158,6 +159,7 @@ describe('ProxyService — orchestration', () => {
       getModelsForAgent: jest.fn().mockResolvedValue([]),
     };
     providerKeyService = {
+      markCredentialsFailed: jest.fn().mockResolvedValue(undefined),
       getProviderApiKey: jest.fn().mockResolvedValue('decrypted-key'),
       getProviderRegion: jest.fn().mockResolvedValue(null),
       getProviderKeyId: jest.fn().mockResolvedValue('up-default'),
